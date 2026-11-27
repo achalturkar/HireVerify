@@ -69,7 +69,11 @@ const getCompanyStats = asyncHandler(async (req, res) => {
   return success(res, { message: 'Company stats', data });
 });
 const getCompanyAnalytics = asyncHandler(async (req, res) => {
-  const data = await service.getAnalytics({ id: req.user.companyId, period: req.query.period, year: req.query.year });
+  const data = await service.getAnalytics({
+    id: req.user.companyId,
+    period: req.query.period,
+    year: req.query.year,
+  });
   return success(res, { message: 'Company analytics', data });
 });
 
@@ -86,6 +90,7 @@ module.exports = {
   deleteCompany,
   suspendCompany,
   activateCompany,
-  getCompanyStats, getCompanyAnalytics,
+  getCompanyStats,
+  getCompanyAnalytics,
   getCompanyDetails,
 };

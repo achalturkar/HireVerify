@@ -30,12 +30,29 @@ router.use(authenticate, async (req, _res, next) => {
   try {
     if (req.user.role?.isCompanyAdmin) {
       const selectedClientId = req.get('x-client-portal-client-id') || req.query.portalClientId;
-      if (!selectedClientId) throw new BadRequestError('Select a client to access the client portal.');
+      if (!selectedClientId)
+        throw new BadRequestError('Select a client to access the client portal.');
       const { error: clientIdError } = Joi.string().uuid().validate(selectedClientId);
-      if (clientIdError) throw new BadRequestError('Select a valid client to access the client portal.');
+      if (clientIdError)
+        throw new BadRequestError('Select a valid client to access the client portal.');
       const client = await prisma.client.findFirst({
-        where: { id: selectedClientId, companyId: req.user.companyId, parentClientId: null, isDeleted: false, status: 'ACTIVE' },
-        select: { id: true, name: true, logoUrl: true, clientCode: true, industry: true, contactName: true, contactEmail: true, contactPhone: true },
+        where: {
+          id: selectedClientId,
+          companyId: req.user.companyId,
+          parentClientId: null,
+          isDeleted: false,
+          status: 'ACTIVE',
+        },
+        select: {
+          id: true,
+          name: true,
+          logoUrl: true,
+          clientCode: true,
+          industry: true,
+          contactName: true,
+          contactEmail: true,
+          contactPhone: true,
+        },
       });
       if (!client) throw new ForbiddenError('The selected client is unavailable in your company.');
       req.user.clientId = client.id;
@@ -47,10 +64,16 @@ router.use(authenticate, async (req, _res, next) => {
       throw new ForbiddenError('Client portal account required.');
     }
     const client = await prisma.client.findFirst({
-      where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false, status: 'ACTIVE' },
+      where: {
+        id: req.user.clientId,
+        companyId: req.user.companyId,
+        isDeleted: false,
+        status: 'ACTIVE',
+      },
       select: { parentClientId: true },
     });
-    if (!client || client.parentClientId) throw new ForbiddenError('Client portal account required.');
+    if (!client || client.parentClientId)
+      throw new ForbiddenError('Client portal account required.');
     return next();
   } catch (error) {
     return next(error);
@@ -63,12 +86,33 @@ const listValidator = {
     limit: Joi.number().integer().min(1).max(100),
     search: Joi.string().max(100).allow(''),
     subclientId: Joi.alternatives().try(Joi.string().uuid(), Joi.string().valid('none')),
-    status: Joi.string().valid(
-      'PENDING', 'INVITED', 'IN_PROGRESS', 'DETAILS_SUBMITTED', 'VERIFICATION_IN_PROGRESS', 'COMPLETED', 'WITHDRAWN', 'CANCELLED', 'ON_HOLD',
-      'DRAFT', 'INITIATED', 'CONSENT_PENDING', 'UNDER_REVIEW', 'CANCELLED',
-      'CLEAR', 'MINOR_DISCREPANCY', 'MAJOR_DISCREPANCY', 'UNABLE_TO_VERIFY', 'REQUIRES_REVIEW',
-      'SENT', 'PARTIALLY_PAID', 'PAID', 'OVERDUE',
-    ).allow(''),
+    status: Joi.string()
+      .valid(
+        'PENDING',
+        'INVITED',
+        'IN_PROGRESS',
+        'DETAILS_SUBMITTED',
+        'VERIFICATION_IN_PROGRESS',
+        'COMPLETED',
+        'WITHDRAWN',
+        'CANCELLED',
+        'ON_HOLD',
+        'DRAFT',
+        'INITIATED',
+        'CONSENT_PENDING',
+        'UNDER_REVIEW',
+        'CANCELLED',
+        'CLEAR',
+        'MINOR_DISCREPANCY',
+        'MAJOR_DISCREPANCY',
+        'UNABLE_TO_VERIFY',
+        'REQUIRES_REVIEW',
+        'SENT',
+        'PARTIALLY_PAID',
+        'PAID',
+        'OVERDUE',
+      )
+      .allow(''),
     dateFrom: Joi.date().iso(),
     dateTo: Joi.date().iso().min(Joi.ref('dateFrom')),
   }),
@@ -85,7 +129,9 @@ const candidateFields = {
   gender: Joi.string().max(30).allow(null, ''),
   fatherName: Joi.string().max(150).allow(null, ''),
   motherName: Joi.string().max(150).allow(null, ''),
-  maritalStatus: Joi.string().valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED').allow(null, ''),
+  maritalStatus: Joi.string()
+    .valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED')
+    .allow(null, ''),
   spouseName: Joi.string().max(255).allow(null, ''),
   childrenCount: Joi.number().integer().min(0).max(20).allow(null, ''),
   candidateNotes: Joi.string().max(2000).allow(null, ''),
@@ -140,15 +186,24 @@ const subclientPayload = Joi.object({
   contactEmail: Joi.string().email().max(255).allow(null, ''),
   contactPhone: Joi.string().max(50).allow(null, ''),
   packageRate: Joi.number().min(0).max(100000000).required(),
-  serviceRates: Joi.array().items(Joi.object({
-    checkType: Joi.string().pattern(/^[A-Z][A-Z0-9_]{1,59}$/).required(),
-    rate: Joi.number().min(0).max(100000000).required(),
-  })).required(),
+  serviceRates: Joi.array()
+    .items(
+      Joi.object({
+        checkType: Joi.string()
+          .pattern(/^[A-Z][A-Z0-9_]{1,59}$/)
+          .required(),
+        rate: Joi.number().min(0).max(100000000).required(),
+      }),
+    )
+    .required(),
 });
 const createSubclientValidator = { body: subclientPayload.required() };
 const updateSubclientValidator = {
   params: Joi.object({ subclientId: Joi.string().uuid().required() }),
-  body: subclientPayload.keys({ status: Joi.string().valid('ACTIVE', 'INACTIVE') }).min(1).required(),
+  body: subclientPayload
+    .keys({ status: Joi.string().valid('ACTIVE', 'INACTIVE') })
+    .min(1)
+    .required(),
 };
 const subclientUserValidator = {
   params: Joi.object({ subclientId: Joi.string().uuid().required() }),
@@ -165,37 +220,163 @@ const subclientUserValidator = {
   }).required(),
 };
 const updateSubclientUserValidator = {
-  params: Joi.object({ subclientId: Joi.string().uuid().required(), userId: Joi.string().uuid().required() }),
+  params: Joi.object({
+    subclientId: Joi.string().uuid().required(),
+    userId: Joi.string().uuid().required(),
+  }),
   body: Joi.object({ status: Joi.string().valid('ACTIVE', 'INACTIVE').required() }).required(),
 };
 const subclientUserPathValidator = {
-  params: Joi.object({ subclientId: Joi.string().uuid().required(), userId: Joi.string().uuid().required() }),
+  params: Joi.object({
+    subclientId: Joi.string().uuid().required(),
+    userId: Joi.string().uuid().required(),
+  }),
 };
 
-router.get('/candidate-form-config', authorize('clientportal.candidates.view'), controller.getCandidateFormConfig);
+router.get(
+  '/candidate-form-config',
+  authorize('clientportal.candidates.view'),
+  controller.getCandidateFormConfig,
+);
 router.get('/notifications', controller.getNotifications);
 router.get('/dashboard', controller.getDashboard);
-router.get('/subclients', authorize(['clientportal.subclients.view', 'clientportal.subclients.manage'], { any: true }), controller.listSubclients);
-router.post('/subclients', authorize('clientportal.subclients.manage'), validate(createSubclientValidator), controller.createSubclient);
-router.put('/subclients/:subclientId', authorize('clientportal.subclients.manage'), validate(updateSubclientValidator), controller.updateSubclient);
-router.get('/subclients/:subclientId/users', authorize('clientportal.subclients.manage'), validate({ params: updateSubclientValidator.params }), controller.listSubclientUsers);
-router.post('/subclients/:subclientId/users', authorize('clientportal.subclients.manage'), validate(subclientUserValidator), controller.inviteSubclientUser);
-router.patch('/subclients/:subclientId/users/:userId', authorize('clientportal.subclients.manage'), validate(updateSubclientUserValidator), controller.updateSubclientUser);
-router.delete('/subclients/:subclientId/users/:userId', authorize('clientportal.subclients.manage'), validate(subclientUserPathValidator), controller.removeSubclientUser);
-router.get('/candidates', authorize('clientportal.candidates.view'), validate(listValidator), controller.listCandidates);
-router.post('/candidates', authorize('clientportal.candidates.create'), validate(createCandidateValidator), controller.createCandidate);
-router.put('/candidates/:id', authorize('clientportal.candidates.update'), validate(updateCandidateValidator), controller.updateCandidate);
-router.get('/candidates/:id', authorize('clientportal.candidates.view'), validate(candidateValidator), controller.getCandidate);
-router.get('/candidates/:id/form-pdf', authorize('clientportal.candidates.pdf.download'), validate(candidateValidator), controller.downloadCandidateFormPdf);
-router.post('/candidates/:id/invitation', authorize(['clientportal.candidates.invite', 'clientportal.candidates.create'], { any: true }), validate(invitationValidator), controller.inviteCandidate);
-router.post('/candidates/:id/invitation/remind', authorize(['clientportal.candidates.invite', 'clientportal.candidates.create'], { any: true }), validate(candidateValidator), controller.remindCandidate);
-router.get('/candidates/:id/portal-access', authorize(['clientportal.candidates.invite', 'clientportal.candidates.create', 'clientportal.candidates.portal.manage'], { any: true }), validate(candidateValidator), controller.getCandidatePortalAccess);
-router.patch('/candidates/:id/portal-access', authorize('clientportal.candidates.portal.manage'), validate(portalAccessValidator), controller.updateCandidatePortalAccess);
-router.get('/cases', authorize('clientportal.cases.view'), validate(listValidator), controller.listCases);
-router.get('/cases/:id', authorize('clientportal.cases.view'), validate(reportValidator), controller.getCase);
-router.get('/reports', authorize('clientportal.reports.view'), validate(listValidator), controller.listReports);
-router.get('/reports/:id/download', authorize('clientportal.reports.download'), validate(reportValidator), controller.downloadReport);
-router.get('/invoices', authorize('clientportal.invoices.view'), validate(listValidator), controller.listInvoices);
-router.get('/invoices/:id/pdf', authorize('clientportal.invoices.view'), validate(invoiceValidator.idParamValidator), controller.downloadInvoice);
+router.get(
+  '/subclients',
+  authorize(['clientportal.subclients.view', 'clientportal.subclients.manage'], { any: true }),
+  controller.listSubclients,
+);
+router.post(
+  '/subclients',
+  authorize('clientportal.subclients.manage'),
+  validate(createSubclientValidator),
+  controller.createSubclient,
+);
+router.put(
+  '/subclients/:subclientId',
+  authorize('clientportal.subclients.manage'),
+  validate(updateSubclientValidator),
+  controller.updateSubclient,
+);
+router.get(
+  '/subclients/:subclientId/users',
+  authorize('clientportal.subclients.manage'),
+  validate({ params: updateSubclientValidator.params }),
+  controller.listSubclientUsers,
+);
+router.post(
+  '/subclients/:subclientId/users',
+  authorize('clientportal.subclients.manage'),
+  validate(subclientUserValidator),
+  controller.inviteSubclientUser,
+);
+router.patch(
+  '/subclients/:subclientId/users/:userId',
+  authorize('clientportal.subclients.manage'),
+  validate(updateSubclientUserValidator),
+  controller.updateSubclientUser,
+);
+router.delete(
+  '/subclients/:subclientId/users/:userId',
+  authorize('clientportal.subclients.manage'),
+  validate(subclientUserPathValidator),
+  controller.removeSubclientUser,
+);
+router.get(
+  '/candidates',
+  authorize('clientportal.candidates.view'),
+  validate(listValidator),
+  controller.listCandidates,
+);
+router.post(
+  '/candidates',
+  authorize('clientportal.candidates.create'),
+  validate(createCandidateValidator),
+  controller.createCandidate,
+);
+router.put(
+  '/candidates/:id',
+  authorize('clientportal.candidates.update'),
+  validate(updateCandidateValidator),
+  controller.updateCandidate,
+);
+router.get(
+  '/candidates/:id',
+  authorize('clientportal.candidates.view'),
+  validate(candidateValidator),
+  controller.getCandidate,
+);
+router.get(
+  '/candidates/:id/form-pdf',
+  authorize('clientportal.candidates.pdf.download'),
+  validate(candidateValidator),
+  controller.downloadCandidateFormPdf,
+);
+router.post(
+  '/candidates/:id/invitation',
+  authorize(['clientportal.candidates.invite', 'clientportal.candidates.create'], { any: true }),
+  validate(invitationValidator),
+  controller.inviteCandidate,
+);
+router.post(
+  '/candidates/:id/invitation/remind',
+  authorize(['clientportal.candidates.invite', 'clientportal.candidates.create'], { any: true }),
+  validate(candidateValidator),
+  controller.remindCandidate,
+);
+router.get(
+  '/candidates/:id/portal-access',
+  authorize(
+    [
+      'clientportal.candidates.invite',
+      'clientportal.candidates.create',
+      'clientportal.candidates.portal.manage',
+    ],
+    { any: true },
+  ),
+  validate(candidateValidator),
+  controller.getCandidatePortalAccess,
+);
+router.patch(
+  '/candidates/:id/portal-access',
+  authorize('clientportal.candidates.portal.manage'),
+  validate(portalAccessValidator),
+  controller.updateCandidatePortalAccess,
+);
+router.get(
+  '/cases',
+  authorize('clientportal.cases.view'),
+  validate(listValidator),
+  controller.listCases,
+);
+router.get(
+  '/cases/:id',
+  authorize('clientportal.cases.view'),
+  validate(reportValidator),
+  controller.getCase,
+);
+router.get(
+  '/reports',
+  authorize('clientportal.reports.view'),
+  validate(listValidator),
+  controller.listReports,
+);
+router.get(
+  '/reports/:id/download',
+  authorize('clientportal.reports.download'),
+  validate(reportValidator),
+  controller.downloadReport,
+);
+router.get(
+  '/invoices',
+  authorize('clientportal.invoices.view'),
+  validate(listValidator),
+  controller.listInvoices,
+);
+router.get(
+  '/invoices/:id/pdf',
+  authorize('clientportal.invoices.view'),
+  validate(invoiceValidator.idParamValidator),
+  controller.downloadInvoice,
+);
 
 module.exports = router;

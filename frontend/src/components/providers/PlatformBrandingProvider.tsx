@@ -31,7 +31,8 @@ export function PlatformBrandingProvider({ children }: { children: React.ReactNo
     let cancelled = false;
     getPlatformBranding()
       .then((branding) => {
-        if (!cancelled && /^#[0-9A-F]{6}$/i.test(branding.primaryColor)) setPrimaryColor(branding.primaryColor);
+        if (!cancelled && /^#[0-9A-F]{6}$/i.test(branding.primaryColor))
+          setPrimaryColor(branding.primaryColor);
       })
       .catch(() => undefined);
     return () => {

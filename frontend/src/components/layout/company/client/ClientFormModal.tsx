@@ -23,8 +23,7 @@ const inputClass =
 
 const labelClass = 'block text-[11.5px] font-medium text-[var(--muted)] mb-1.5';
 
-const sectionTitleClass =
-  'text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-3 mt-1';
+const sectionTitleClass = 'text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-3 mt-1';
 
 const MAX_LOGO_SIZE_BYTES = 1024 * 1024;
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'];
@@ -145,7 +144,10 @@ export default function ClientFormModal({
             >
               {mode === 'create' ? 'New client' : 'Edit client'}
             </p>
-            <h2 className="text-[15px] font-semibold text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[15px] font-semibold text-[var(--foreground)]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {mode === 'create' ? 'Add a client' : client?.name}
             </h2>
           </div>
@@ -242,24 +244,43 @@ export default function ClientFormModal({
                 <label className={labelClass}>Logo</label>
                 <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface-muted)] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] text-[var(--muted)]">PNG, JPG, WEBP, or SVG up to 1 MB.</span>
+                    <span className="text-[12px] text-[var(--muted)]">
+                      PNG, JPG, WEBP, or SVG up to 1 MB.
+                    </span>
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--primary)]/25 bg-[var(--primary)]/10 px-3 py-2 text-[12px] font-medium text-[var(--primary)] hover:bg-[var(--primary)]/20 transition-colors">
                       <Camera size={13} />
                       Choose file
-                      <input type="file" accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml" className="hidden" onChange={handleLogoSelection} />
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                        className="hidden"
+                        onChange={handleLogoSelection}
+                      />
                     </label>
                   </div>
                   {logoError && <p className="mt-2 text-[12px] text-[#FF6B6B]">{logoError}</p>}
                   {logoPreview ? (
                     <div className="mt-3 flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5">
-                      <img src={logoPreview} alt="Client logo preview" className="h-12 w-12 rounded-lg object-cover" />
+                      <img
+                        src={logoPreview}
+                        alt="Client logo preview"
+                        className="h-12 w-12 rounded-lg object-cover"
+                      />
                       <div>
-                        <p className="text-[13px] text-[var(--foreground)]">{logoFile ? logoFile.name : 'Current logo'}</p>
-                        <p className="text-[12px] text-[var(--muted)]">{logoFile ? `${Math.round(logoFile.size / 1024)} KB` : 'Existing logo will be kept if no new file is chosen.'}</p>
+                        <p className="text-[13px] text-[var(--foreground)]">
+                          {logoFile ? logoFile.name : 'Current logo'}
+                        </p>
+                        <p className="text-[12px] text-[var(--muted)]">
+                          {logoFile
+                            ? `${Math.round(logoFile.size / 1024)} KB`
+                            : 'Existing logo will be kept if no new file is chosen.'}
+                        </p>
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[12px] text-[var(--muted)]">No logo selected yet.</div>
+                    <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2.5 text-[12px] text-[var(--muted)]">
+                      No logo selected yet.
+                    </div>
                   )}
                 </div>
               </div>
@@ -269,7 +290,10 @@ export default function ClientFormModal({
           {/* Contact */}
           <div>
             <p className={sectionTitleClass}>Contact</p>
-            <p className="mb-3 text-[12px] leading-5 text-[var(--muted)]">Contact person details are for your records. Candidate support details are managed separately below.</p>
+            <p className="mb-3 text-[12px] leading-5 text-[var(--muted)]">
+              Contact person details are for your records. Candidate support details are managed
+              separately below.
+            </p>
             <div className="space-y-3">
               <div>
                 <label className={labelClass}>Contact name</label>
@@ -305,8 +329,13 @@ export default function ClientFormModal({
                 </div>
               </div>
               <div className="mt-5 border-t border-[var(--border)] pt-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Candidate portal support</p>
-                <p className="mb-3 mt-1 text-[12px] leading-5 text-[var(--muted)]">These details are displayed to candidates in their verification portal. They are separate from the contact person above.</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                  Candidate portal support
+                </p>
+                <p className="mb-3 mt-1 text-[12px] leading-5 text-[var(--muted)]">
+                  These details are displayed to candidates in their verification portal. They are
+                  separate from the contact person above.
+                </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelClass}>Support email</label>
@@ -402,7 +431,13 @@ export default function ClientFormModal({
                     kind="country"
                     className={inputClass}
                     value={values.country}
-                    onChange={(value) => setValues((current) => ({ ...current, country: value, state: current.country === value ? current.state : '' }))}
+                    onChange={(value) =>
+                      setValues((current) => ({
+                        ...current,
+                        country: value,
+                        state: current.country === value ? current.state : '',
+                      }))
+                    }
                     disabled={submitting}
                   />
                 </div>

@@ -13,9 +13,11 @@ import BrandMark from '@/src/components/ui/BrandMark';
 // #F2F4FA, white/[0.05]), which is why links/icons disappeared or went
 // low-contrast in light mode. Those get dark: pairs below instead.
 const linkIdle = 'text-slate-500 dark:text-[#AAB2D4]';
-const linkHover = 'hover:text-slate-900 dark:hover:text-[#F2F4FA] hover:bg-slate-100 dark:hover:bg-white/[0.05]';
+const linkHover =
+  'hover:text-slate-900 dark:hover:text-[#F2F4FA] hover:bg-slate-100 dark:hover:bg-white/[0.05]';
 const linkActive = 'text-[var(--primary)] bg-[var(--primary)]/10';
-const iconMuted = 'text-slate-500 dark:text-[#AAB2D4] hover:text-slate-900 dark:hover:text-[#F2F4FA] hover:bg-slate-100 dark:hover:bg-white/[0.05]';
+const iconMuted =
+  'text-slate-500 dark:text-[#AAB2D4] hover:text-slate-900 dark:hover:text-[#F2F4FA] hover:bg-slate-100 dark:hover:bg-white/[0.05]';
 
 const LINKS = [
   { href: '/', label: 'Home', icon: Home },

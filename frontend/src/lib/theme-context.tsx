@@ -13,11 +13,7 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const THEME_STORAGE_KEY = 'hireassess-theme';
 const THEME_PREFERENCE_SET_KEY = 'hireassess-theme-preference-set';
 
-export function ThemeProvider({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>('light');
   const [preferenceLoaded, setPreferenceLoaded] = useState(false);
 
@@ -35,10 +31,7 @@ export function ThemeProvider({
 
   useEffect(() => {
     if (!preferenceLoaded) return;
-    document.documentElement.classList.toggle(
-      'dark',
-      theme === 'dark'
-    );
+    document.documentElement.classList.toggle('dark', theme === 'dark');
 
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [preferenceLoaded, theme]);
@@ -49,11 +42,7 @@ export function ThemeProvider({
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

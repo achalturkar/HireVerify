@@ -20,10 +20,18 @@ export function ScoreRing({ value, size = 88, strokeWidth = 8, label, className 
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (clamped / 100) * circumference;
 
-  const tone = clamped >= 70 ? 'text-status-strong' : clamped >= 40 ? 'text-status-moderate' : 'text-status-low';
+  const tone =
+    clamped >= 70
+      ? 'text-status-strong'
+      : clamped >= 40
+        ? 'text-status-moderate'
+        : 'text-status-low';
 
   return (
-    <div className={cn('relative inline-flex items-center justify-center', className)} style={{ width: size, height: size }}>
+    <div
+      className={cn('relative inline-flex items-center justify-center', className)}
+      style={{ width: size, height: size }}
+    >
       <svg
         width={size}
         height={size}
@@ -53,8 +61,12 @@ export function ScoreRing({ value, size = 88, strokeWidth = 8, label, className 
         />
       </svg>
       <div className="absolute flex flex-col items-center">
-        <span className="font-mono text-lg font-semibold tabular text-slate-900 dark:text-slate-100">{Math.round(clamped)}</span>
-        {label && <span className="text-[10px] uppercase tracking-wide text-slate-400">{label}</span>}
+        <span className="font-mono text-lg font-semibold tabular text-slate-900 dark:text-slate-100">
+          {Math.round(clamped)}
+        </span>
+        {label && (
+          <span className="text-[10px] uppercase tracking-wide text-slate-400">{label}</span>
+        )}
       </div>
     </div>
   );

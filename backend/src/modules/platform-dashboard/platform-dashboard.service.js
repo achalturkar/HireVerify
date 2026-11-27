@@ -2,9 +2,10 @@
 
 const { prisma } = require('../../common/prisma');
 
-const startOfPeriod = (date, period) => period === 'yearly'
-  ? new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
-  : new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+const startOfPeriod = (date, period) =>
+  period === 'yearly'
+    ? new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+    : new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
 
 const shiftPeriod = (date, amount, period) => {
   const shifted = new Date(date);
@@ -76,37 +77,65 @@ const list = async ({ period = 'monthly' } = {}) => {
         user: { select: { firstName: true, lastName: true, email: true } },
       },
     }),
-    prisma.company.findMany({ where: { ...companyWhere, createdAt: { gte: previousStart } }, select: { createdAt: true } }),
-    prisma.user.findMany({ where: { ...activeUserWhere, createdAt: { gte: previousStart } }, select: { createdAt: true } }),
-    prisma.candidate.findMany({ where: { isDeleted: false, createdAt: { gte: previousStart } }, select: { createdAt: true } }),
-    prisma.bGVCase.findMany({ where: { createdAt: { gte: previousStart } }, select: { createdAt: true } }),
-    prisma.auditLog.findMany({ where: { createdAt: { gte: previousStart } }, select: { createdAt: true } }),
+    prisma.company.findMany({
+      where: { ...companyWhere, createdAt: { gte: previousStart } },
+      select: { createdAt: true },
+    }),
+    prisma.user.findMany({
+      where: { ...activeUserWhere, createdAt: { gte: previousStart } },
+      select: { createdAt: true },
+    }),
+    prisma.candidate.findMany({
+      where: { isDeleted: false, createdAt: { gte: previousStart } },
+      select: { createdAt: true },
+    }),
+    prisma.bGVCase.findMany({
+      where: { createdAt: { gte: previousStart } },
+      select: { createdAt: true },
+    }),
+    prisma.auditLog.findMany({
+      where: { createdAt: { gte: previousStart } },
+      select: { createdAt: true },
+    }),
   ]);
 
-  const keyFor = (date) => selectedPeriod === 'yearly'
-    ? String(date.getUTCFullYear())
-    : `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+  const keyFor = (date) =>
+    selectedPeriod === 'yearly'
+      ? String(date.getUTCFullYear())
+      : `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
   const trend = (records) => {
     const buckets = Array.from({ length: bucketCount }, (_, index) => {
       const start = shiftPeriod(trendStart, index, selectedPeriod);
       return {
         key: keyFor(start),
-        label: selectedPeriod === 'yearly' ? String(start.getUTCFullYear()) : start.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
+        label:
+          selectedPeriod === 'yearly'
+            ? String(start.getUTCFullYear())
+            : start.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }),
         value: 0,
       };
     });
     const byKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
-    records.forEach((record) => byKey.get(keyFor(new Date(record.createdAt))) && (byKey.get(keyFor(new Date(record.createdAt))).value += 1));
+    records.forEach(
+      (record) =>
+        byKey.get(keyFor(new Date(record.createdAt))) &&
+        (byKey.get(keyFor(new Date(record.createdAt))).value += 1),
+    );
     return buckets;
   };
-  const periodCount = (records, start, end) => records.filter((record) => {
-    const date = new Date(record.createdAt);
-    return date >= start && date < end;
-  }).length;
+  const periodCount = (records, start, end) =>
+    records.filter((record) => {
+      const date = new Date(record.createdAt);
+      return date >= start && date < end;
+    }).length;
   const compare = (records) => {
     const current = periodCount(records, currentStart, now);
     const previous = periodCount(records, previousStart, trendStart);
-    return { current, previous, percent: previous ? Math.round(((current - previous) / previous) * 100) : (current ? 100 : 0) };
+    return {
+      current,
+      previous,
+      percent: previous ? Math.round(((current - previous) / previous) * 100) : current ? 100 : 0,
+    };
   };
 
   return {

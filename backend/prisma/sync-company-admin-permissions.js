@@ -43,5 +43,4 @@ async function sync() {
   console.log(`✓ Synced ${companyRoles.length} company roles`);
 }
 
-sync()
-  .finally(() => prisma.$disconnect());
+sync().finally(() => prisma.$disconnect());

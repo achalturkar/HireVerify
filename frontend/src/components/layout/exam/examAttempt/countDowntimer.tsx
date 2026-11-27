@@ -38,7 +38,9 @@ export default function CountdownTimer({ initialSeconds, onExpire }: CountdownTi
   return (
     <span
       className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium ${
-        low ? 'bg-[#FF6B6B]/15 text-[#FF6B6B]' : 'bg-[#161C3A] border border-white/[0.08] text-[#AAB2D4]'
+        low
+          ? 'bg-[#FF6B6B]/15 text-[#FF6B6B]'
+          : 'bg-[#161C3A] border border-white/[0.08] text-[#AAB2D4]'
       }`}
       style={{ fontFamily: 'var(--font-mono)' }}
     >

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   BriefcaseBusiness,
@@ -17,16 +17,32 @@ import {
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CANDIDATE_ADDRESS_DOCUMENT_TYPES, CANDIDATE_EDUCATION_DOCUMENT_TYPES, CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES, DEFAULT_CANDIDATE_FORM_CONFIG } from '@/src/types/client';
+import {
+  CANDIDATE_ADDRESS_DOCUMENT_TYPES,
+  CANDIDATE_EDUCATION_DOCUMENT_TYPES,
+  CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
+  DEFAULT_CANDIDATE_FORM_CONFIG,
+} from '@/src/types/client';
 import type { CandidateFormConfig } from '@/src/types/client';
-import type { Candidate } from '@/src/types/candidate';
+import type {
+  Candidate,
+  CandidateEducationRecord,
+  CandidateEmploymentRecord,
+  CandidateReferenceCheck,
+} from '@/src/types/candidate';
+import type { CandidateFormUpdate } from '@/src/lib/api/candidates';
 import { candidatePortalFileUrl } from '@/src/lib/candidate-portal-forms';
-import { candidateDocumentDisplayName, candidateDocumentReviewClass, candidateDocumentReviewLabel } from '@/src/lib/candidate-document-display';
+import {
+  candidateDocumentDisplayName,
+  candidateDocumentReviewClass,
+  candidateDocumentReviewLabel,
+} from '@/src/lib/candidate-document-display';
 import { formatCandidateName } from '@/src/lib/candidate-name';
 import { resolveLogoUrl } from '@/src/lib/logo';
 
 type PreviewDocument = {
   id: string;
+  verificationId?: string | null;
   documentType: string;
   documentNumber?: string | null;
   fileName: string;
@@ -39,8 +55,71 @@ type PreviewCandidate = Candidate & {
   company?: { name: string; logoUrl?: string | null; primaryColor?: string | null } | null;
   documents?: PreviewDocument[];
 };
+type CandidateDocumentUploadOptions = {
+  documentType: string;
+  documentNumber?: string;
+  documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
+  customFormId?: string;
+};
+type CandidateDocumentOption = CandidateDocumentUploadOptions & { value: string; label: string };
+const editableFieldKeys = [
+  'fullName',
+  'email',
+  'phone',
+  'dateOfBirth',
+  'gender',
+  'candidateNotes',
+  'fatherName',
+  'motherName',
+  'maritalStatus',
+  'spouseName',
+  'childrenCount',
+  'aadhaarNumber',
+  'panNumber',
+  'uanNumber',
+  'passportNumber',
+  'drivingLicenseNumber',
+  'voterIdNumber',
+  'currentAddress',
+  'permanentAddress',
+  'highestQualification',
+  'courseName',
+  'institutionName',
+  'universityName',
+  'yearOfPassing',
+  'gradeOrPercentage',
+  'employeeId',
+  'employeeDesignation',
+  'employeeDepartment',
+  'employmentType',
+  'joiningDate',
+  'workLocation',
+  'currentEmployer',
+  'employerHrName',
+  'employerHrPhone',
+  'employerHrEmail',
+] as const satisfies readonly (keyof Candidate)[];
+type EditableFieldKey = (typeof editableFieldKeys)[number];
+type CandidateFormDraft = Record<EditableFieldKey, string>;
 
-type PreviewTab = 'overview' | 'details' | 'family' | 'identity' | 'address' | 'bgv' | 'reference' | 'court' | 'cibil' | 'world' | 'socialMedia' | 'education' | 'employment' | 'police' | 'other' | 'documents' | 'consent';
+type PreviewTab =
+  | 'overview'
+  | 'details'
+  | 'family'
+  | 'identity'
+  | 'address'
+  | 'bgv'
+  | 'reference'
+  | 'court'
+  | 'cibil'
+  | 'world'
+  | 'socialMedia'
+  | 'education'
+  | 'employment'
+  | 'police'
+  | 'other'
+  | 'documents'
+  | 'consent';
 
 const IDENTITY_FIELDS = [
   { key: 'aadhaarNumber', label: 'Aadhaar number', documentType: 'AADHAAR' },
@@ -79,30 +158,169 @@ function isFilled(value: unknown): boolean {
 
 function displayValue(value: unknown): string {
   if (!isFilled(value)) return '';
-  if (Array.isArray(value)) return value.map((item) => String(item).replaceAll('_', ' ')).join(', ');
+  if (Array.isArray(value))
+    return value.map((item) => String(item).replaceAll('_', ' ')).join(', ');
   const text = String(value);
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (date) return `${date[3]}/${date[2]}/${date[1]}`;
-  if (['MALE', 'FEMALE', 'NON_BINARY', 'OTHER', 'SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED'].includes(text)) {
-    return text.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+  if (
+    [
+      'MALE',
+      'FEMALE',
+      'NON_BINARY',
+      'OTHER',
+      'SINGLE',
+      'MARRIED',
+      'DIVORCED',
+      'WIDOWED',
+      'SEPARATED',
+    ].includes(text)
+  ) {
+    return text
+      .replaceAll('_', ' ')
+      .toLowerCase()
+      .replace(/^\w/, (letter) => letter.toUpperCase());
   }
   return text;
 }
 
-function ReadonlyField({ label, value, required, wide = false }: { label: string; value: unknown; required?: boolean; wide?: boolean }) {
+function ReadonlyField({
+  label,
+  value,
+  required,
+  wide = false,
+  editing = false,
+  type = 'text',
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  required?: boolean;
+  wide?: boolean;
+  editing?: boolean;
+  type?: 'text' | 'email' | 'date' | 'number' | 'textarea';
+  onChange?: (value: string) => void;
+}) {
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
       <label className="mb-1.5 block text-sm font-medium text-slate-700">
-        {label}{required && <span className="ml-1 text-red-600" aria-hidden="true">*</span>}
+        {label}
+        {required && (
+          <span className="ml-1 text-red-600" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
-      <div className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
-        {isFilled(value) ? <span className="whitespace-pre-wrap break-words">{displayValue(value)}</span> : <span className="text-slate-400">Not provided</span>}
-      </div>
+      {editing ? (
+        type === 'textarea' ? (
+          <textarea
+            value={String(value ?? '')}
+            onChange={(event) => onChange?.(event.target.value)}
+            rows={3}
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800"
+          />
+        ) : (
+          <input
+            type={type}
+            value={type === 'date' ? String(value ?? '').slice(0, 10) : String(value ?? '')}
+            onChange={(event) => onChange?.(event.target.value)}
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800"
+          />
+        )
+      ) : (
+        <div className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+          {isFilled(value) ? (
+            <span className="whitespace-pre-wrap break-words">{displayValue(value)}</span>
+          ) : (
+            <span className="text-slate-400">Not provided</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function PortalCard({ icon: Icon, title, description, children }: { icon: LucideIcon; title: string; description?: string; children: React.ReactNode }) {
+const createDraft = (candidate: PreviewCandidate): CandidateFormDraft =>
+  Object.fromEntries(
+    editableFieldKeys.map((key) => [key, String(candidate[key] ?? '')]),
+  ) as CandidateFormDraft;
+
+const createEducationHistory = (candidate: PreviewCandidate): CandidateEducationRecord[] => {
+  if (candidate.educationHistory?.length) {
+    return candidate.educationHistory.map((record, index) => ({
+      ...record,
+      id: record.id || `education-${index + 1}`,
+    }));
+  }
+  if (
+    ![
+      candidate.highestQualification,
+      candidate.courseName,
+      candidate.institutionName,
+      candidate.universityName,
+      candidate.yearOfPassing,
+      candidate.gradeOrPercentage,
+    ].some(isFilled)
+  )
+    return [];
+  return [
+    {
+      id: 'legacy-education',
+      qualification: candidate.highestQualification ?? null,
+      courseName: candidate.courseName ?? null,
+      institutionName: candidate.institutionName ?? null,
+      universityName: candidate.universityName ?? null,
+      yearOfPassing: candidate.yearOfPassing ?? null,
+      gradeOrPercentage: candidate.gradeOrPercentage ?? null,
+    },
+  ];
+};
+
+const createEmploymentHistory = (candidate: PreviewCandidate): CandidateEmploymentRecord[] => {
+  const savedRecords = candidate.employmentHistory ?? [];
+  const current = savedRecords.find((record) => record.isCurrent);
+  const currentRecord: CandidateEmploymentRecord = {
+    id: 'employment-current',
+    isCurrent: true,
+    isFresher: current?.isFresher === true,
+    employerName: current?.employerName ?? candidate.currentEmployer ?? null,
+    employeeId: current?.employeeId ?? candidate.employeeId ?? null,
+    designation: current?.designation ?? candidate.employeeDesignation ?? null,
+    department: current?.department ?? candidate.employeeDepartment ?? null,
+    employmentType: current?.employmentType ?? candidate.employmentType ?? null,
+    startDate: current?.startDate ?? candidate.joiningDate ?? null,
+    endDate: null,
+    workLocation: current?.workLocation ?? candidate.workLocation ?? null,
+    employerHrName: current?.employerHrName ?? candidate.employerHrName ?? null,
+    employerHrPhone: current?.employerHrPhone ?? candidate.employerHrPhone ?? null,
+    employerHrEmail: current?.employerHrEmail ?? candidate.employerHrEmail ?? null,
+  };
+  return [
+    currentRecord,
+    ...savedRecords
+      .filter((record) => !record.isCurrent)
+      .map((record, index) => ({ ...record, id: record.id || `employment-${index + 1}` })),
+  ];
+};
+
+const createReferenceChecks = (candidate: PreviewCandidate): CandidateReferenceCheck[] =>
+  (candidate.referenceChecks ?? []).map((reference, index) => ({
+    ...reference,
+    id: reference.id || `reference-${index + 1}`,
+  }));
+const newRecordId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+
+function PortalCard({
+  icon: Icon,
+  title,
+  description,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="mb-5 flex items-start gap-3">
@@ -119,12 +337,155 @@ function PortalCard({ icon: Icon, title, description, children }: { icon: Lucide
   );
 }
 
-export default function CandidatePortalPreview({ candidate }: { candidate: PreviewCandidate }) {
+function CandidateDocumentUploader({
+  options,
+  onUpload,
+  accent,
+  title,
+  defaultValue,
+  defaultDocumentNumber = '',
+}: {
+  options: CandidateDocumentOption[];
+  onUpload: (file: File, options: CandidateDocumentUploadOptions) => Promise<void>;
+  accent: string;
+  title: string;
+  defaultValue?: string;
+  defaultDocumentNumber?: string;
+}) {
+  const [selectedValue, setSelectedValue] = useState(defaultValue ?? options[0]?.value ?? '');
+  const [documentNumber, setDocumentNumber] = useState(defaultDocumentNumber);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const selectedOption = options.find((option) => option.value === selectedValue) ?? options[0];
+  if (!selectedOption) return null;
+
+  const submit = async () => {
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onUpload(file, {
+        documentType: selectedOption.documentType,
+        documentNumber:
+          selectedOption.documentNumber ??
+          (selectedOption.customFormId ? undefined : documentNumber.trim() || undefined),
+        documentCategory: selectedOption.documentCategory,
+        customFormId: selectedOption.customFormId,
+      });
+      setFile(null);
+      setDocumentNumber(defaultDocumentNumber);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error ? uploadError.message : 'Could not upload this document.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {options.length > 1 && (
+          <label className="text-xs font-medium text-slate-700">
+            Document type
+            <select
+              value={selectedValue}
+              onChange={(event) => setSelectedValue(event.target.value)}
+              className="mt-1.5 block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+            >
+              {options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!selectedOption.documentNumber && !selectedOption.customFormId && (
+          <label className="text-xs font-medium text-slate-700">
+            Link to a record (optional)
+            <input
+              value={documentNumber}
+              onChange={(event) => setDocumentNumber(event.target.value)}
+              maxLength={100}
+              placeholder="e.g. employment-current or ADDRESS_VERIFICATION:current"
+              className="mt-1.5 block min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+            />
+          </label>
+        )}
+        <label className="text-xs font-medium text-slate-700 sm:col-span-2">
+          File
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          />
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={!file || busy}
+          className="rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          style={{ backgroundColor: accent }}
+        >
+          {busy ? 'Uploading…' : 'Upload document'}
+        </button>
+        <span className="text-xs text-slate-500">PDF, DOC, DOCX, JPG, or PNG · up to 10 MB</span>
+      </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function CandidatePortalPreview({
+  candidate,
+  canEdit = false,
+  onSave,
+  onUploadDocument,
+  onDeleteDocument,
+}: {
+  candidate: PreviewCandidate;
+  canEdit?: boolean;
+  onSave?: (payload: CandidateFormUpdate) => Promise<void>;
+  onUploadDocument?: (file: File, options: CandidateDocumentUploadOptions) => Promise<void>;
+  onDeleteDocument?: (documentId: string) => Promise<void>;
+}) {
   const [activeTab, setActiveTab] = useState<PreviewTab>('overview');
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [documentBusy, setDocumentBusy] = useState(false);
+  const [documentError, setDocumentError] = useState('');
+  const [draft, setDraft] = useState<CandidateFormDraft>(() => createDraft(candidate));
+  const [educationHistory, setEducationHistory] = useState<CandidateEducationRecord[]>(() =>
+    createEducationHistory(candidate),
+  );
+  const [employmentHistory, setEmploymentHistory] = useState<CandidateEmploymentRecord[]>(() =>
+    createEmploymentHistory(candidate),
+  );
+  const [referenceChecks, setReferenceChecks] = useState<CandidateReferenceCheck[]>(() =>
+    createReferenceChecks(candidate),
+  );
+  const [addressVerificationLocations, setAddressVerificationLocations] = useState<
+    Array<'current' | 'permanent'>
+  >(candidate.addressVerificationLocations ?? []);
   const config: CandidateFormConfig =
-    candidate.subclient?.candidateFormConfig
-    ?? candidate.client?.candidateFormConfig
-    ?? DEFAULT_CANDIDATE_FORM_CONFIG;
+    candidate.subclient?.candidateFormConfig ??
+    candidate.client?.candidateFormConfig ??
+    DEFAULT_CANDIDATE_FORM_CONFIG;
   const documents = candidate.documents ?? [];
   const companyName = candidate.company?.name || 'Verification company';
   const clientName = candidate.subclient?.name || candidate.client?.name;
@@ -132,8 +493,198 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
   const supportPhone = candidate.subclient?.supportPhone || candidate.client?.supportPhone;
   const accent = candidate.company?.primaryColor || '#23477f';
   const logo = resolveLogoUrl(candidate.company?.logoUrl);
+  const updateDraft = (key: EditableFieldKey, value: string) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+  };
+  const saveCandidateForm = async () => {
+    if (!onSave) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const familyFields = new Set<EditableFieldKey>([
+        'fatherName',
+        'motherName',
+        'maritalStatus',
+        'spouseName',
+        'childrenCount',
+      ]);
+      const addressFields = new Set<EditableFieldKey>(['currentAddress', 'permanentAddress']);
+      const educationFields = new Set<EditableFieldKey>([
+        'highestQualification',
+        'courseName',
+        'institutionName',
+        'universityName',
+        'yearOfPassing',
+        'gradeOrPercentage',
+      ]);
+      const employmentFields = new Set<EditableFieldKey>([
+        'employeeId',
+        'employeeDesignation',
+        'employeeDepartment',
+        'employmentType',
+        'joiningDate',
+        'workLocation',
+        'currentEmployer',
+        'employerHrName',
+        'employerHrPhone',
+        'employerHrEmail',
+      ]);
+      const fieldEnabled = (key: EditableFieldKey) => {
+        if (familyFields.has(key)) return config.sections.family.enabled;
+        const identityField = IDENTITY_FIELDS.find((field) => field.key === key);
+        if (identityField)
+          return config.sections.identity.enabled && config[identityField.key].enabled;
+        if (addressFields.has(key)) return config.sections.address.enabled;
+        if (educationFields.has(key)) return config.sections.education.enabled;
+        if (employmentFields.has(key)) return config.sections.employment.enabled;
+        return true;
+      };
+      const payload = Object.fromEntries(
+        editableFieldKeys.filter(fieldEnabled).map((key) => {
+          const value = draft[key].trim();
+          return [key, key === 'childrenCount' ? (value ? Number(value) : null) : value || null];
+        }),
+      ) as CandidateFormUpdate;
+      await onSave({
+        ...payload,
+        ...(config.sections.education.enabled ? { educationHistory } : {}),
+        ...(config.sections.employment.enabled ? { employmentHistory } : {}),
+        ...(config.sections.reference.enabled ? { referenceChecks } : {}),
+        ...(config.sections.address.enabled &&
+        !config.address.verificationLocations?.length &&
+        config.address.showVerificationLocationSelector
+          ? { addressVerificationLocations }
+          : {}),
+      });
+      setEditing(false);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : 'Could not save candidate form changes.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+  const fieldProps = (
+    key: EditableFieldKey,
+    type: 'text' | 'email' | 'date' | 'number' | 'textarea' = 'text',
+  ) => ({
+    value: editing ? draft[key] : candidate[key],
+    editing,
+    type,
+    onChange: (value: string) => updateDraft(key, value),
+  });
+  const updateEducationField = (
+    index: number,
+    key: keyof CandidateEducationRecord,
+    value: string,
+  ) => {
+    setEducationHistory((current) =>
+      current.map((record, row) => (row === index ? { ...record, [key]: value || null } : record)),
+    );
+  };
+  const updateEmploymentField = (
+    index: number,
+    key: keyof CandidateEmploymentRecord,
+    value: string,
+  ) => {
+    setEmploymentHistory((current) =>
+      current.map((record, row) => (row === index ? { ...record, [key]: value || null } : record)),
+    );
+  };
+  const updateReferenceField = (
+    index: number,
+    key: keyof CandidateReferenceCheck,
+    value: string,
+  ) => {
+    setReferenceChecks((current) =>
+      current.map((record, row) => (row === index ? { ...record, [key]: value || null } : record)),
+    );
+  };
+  const deleteDocument = async (document: PreviewDocument) => {
+    if (
+      !onDeleteDocument ||
+      document.verificationId ||
+      !window.confirm(`Delete ${document.fileName}?`)
+    )
+      return;
+    setDocumentBusy(true);
+    setDocumentError('');
+    try {
+      await onDeleteDocument(document.id);
+    } catch (error) {
+      setDocumentError(error instanceof Error ? error.message : 'Could not delete this document.');
+    } finally {
+      setDocumentBusy(false);
+    }
+  };
   const enabledIdentity = IDENTITY_FIELDS.filter((field) => config[field.key]?.enabled !== false);
   const customForms = config.customForms.filter((form) => form.enabled);
+  const uploadOptions: CandidateDocumentOption[] = [
+    ...IDENTITY_FIELDS.filter(
+      (field) => config.sections.identity.enabled && config[field.key].enabled,
+    ).map((field) => ({
+      value: `IDENTITY:${field.documentType}`,
+      label: `${field.label} document`,
+      documentType: field.documentType,
+    })),
+    ...(config.sections.address.enabled
+      ? config.address.documents
+          .filter((item) => item.enabled)
+          .map((item) => ({
+            value: `ADDRESS:${item.type}`,
+            label: `${CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((document) => document.type === item.type)?.label ?? item.type} · Address`,
+            documentType: item.type,
+            documentCategory: 'ADDRESS' as const,
+          }))
+      : []),
+    ...(config.sections.education.enabled
+      ? config.educationDocuments
+          .filter((item) => item.enabled)
+          .map((item) => ({
+            value: `EDUCATION:${item.type}`,
+            label: `${CANDIDATE_EDUCATION_DOCUMENT_TYPES.find((document) => document.type === item.type)?.label ?? item.type} · Education`,
+            documentType: item.type,
+            documentCategory: 'EDUCATION' as const,
+          }))
+      : []),
+    ...(config.sections.employment.enabled
+      ? config.employmentDocuments
+          .filter((item) => item.enabled)
+          .map((item) => ({
+            value: `EMPLOYMENT:${item.type}`,
+            label: `${CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.find((document) => document.type === item.type)?.label ?? item.type} · Employment`,
+            documentType: item.type,
+            documentCategory: 'EMPLOYMENT' as const,
+          }))
+      : []),
+    ...customForms.map((form) => ({
+      value: `CUSTOM_FORM:${form.id}`,
+      label: `${form.name} · Form`,
+      documentType: 'OTHER',
+      customFormId: form.id,
+    })),
+    { value: 'OTHER:OTHER', label: 'Other document', documentType: 'OTHER' },
+  ];
+  const educationUploadOptions = uploadOptions.filter(
+    (option) => option.documentCategory === 'EDUCATION',
+  );
+  const employmentUploadOptions = uploadOptions.filter(
+    (option) => option.documentCategory === 'EMPLOYMENT',
+  );
+  const otherCheckUploadOptions: CandidateDocumentOption[] = [
+    {
+      value: 'OTHER_CHECKS_SUPPORT',
+      label: 'Other checks supporting document',
+      documentType: 'OTHER',
+      documentNumber: 'CHECK_SUPPORTING:OTHER_CHECKS',
+    },
+    ...uploadOptions.filter((option) => {
+      if (!option.customFormId) return false;
+      const form = customForms.find((item) => item.id === option.customFormId);
+      return form?.category === 'OTHER_CHECKS' || form?.category === 'OTHER';
+    }),
+  ];
   const visibleTabs = allTabs.filter(({ key }) => {
     if (key === 'family') return config.sections.family.enabled;
     if (key === 'education') return config.sections.education.enabled;
@@ -151,46 +702,97 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
     return true;
   });
 
-  const documentsFor = (types: string[], number?: string) => documents.filter((document) =>
-    types.includes(document.documentType) && (number === undefined || document.documentNumber === number),
+  const documentsFor = (types: string[], number?: string) =>
+    documents.filter(
+      (document) =>
+        types.includes(document.documentType) &&
+        (number === undefined || document.documentNumber === number),
+    );
+  const employmentDocumentsForPreview = (types: string[]) =>
+    documents.filter(
+      (document) =>
+        types.includes(document.documentType) &&
+        (config.currentEmploymentEnabled ||
+          (document.documentNumber !== 'employment-current' &&
+            document.documentNumber !== null &&
+            document.documentNumber !== undefined)),
+    );
+  const visibleEducationHistory = editing ? educationHistory : createEducationHistory(candidate);
+  const educationDocumentsForPreview = documents.filter(
+    (document) =>
+      CANDIDATE_EDUCATION_DOCUMENT_TYPES.some(({ type }) => type === document.documentType) &&
+      !visibleEducationHistory.some((record) => record.id && record.id === document.documentNumber),
   );
-  const employmentDocumentsForPreview = (types: string[]) => documents.filter((document) =>
-    types.includes(document.documentType)
-    && (config.currentEmploymentEnabled || (
-      document.documentNumber !== 'employment-current'
-      && document.documentNumber !== null
-      && document.documentNumber !== undefined
-    )),
-  );
+  const visibleEmploymentHistory = (
+    editing ? employmentHistory : (candidate.employmentHistory ?? [])
+  )
+    .map((record, index) => ({ record, index }))
+    .filter(({ record }) => config.currentEmploymentEnabled || !record.isCurrent);
+  const isCandidateOwnedDocument = (document: PreviewDocument) => {
+    if (document.verificationId) return false;
+    const portalUpload = /^\/uploads\/candidate-documents\/portal\/[a-f0-9]{64}\/[^/\\]+$/i.test(
+      document.fileUrl,
+    );
+    const companyUpload = new RegExp(
+      `^/uploads/candidate-documents/company/${candidate.id}/[^/\\\\]+$`,
+      'i',
+    ).test(document.fileUrl);
+    return portalUpload || companyUpload;
+  };
 
-  const renderDocuments = (items: PreviewDocument[], emptyText: string) => (
+  const renderDocuments = (items: PreviewDocument[], emptyText: string, allowManagement = false) =>
     items.length ? (
       <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
         {items.map((document) => (
-          <li key={document.id} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
+          <li
+            key={document.id}
+            className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
+          >
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900">{candidateDocumentDisplayName(document, candidate)}</p>
+              <p className="text-sm font-medium text-slate-900">
+                {candidateDocumentDisplayName(document, candidate)}
+              </p>
               <p className="mt-0.5 truncate text-xs text-slate-500">
-                {document.fileName} · Uploaded {new Date(document.uploadedAt).toLocaleDateString('en-IN')}
+                {document.fileName} · Uploaded{' '}
+                {new Date(document.uploadedAt).toLocaleDateString('en-IN')}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(document.verificationStatus)}`}>
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(document.verificationStatus)}`}
+              >
                 {candidateDocumentReviewLabel(document.verificationStatus)}
               </span>
-              <a href={candidatePortalFileUrl(document.fileUrl)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#23477f] hover:underline">
+              <a
+                href={candidatePortalFileUrl(document.fileUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-[#23477f] hover:underline"
+              >
                 Open file
               </a>
+              {allowManagement && onDeleteDocument && isCandidateOwnedDocument(document) && (
+                <button
+                  type="button"
+                  onClick={() => void deleteDocument(document)}
+                  disabled={documentBusy}
+                  className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              )}
             </div>
           </li>
         ))}
       </ul>
-    ) : <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">{emptyText}</p>
-  );
+    ) : (
+      <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+        {emptyText}
+      </p>
+    );
 
-  const supportingDocumentsFor = (category: string) => documents.filter(
-    (document) => document.documentNumber === `CHECK_SUPPORTING:${category}`,
-  );
+  const supportingDocumentsFor = (category: string) =>
+    documents.filter((document) => document.documentNumber === `CHECK_SUPPORTING:${category}`);
   const renderSupportingDocuments = (category: string) => (
     <PortalCard icon={FileCheck} title={`${category.replaceAll('_', ' ')} supporting documents`}>
       {renderDocuments(supportingDocumentsFor(category), 'No supporting documents uploaded.')}
@@ -199,14 +801,20 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
 
   const renderCustomForms = (category: string) => {
     const forms = customForms.filter((form) => form.category === category);
-    if (!forms.length) return <p className="text-sm text-slate-500">No forms configured for this section.</p>;
+    if (!forms.length)
+      return <p className="text-sm text-slate-500">No forms configured for this section.</p>;
     return (
       <div className="space-y-4">
         {forms.map((form) => {
-          const uploaded = documents.filter((document) => document.documentNumber === `CUSTOM_FORM:${form.id}`);
+          const uploaded = documents.filter(
+            (document) => document.documentNumber === `CUSTOM_FORM:${form.id}`,
+          );
           return (
             <div key={form.id} className="rounded-xl border border-slate-200 p-4">
-              <h3 className="text-sm font-semibold text-slate-900">{form.name}{form.required && <span className="ml-1 text-red-600">*</span>}</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {form.name}
+                {form.required && <span className="ml-1 text-red-600">*</span>}
+              </h3>
               <p className="mt-1 text-xs text-slate-500">Form instructions: {form.fileName}</p>
               <div className="mt-3">{renderDocuments(uploaded, 'No completed form uploaded.')}</div>
             </div>
@@ -216,27 +824,49 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
     );
   };
 
-  const formSections: Record<'details' | 'family' | 'identity' | 'address' | 'education' | 'employment', React.ReactNode> = {
+  const formSections: Record<
+    'details' | 'family' | 'identity' | 'address' | 'education' | 'employment',
+    React.ReactNode
+  > = {
     details: (
-      <PortalCard icon={UserRound} title="Your details" description="Personal information submitted for this verification.">
+      <PortalCard
+        icon={UserRound}
+        title="Your details"
+        description="Personal information submitted for this verification."
+      >
         <div className="grid gap-4 sm:grid-cols-2">
-          <ReadonlyField label="Full name" value={formatCandidateName(candidate)} required wide />
-          <ReadonlyField label="Email address" value={candidate.email} required />
-          <ReadonlyField label="Mobile number" value={candidate.phone} required />
-          <ReadonlyField label="Date of birth" value={candidate.dateOfBirth} required />
-          <ReadonlyField label="Gender" value={candidate.gender} />
-          <ReadonlyField label="Notes for the verification team" value={candidate.candidateNotes} wide />
+          <ReadonlyField
+            label="Full name"
+            value={editing ? draft.fullName : formatCandidateName(candidate)}
+            required
+            wide
+            editing={editing}
+            onChange={(value) => updateDraft('fullName', value)}
+          />
+          <ReadonlyField label="Email address" required {...fieldProps('email', 'email')} />
+          <ReadonlyField label="Mobile number" required {...fieldProps('phone')} />
+          <ReadonlyField label="Date of birth" required {...fieldProps('dateOfBirth', 'date')} />
+          <ReadonlyField label="Gender" {...fieldProps('gender')} />
+          <ReadonlyField
+            label="Notes for the verification team"
+            wide
+            {...fieldProps('candidateNotes', 'textarea')}
+          />
         </div>
       </PortalCard>
     ),
     family: (
-      <PortalCard icon={Users} title="Family details" description="Family information supplied by the candidate.">
+      <PortalCard
+        icon={Users}
+        title="Family details"
+        description="Family information supplied by the candidate."
+      >
         <div className="grid gap-4 sm:grid-cols-2">
-          <ReadonlyField label="Father's name" value={candidate.fatherName} />
-          <ReadonlyField label="Mother's name" value={candidate.motherName} />
-          <ReadonlyField label="Marital status" value={candidate.maritalStatus} />
-          <ReadonlyField label="Husband / spouse name" value={candidate.spouseName} />
-          <ReadonlyField label="Number of children" value={candidate.childrenCount} />
+          <ReadonlyField label="Father's name" {...fieldProps('fatherName')} />
+          <ReadonlyField label="Mother's name" {...fieldProps('motherName')} />
+          <ReadonlyField label="Marital status" {...fieldProps('maritalStatus')} />
+          <ReadonlyField label="Husband / spouse name" {...fieldProps('spouseName')} />
+          <ReadonlyField label="Number of children" {...fieldProps('childrenCount', 'number')} />
         </div>
       </PortalCard>
     ),
@@ -244,38 +874,116 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
       <div className="space-y-4">
         <div className="px-1">
           <h2 className="text-lg font-semibold">ID numbers and documents</h2>
-          <p className="mt-1 text-sm text-slate-600">Identity details and uploaded copies saved from the candidate portal.</p>
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500"><Lock size={13} aria-hidden="true" />Private candidate information. Access is limited to authorized staff.</p>
+          <p className="mt-1 text-sm text-slate-600">
+            Identity details and uploaded copies saved from the candidate portal.
+          </p>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+            <Lock size={13} aria-hidden="true" />
+            Private candidate information. Access is limited to authorized staff.
+          </p>
         </div>
         {enabledIdentity.map((field) => (
           <PortalCard key={field.key} icon={Hash} title={field.label}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <ReadonlyField label="Number" value={candidate[field.key]} required={config[field.key].required} />
+              <ReadonlyField
+                label="Number"
+                required={config[field.key].required}
+                {...fieldProps(field.key)}
+              />
               <div className="sm:col-span-2">
-                <h3 className="mb-2 text-sm font-medium text-slate-700">Uploaded identity document</h3>
-                {renderDocuments(documentsFor([field.documentType]), 'No identity document uploaded.')}
+                <h3 className="mb-2 text-sm font-medium text-slate-700">
+                  Uploaded identity document
+                </h3>
+                {renderDocuments(
+                  documentsFor([field.documentType]),
+                  'No identity document uploaded.',
+                )}
               </div>
             </div>
           </PortalCard>
         ))}
-        {customForms.some((form) => form.category === 'IDENTITY') && <PortalCard icon={FileText} title="Additional identity forms">{renderCustomForms('IDENTITY')}</PortalCard>}
+        {customForms.some((form) => form.category === 'IDENTITY') && (
+          <PortalCard icon={FileText} title="Additional identity forms">
+            {renderCustomForms('IDENTITY')}
+          </PortalCard>
+        )}
         {renderSupportingDocuments('IDENTITY')}
       </div>
     ),
     address: (
       <div className="space-y-5">
-        <PortalCard icon={MapPin} title="Current and permanent address" description="Addresses supplied for this verification.">
+        <PortalCard
+          icon={MapPin}
+          title="Current and permanent address"
+          description="Addresses supplied for this verification."
+        >
           <div className="grid gap-4 sm:grid-cols-2">
-            {config.address.currentAddressEnabled && <ReadonlyField label="Current address" value={candidate.currentAddress} required={config.address.currentAddressRequired} wide />}
-            {config.address.permanentAddressEnabled && <ReadonlyField label="Permanent address" value={candidate.permanentAddress} required={config.address.permanentAddressRequired} wide />}
-            {!(config.address.verificationLocations ?? []).length && config.address.showVerificationLocationSelector && <ReadonlyField label="Addresses selected for verification" value={candidate.addressVerificationLocations} wide />}
+            {config.address.currentAddressEnabled && (
+              <ReadonlyField
+                label="Current address"
+                required={config.address.currentAddressRequired}
+                wide
+                {...fieldProps('currentAddress', 'textarea')}
+              />
+            )}
+            {config.address.permanentAddressEnabled && (
+              <ReadonlyField
+                label="Permanent address"
+                required={config.address.permanentAddressRequired}
+                wide
+                {...fieldProps('permanentAddress', 'textarea')}
+              />
+            )}
+            {!(config.address.verificationLocations ?? []).length &&
+              config.address.showVerificationLocationSelector && (
+                <div className="sm:col-span-2">
+                  <p className="mb-2 text-sm font-medium text-slate-700">
+                    Addresses selected for verification
+                  </p>
+                  {editing ? (
+                    <div className="flex flex-wrap gap-4">
+                      {(['current', 'permanent'] as const).map((location) => (
+                        <label
+                          key={location}
+                          className="flex items-center gap-2 text-sm text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={addressVerificationLocations.includes(location)}
+                            onChange={(event) =>
+                              setAddressVerificationLocations((current) =>
+                                event.target.checked
+                                  ? [...current, location]
+                                  : current.filter((value) => value !== location),
+                              )
+                            }
+                          />
+                          {location === 'current' ? 'Current address' : 'Permanent address'}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-800">
+                      {candidate.addressVerificationLocations?.length
+                        ? candidate.addressVerificationLocations
+                            .map((location) =>
+                              location === 'current' ? 'Current address' : 'Permanent address',
+                            )
+                            .join(', ')
+                        : 'Not provided'}
+                    </p>
+                  )}
+                </div>
+              )}
           </div>
         </PortalCard>
         <PortalCard icon={FileCheck} title="Address verification documents">
           {(config.address.verificationLocations ?? []).map((location) => (
             <div key={location} className="mb-4">
               <h3 className="mb-2 text-sm font-semibold">Address proof for {location} address</h3>
-              <p className="mb-2 text-xs text-slate-600">Candidate must upload at least one enabled address proof for this location.</p>
+              <p className="mb-2 text-xs text-slate-600">
+                Candidate must upload at least one enabled address proof for this location.
+              </p>
               {renderDocuments(
                 documentsFor(
                   CANDIDATE_ADDRESS_DOCUMENT_TYPES.map(({ type }) => type),
@@ -285,11 +993,17 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
               )}
             </div>
           ))}
-          {config.address.requireAnyDocument && <p className="mb-3 text-xs font-medium text-slate-700">At least one enabled address document is required.</p>}
+          {config.address.requireAnyDocument && (
+            <p className="mb-3 text-xs font-medium text-slate-700">
+              At least one enabled address document is required.
+            </p>
+          )}
           {renderDocuments(
-            documents.filter((document) =>
-              CANDIDATE_ADDRESS_DOCUMENT_TYPES.some(({ type }) => type === document.documentType)
-              && !document.documentNumber?.startsWith('ADDRESS_VERIFICATION:'),
+            documents.filter(
+              (document) =>
+                CANDIDATE_ADDRESS_DOCUMENT_TYPES.some(
+                  ({ type }) => type === document.documentType,
+                ) && !document.documentNumber?.startsWith('ADDRESS_VERIFICATION:'),
             ),
             'No unassigned address documents uploaded.',
           )}
@@ -298,27 +1012,106 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
     ),
     education: (
       <div className="space-y-5">
-        <PortalCard icon={GraduationCap} title="Qualification" description="Education details submitted by the candidate.">
-          {(candidate.educationHistory?.length ?? 0) > 0 ? (
+        <PortalCard
+          icon={GraduationCap}
+          title="Qualification"
+          description="Education details submitted by the candidate."
+        >
+          {visibleEducationHistory.length > 0 ? (
             <div className="space-y-4">
-              {candidate.educationHistory?.map((record, index) => {
-                const linkedDocuments = record.id ? documents.filter((document) => document.documentNumber === record.id) : [];
+              {visibleEducationHistory.map((record, index) => {
+                const linkedDocuments = record.id
+                  ? documents.filter((document) => document.documentNumber === record.id)
+                  : [];
                 return (
-                  <div key={record.id ?? `${record.qualification}-${index}`} className="rounded-xl border border-slate-200 p-4">
-                    <h3 className="mb-3 text-sm font-semibold">{record.qualification || `Qualification ${index + 1}`}</h3>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <ReadonlyField label="Qualification" value={record.qualification} />
-                      <ReadonlyField label="Course or degree" value={record.courseName} />
-                      <ReadonlyField label="Institution" value={record.institutionName} />
-                      <ReadonlyField label="University or board" value={record.universityName} />
-                      <ReadonlyField label="Year of passing" value={record.yearOfPassing} />
-                      <ReadonlyField label="Grade or percentage" value={record.gradeOrPercentage} />
+                  <div
+                    key={record.id ?? `${record.qualification}-${index}`}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-semibold">
+                        {record.qualification || `Qualification ${index + 1}`}
+                      </h3>
+                      {editing && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEducationHistory((current) =>
+                              current.filter((_item, row) => row !== index),
+                            )
+                          }
+                          className="text-xs font-semibold text-red-700 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      )}
                     </div>
-                    <div className="mt-4">{renderDocuments(linkedDocuments.length ? linkedDocuments : documentsFor(CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => type)), 'No certificate uploaded for this qualification.')}</div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <ReadonlyField
+                        label="Qualification"
+                        value={record.qualification}
+                        editing={editing}
+                        onChange={(value) => updateEducationField(index, 'qualification', value)}
+                      />
+                      <ReadonlyField
+                        label="Course or degree"
+                        value={record.courseName}
+                        editing={editing}
+                        onChange={(value) => updateEducationField(index, 'courseName', value)}
+                      />
+                      <ReadonlyField
+                        label="Institution"
+                        value={record.institutionName}
+                        editing={editing}
+                        onChange={(value) => updateEducationField(index, 'institutionName', value)}
+                      />
+                      <ReadonlyField
+                        label="University or board"
+                        value={record.universityName}
+                        editing={editing}
+                        onChange={(value) => updateEducationField(index, 'universityName', value)}
+                      />
+                      <ReadonlyField
+                        label="Year of passing"
+                        value={record.yearOfPassing}
+                        editing={editing}
+                        onChange={(value) => updateEducationField(index, 'yearOfPassing', value)}
+                      />
+                      <ReadonlyField
+                        label="Grade or percentage"
+                        value={record.gradeOrPercentage}
+                        editing={editing}
+                        onChange={(value) =>
+                          updateEducationField(index, 'gradeOrPercentage', value)
+                        }
+                      />
+                    </div>
+                    <div className="mt-4">
+                      {renderDocuments(
+                        linkedDocuments,
+                        'No certificate uploaded for this qualification.',
+                        canEdit,
+                      )}
+                    </div>
+                    {canEdit && onUploadDocument && educationUploadOptions.length > 0 && (
+                      <div className="mt-4">
+                        <CandidateDocumentUploader
+                          options={educationUploadOptions}
+                          onUpload={onUploadDocument}
+                          accent={accent}
+                          title={`Add document for ${record.qualification || `Qualification ${index + 1}`}`}
+                          defaultDocumentNumber={record.id ?? `education-${index + 1}`}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
+          ) : editing ? (
+            <p className="text-sm text-slate-500">
+              No education records. Add one to edit the candidate’s education details.
+            </p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               <ReadonlyField label="Highest qualification" value={candidate.highestQualification} />
@@ -329,68 +1122,284 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
               <ReadonlyField label="Grade or percentage" value={candidate.gradeOrPercentage} />
             </div>
           )}
+          {editing && educationHistory.length < 5 && (
+            <button
+              type="button"
+              onClick={() =>
+                setEducationHistory((current) => [
+                  ...current,
+                  {
+                    id: newRecordId('education'),
+                    qualification: null,
+                    courseName: null,
+                    institutionName: null,
+                    universityName: null,
+                    yearOfPassing: null,
+                    gradeOrPercentage: null,
+                  },
+                ])
+              }
+              className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Add education record
+            </button>
+          )}
         </PortalCard>
-        <PortalCard icon={FileCheck} title="Education documents">{renderDocuments(documentsFor(CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => type)), 'No education documents uploaded.')}</PortalCard>
+        <PortalCard icon={FileCheck} title="Unassigned education documents">
+          {renderDocuments(
+            educationDocumentsForPreview,
+            'No unassigned education documents uploaded.',
+          )}
+        </PortalCard>
       </div>
     ),
     employment: (
       <div className="space-y-5">
-        <PortalCard icon={BriefcaseBusiness} title="Employment history" description="Employment details submitted by the candidate.">
-          {(candidate.employmentHistory?.filter((record) => config.currentEmploymentEnabled || !record.isCurrent).length ?? 0) > 0 ? (
+        <PortalCard
+          icon={BriefcaseBusiness}
+          title="Employment history"
+          description="Employment details submitted by the candidate."
+        >
+          {visibleEmploymentHistory.length > 0 ? (
             <div className="space-y-4">
-              {candidate.employmentHistory?.filter((record) => config.currentEmploymentEnabled || !record.isCurrent).map((record, index) => (
-                <div key={`${record.employerName}-${index}`} className="rounded-xl border border-slate-200 p-4">
-                  <h3 className="mb-3 text-sm font-semibold">{record.isFresher ? 'Candidate marked as fresher' : record.employerName || `Employment ${index + 1}`}</h3>
-                  {!record.isFresher && <div className="grid gap-4 sm:grid-cols-2">
-                    <ReadonlyField label="Employer" value={record.employerName} />
-                    <ReadonlyField label="Employee ID" value={record.employeeId} />
-                    <ReadonlyField label="Designation" value={record.designation} />
-                    <ReadonlyField label="Department" value={record.department} />
-                    <ReadonlyField label="Employment type" value={record.employmentType} />
-                    <ReadonlyField label="Joining date" value={record.startDate} />
-                    <ReadonlyField label="End date" value={record.endDate} />
-                    <ReadonlyField label="Work location" value={record.workLocation} />
-                    <ReadonlyField label="Employer HR contact name" value={record.employerHrName} />
-                    <ReadonlyField label="Employer HR contact number" value={record.employerHrPhone} />
-                    <ReadonlyField label="Employer HR email" value={record.employerHrEmail} />
-                  </div>}
-                  <div className="mt-4">{renderDocuments(record.id ? documents.filter((document) => document.documentNumber === record.id) : documentsFor(['SALARY_SLIP', 'EXPERIENCE_LETTER']), 'No documents uploaded for this employment record.')}</div>
+              {visibleEmploymentHistory.map(({ record, index }) => (
+                <div
+                  key={`${record.employerName}-${index}`}
+                  className="rounded-xl border border-slate-200 p-4"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-semibold">
+                      {record.isFresher
+                        ? 'Candidate marked as fresher'
+                        : record.employerName || `Employment ${index + 1}`}
+                    </h3>
+                    {editing && !record.isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEmploymentHistory((current) =>
+                            current.filter((_item, row) => row !== index),
+                          )
+                        }
+                        className="text-xs font-semibold text-red-700 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  {!record.isFresher && (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <ReadonlyField
+                        label="Employer"
+                        value={record.employerName}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'employerName', value)}
+                      />
+                      <ReadonlyField
+                        label="Employee ID"
+                        value={record.employeeId}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'employeeId', value)}
+                      />
+                      <ReadonlyField
+                        label="Designation"
+                        value={record.designation}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'designation', value)}
+                      />
+                      <ReadonlyField
+                        label="Department"
+                        value={record.department}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'department', value)}
+                      />
+                      <ReadonlyField
+                        label="Employment type"
+                        value={record.employmentType}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'employmentType', value)}
+                      />
+                      <ReadonlyField
+                        label="Joining date"
+                        value={record.startDate}
+                        editing={editing}
+                        type="date"
+                        onChange={(value) => updateEmploymentField(index, 'startDate', value)}
+                      />
+                      <ReadonlyField
+                        label="End date"
+                        value={record.endDate}
+                        editing={editing && !record.isCurrent}
+                        type="date"
+                        onChange={(value) => updateEmploymentField(index, 'endDate', value)}
+                      />
+                      <ReadonlyField
+                        label="Work location"
+                        value={record.workLocation}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'workLocation', value)}
+                      />
+                      <ReadonlyField
+                        label="Employer HR contact name"
+                        value={record.employerHrName}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'employerHrName', value)}
+                      />
+                      <ReadonlyField
+                        label="Employer HR contact number"
+                        value={record.employerHrPhone}
+                        editing={editing}
+                        onChange={(value) => updateEmploymentField(index, 'employerHrPhone', value)}
+                      />
+                      <ReadonlyField
+                        label="Employer HR email"
+                        value={record.employerHrEmail}
+                        editing={editing}
+                        type="email"
+                        onChange={(value) => updateEmploymentField(index, 'employerHrEmail', value)}
+                      />
+                    </div>
+                  )}
+                  {editing && record.isCurrent && (
+                    <label className="mb-3 flex items-center gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={record.isFresher === true}
+                        onChange={(event) =>
+                          setEmploymentHistory((current) =>
+                            current.map((item, row) =>
+                              row === index ? { ...item, isFresher: event.target.checked } : item,
+                            ),
+                          )
+                        }
+                      />
+                      Candidate marked as fresher
+                    </label>
+                  )}
+                  <div className="mt-4">
+                    {renderDocuments(
+                      record.id
+                        ? documents.filter((document) => document.documentNumber === record.id)
+                        : documentsFor(['SALARY_SLIP', 'EXPERIENCE_LETTER']),
+                      'No documents uploaded for this employment record.',
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
+          ) : config.currentEmploymentEnabled ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ReadonlyField label="Current employer" value={candidate.currentEmployer} />
+              <ReadonlyField label="Employee ID" value={candidate.employeeId} />
+              <ReadonlyField label="Designation" value={candidate.employeeDesignation} />
+              <ReadonlyField label="Department" value={candidate.employeeDepartment} />
+              <ReadonlyField label="Employment type" value={candidate.employmentType} />
+              <ReadonlyField label="Joining date" value={candidate.joiningDate} />
+              <ReadonlyField label="Work location" value={candidate.workLocation} />
+              <ReadonlyField label="Employer HR contact name" value={candidate.employerHrName} />
+              <ReadonlyField label="Employer HR contact number" value={candidate.employerHrPhone} />
+              <ReadonlyField label="Employer HR email" value={candidate.employerHrEmail} />
+            </div>
           ) : (
-            config.currentEmploymentEnabled
-              ? <div className="grid gap-4 sm:grid-cols-2">
-                <ReadonlyField label="Current employer" value={candidate.currentEmployer} />
-                <ReadonlyField label="Employee ID" value={candidate.employeeId} />
-                <ReadonlyField label="Designation" value={candidate.employeeDesignation} />
-                <ReadonlyField label="Department" value={candidate.employeeDepartment} />
-                <ReadonlyField label="Employment type" value={candidate.employmentType} />
-                <ReadonlyField label="Joining date" value={candidate.joiningDate} />
-                <ReadonlyField label="Work location" value={candidate.workLocation} />
-                <ReadonlyField label="Employer HR contact name" value={candidate.employerHrName} />
-                <ReadonlyField label="Employer HR contact number" value={candidate.employerHrPhone} />
-                <ReadonlyField label="Employer HR email" value={candidate.employerHrEmail} />
-              </div>
-              : <p className="text-sm text-slate-500">No past employment details submitted.</p>
+            <p className="text-sm text-slate-500">No past employment details submitted.</p>
+          )}
+          {editing && employmentHistory.length < config.maxPastEmploymentRecords + 1 && (
+            <button
+              type="button"
+              onClick={() =>
+                setEmploymentHistory((current) => [
+                  ...current,
+                  {
+                    id: newRecordId('employment-past'),
+                    isCurrent: false,
+                    employerName: null,
+                    employeeId: null,
+                    designation: null,
+                    department: null,
+                    employmentType: null,
+                    startDate: null,
+                    endDate: null,
+                    workLocation: null,
+                    employerHrName: null,
+                    employerHrPhone: null,
+                    employerHrEmail: null,
+                  },
+                ])
+              }
+              className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Add past employment
+            </button>
           )}
         </PortalCard>
-        <PortalCard icon={FileCheck} title="Employment documents">{renderDocuments(employmentDocumentsForPreview(CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.map(({ type }) => type)), 'No employment documents uploaded.')}</PortalCard>
+        <PortalCard icon={FileCheck} title="Employment documents">
+          {renderDocuments(
+            employmentDocumentsForPreview(
+              CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.map(({ type }) => type),
+            ),
+            'No employment documents uploaded.',
+          )}
+          {canEdit && onUploadDocument && employmentUploadOptions.length > 0 && (
+            <div className="mt-4">
+              <CandidateDocumentUploader
+                options={employmentUploadOptions}
+                onUpload={onUploadDocument}
+                accent={accent}
+                title="Add employment document"
+                defaultDocumentNumber="employment-current"
+              />
+            </div>
+          )}
+        </PortalCard>
       </div>
     ),
   };
 
   const overviewItems = [
-    { key: 'details' as const, label: 'Your details', description: 'Personal and contact information', enabled: true },
-    { key: 'family' as const, label: 'Family details', description: 'Parent, spouse and dependent information', enabled: config.sections.family.enabled },
-    { key: 'identity' as const, label: 'ID numbers', description: 'Identity values and document copies', enabled: config.sections.identity.enabled },
-    { key: 'address' as const, label: 'Address', description: 'Current and permanent address details', enabled: config.sections.address.enabled },
-    { key: 'education' as const, label: 'Qualification', description: 'Education history and certificates', enabled: config.sections.education.enabled },
-    { key: 'employment' as const, label: 'Employment', description: 'Current and past employment records', enabled: config.sections.employment.enabled },
+    {
+      key: 'details' as const,
+      label: 'Your details',
+      description: 'Personal and contact information',
+      enabled: true,
+    },
+    {
+      key: 'family' as const,
+      label: 'Family details',
+      description: 'Parent, spouse and dependent information',
+      enabled: config.sections.family.enabled,
+    },
+    {
+      key: 'identity' as const,
+      label: 'ID numbers',
+      description: 'Identity values and document copies',
+      enabled: config.sections.identity.enabled,
+    },
+    {
+      key: 'address' as const,
+      label: 'Address',
+      description: 'Current and permanent address details',
+      enabled: config.sections.address.enabled,
+    },
+    {
+      key: 'education' as const,
+      label: 'Qualification',
+      description: 'Education history and certificates',
+      enabled: config.sections.education.enabled,
+    },
+    {
+      key: 'employment' as const,
+      label: 'Employment',
+      description: 'Current and past employment records',
+      enabled: config.sections.employment.enabled,
+    },
   ].filter((item) => item.enabled);
 
   const fullName = formatCandidateName(candidate);
-  const consent = [...(candidate.consents ?? [])].sort((a, b) => new Date(b.consentedAt ?? b.createdAt).getTime() - new Date(a.consentedAt ?? a.createdAt).getTime())[0];
+  const consent = [...(candidate.consents ?? [])].sort(
+    (a, b) =>
+      new Date(b.consentedAt ?? b.createdAt).getTime() -
+      new Date(a.consentedAt ?? a.createdAt).getTime(),
+  )[0];
 
   return (
     <main className="rounded-2xl bg-[#f5f7f6] p-3 text-slate-900 sm:p-5">
@@ -400,71 +1409,217 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
             <div className="flex min-w-0 items-center gap-4">
               <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-16 sm:w-16">
-                {logo ? <Image src={logo} alt={`${companyName} logo`} width={128} height={72} unoptimized className="h-full w-full object-contain p-1.5" /> : <span className="text-lg font-bold text-white" style={{ backgroundColor: accent }}>{companyName.slice(0, 2).toUpperCase()}</span>}
+                {logo ? (
+                  <Image
+                    src={logo}
+                    alt={`${companyName} logo`}
+                    width={128}
+                    height={72}
+                    unoptimized
+                    className="h-full w-full object-contain p-1.5"
+                  />
+                ) : (
+                  <span
+                    className="text-lg font-bold text-white"
+                    style={{ backgroundColor: accent }}
+                  >
+                    {companyName.slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Candidate verification portal</p>
-                <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:text-xl">{companyName}</p>
-                {clientName && <p className="mt-0.5 truncate text-sm text-slate-600">On behalf of {clientName}</p>}
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  Candidate verification portal
+                </p>
+                <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:text-xl">
+                  {companyName}
+                </p>
+                {clientName && (
+                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                    On behalf of {clientName}
+                  </p>
+                )}
               </div>
             </div>
-            <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
-              <Lock size={14} style={{ color: accent }} aria-hidden="true" />Company-only preview · Read only
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {canEdit &&
+                onSave &&
+                (editing ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft(createDraft(candidate));
+                        setEducationHistory(createEducationHistory(candidate));
+                        setEmploymentHistory(createEmploymentHistory(candidate));
+                        setReferenceChecks(createReferenceChecks(candidate));
+                        setAddressVerificationLocations(
+                          candidate.addressVerificationLocations ?? [],
+                        );
+                        setEditing(false);
+                        setSaveError('');
+                      }}
+                      disabled={saving}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void saveCandidateForm()}
+                      disabled={saving}
+                      className="rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                      style={{ backgroundColor: accent }}
+                    >
+                      {saving ? 'Saving…' : 'Save changes'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(true);
+                      setSaveError('');
+                    }}
+                    className="rounded-lg px-3 py-2 text-xs font-semibold text-white"
+                    style={{ backgroundColor: accent }}
+                  >
+                    Edit candidate form
+                  </button>
+                ))}
+              <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+                <Lock size={14} style={{ color: accent }} aria-hidden="true" />
+                {canEdit ? 'Company access · Saved answers' : 'Company-only preview · Read only'}
+              </span>
+            </div>
           </div>
         </header>
 
         <section className="px-1 sm:px-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.1em]" style={{ color: accent }}>Verification request</p>
-          <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-3xl">Candidate form for {fullName}</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">This is the saved form data from the candidate portal. Company access remains available even when the candidate&apos;s portal link has expired.</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.1em]" style={{ color: accent }}>
+            Verification request
+          </p>
+          <h2 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-3xl">
+            Candidate form for {fullName}
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+            This is the saved form data from the candidate portal. Company access remains available
+            even when the candidate&apos;s portal link has expired.
+          </p>
         </section>
 
-        <nav className="sticky top-0 z-10 -mx-1 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur" aria-label="Candidate form sections">
-          <div role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        {saveError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {saveError}
+          </p>
+        )}
+
+        <nav
+          className="sticky top-0 z-10 -mx-1 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur"
+          aria-label="Candidate form sections"
+        >
+          <div
+            role="tablist"
+            className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+          >
             {visibleTabs.map(({ key, label, icon: Icon }) => {
               const selected = activeTab === key;
               return (
-                <button key={key} type="button" role="tab" id={`candidate-preview-tab-${key}`} aria-selected={selected} aria-controls={`candidate-preview-panel-${key}`} onClick={() => setActiveTab(key)}
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`candidate-preview-tab-${key}`}
+                  aria-selected={selected}
+                  aria-controls={`candidate-preview-panel-${key}`}
+                  onClick={() => setActiveTab(key)}
                   className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${selected ? 'text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
-                  style={selected ? { backgroundColor: accent } : undefined}>
-                  <Icon size={15} aria-hidden="true" /><span className="whitespace-nowrap">{label}</span>
-                  {key !== 'overview' && <Check size={12} className={selected ? 'text-white' : 'text-emerald-600'} aria-hidden="true" />}
+                  style={selected ? { backgroundColor: accent } : undefined}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span className="whitespace-nowrap">{label}</span>
+                  {key !== 'overview' && (
+                    <Check
+                      size={12}
+                      className={selected ? 'text-white' : 'text-emerald-600'}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
         </nav>
 
-        <div role="tabpanel" id={`candidate-preview-panel-${activeTab}`} aria-labelledby={`candidate-preview-tab-${activeTab}`} className="space-y-5">
+        <div
+          role="tabpanel"
+          id={`candidate-preview-panel-${activeTab}`}
+          aria-labelledby={`candidate-preview-tab-${activeTab}`}
+          className="space-y-5"
+        >
           {activeTab === 'overview' && (
             <>
               <section className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="text-sm font-semibold text-slate-900">Questions or corrections?</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-600">This company preview is read only. The information shown below is saved from the candidate&apos;s portal submission.</p>
+                <p className="mt-1 text-sm leading-5 text-slate-600">
+                  {canEdit
+                    ? 'Edit saved form answers and manage candidate-submitted documents here. Consent and verification checks remain read only.'
+                    : 'This company preview is read only. The information shown below is saved from the candidate&apos;s portal submission.'}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700">
                   {supportEmail && <span>{supportEmail}</span>}
                   {supportPhone && <span>{supportPhone}</span>}
-                  {!supportEmail && !supportPhone && <span>Contact the candidate or your verification support team for corrections.</span>}
+                  {!supportEmail && !supportPhone && (
+                    <span>
+                      Contact the candidate or your verification support team for corrections.
+                    </span>
+                  )}
                 </div>
               </section>
-              <PortalCard icon={FileCheck} title="What to fill in" description={`Form sections and requirements configured${clientName ? ` for ${clientName}` : ' for this verification'}.`}>
+              <PortalCard
+                icon={FileCheck}
+                title="What to fill in"
+                description={`Form sections and requirements configured${clientName ? ` for ${clientName}` : ' for this verification'}.`}
+              >
                 <ol className="space-y-3">
                   {overviewItems.map((item, index) => (
-                    <li key={item.key} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <li
+                      key={item.key}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h3 className="text-sm font-semibold">{index + 1}. {item.label}</h3>
+                          <h3 className="text-sm font-semibold">
+                            {index + 1}. {item.label}
+                          </h3>
                           <p className="mt-1 text-sm text-slate-600">{item.description}</p>
                         </div>
-                        <button type="button" onClick={() => setActiveTab(item.key)} className="text-xs font-semibold hover:underline" style={{ color: accent }}>Open section</button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab(item.key)}
+                          className="text-xs font-semibold hover:underline"
+                          style={{ color: accent }}
+                        >
+                          Open section
+                        </button>
                       </div>
                     </li>
                   ))}
                   {customForms.map((form) => (
-                    <li key={form.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <h3 className="text-sm font-semibold">{form.name}{form.required && <span className="ml-1 text-red-600">*</span>}</h3>
-                      <p className="mt-1 text-sm text-slate-600">Configured form · {form.category.replaceAll('_', ' ')}</p>
+                    <li
+                      key={form.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+                    >
+                      <h3 className="text-sm font-semibold">
+                        {form.name}
+                        {form.required && <span className="ml-1 text-red-600">*</span>}
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Configured form · {form.category.replaceAll('_', ' ')}
+                      </p>
                     </li>
                   ))}
                 </ol>
@@ -472,36 +1627,298 @@ export default function CandidatePortalPreview({ candidate }: { candidate: Previ
               {candidate.intakeProgress?.pending?.length ? (
                 <PortalCard icon={FileCheck} title="Information still required">
                   <ul className="list-inside list-disc space-y-1 text-sm text-slate-700">
-                    {candidate.intakeProgress.pending.map((item) => <li key={item.key}>{item.label}</li>)}
+                    {candidate.intakeProgress.pending.map((item) => (
+                      <li key={item.key}>{item.label}</li>
+                    ))}
                   </ul>
                 </PortalCard>
               ) : null}
             </>
           )}
 
-          {(['details', 'family', 'identity', 'address', 'education', 'employment'] as const).includes(activeTab as 'details' | 'family' | 'identity' | 'address' | 'education' | 'employment') && formSections[activeTab as keyof typeof formSections]}
-          {activeTab === 'bgv' && <PortalCard icon={FileText} title="BGV forms">{renderCustomForms('BGV')}</PortalCard>}
-          {activeTab === 'reference' && <><PortalCard icon={Users} title="Reference check">{renderCustomForms('REFERENCE')}</PortalCard>{renderSupportingDocuments('REFERENCE')}</>}
-          {activeTab === 'court' && <><PortalCard icon={ShieldCheck} title="Court check">{renderCustomForms('COURT')}</PortalCard>{renderSupportingDocuments('COURT')}</>}
-          {activeTab === 'cibil' && <><PortalCard icon={FileCheck} title="CIBIL forms">{renderCustomForms('CIBIL')}</PortalCard>{renderSupportingDocuments('CIBIL')}</>}
-          {activeTab === 'world' && <><PortalCard icon={ShieldCheck} title="World check">{renderCustomForms('WORLD')}</PortalCard>{renderSupportingDocuments('WORLD')}</>}
-          {activeTab === 'socialMedia' && <><PortalCard icon={FileText} title="Social media check">{renderCustomForms('SOCIAL_MEDIA')}</PortalCard>{renderSupportingDocuments('SOCIAL_MEDIA')}</>}
-          {activeTab === 'police' && <PortalCard icon={ShieldCheck} title="Police verification">{renderCustomForms('POLICE_VERIFICATION')}</PortalCard>}
-          {activeTab === 'other' && <><PortalCard icon={FileCheck} title="Other checks">{<div className="space-y-5">{renderCustomForms('OTHER_CHECKS')}{renderCustomForms('OTHER')}</div>}</PortalCard>{renderSupportingDocuments('OTHER_CHECKS')}</>}
-          {activeTab === 'documents' && <PortalCard icon={FileCheck} title="Uploaded documents" description="Files saved from the candidate portal.">{renderDocuments(documents, 'The candidate has not uploaded documents yet.')}</PortalCard>}
+          {(
+            ['details', 'family', 'identity', 'address', 'education', 'employment'] as const
+          ).includes(
+            activeTab as 'details' | 'family' | 'identity' | 'address' | 'education' | 'employment',
+          ) && formSections[activeTab as keyof typeof formSections]}
+          {activeTab === 'bgv' && (
+            <PortalCard icon={FileText} title="BGV forms">
+              {renderCustomForms('BGV')}
+            </PortalCard>
+          )}
+          {activeTab === 'reference' && (
+            <>
+              <PortalCard icon={Users} title="Professional references">
+                {referenceChecks.length ? (
+                  <div className="space-y-4">
+                    {referenceChecks.map((reference, index) => (
+                      <section
+                        key={reference.id}
+                        className="rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <h3 className="text-sm font-semibold">Reference {index + 1}</h3>
+                          {editing && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReferenceChecks((current) =>
+                                  current.filter((_item, row) => row !== index),
+                                )
+                              }
+                              className="text-xs font-semibold text-red-700 hover:underline"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <ReadonlyField
+                            label="Full name"
+                            value={reference.name}
+                            editing={editing}
+                            onChange={(value) => updateReferenceField(index, 'name', value)}
+                          />
+                          <ReadonlyField
+                            label="Relationship"
+                            value={reference.relationship}
+                            editing={editing}
+                            onChange={(value) => updateReferenceField(index, 'relationship', value)}
+                          />
+                          <ReadonlyField
+                            label="Designation"
+                            value={reference.designation}
+                            editing={editing}
+                            onChange={(value) => updateReferenceField(index, 'designation', value)}
+                          />
+                          <ReadonlyField
+                            label="Company name"
+                            value={reference.organization}
+                            editing={editing}
+                            onChange={(value) => updateReferenceField(index, 'organization', value)}
+                          />
+                          <ReadonlyField
+                            label="Official email ID"
+                            value={reference.email}
+                            editing={editing}
+                            type="email"
+                            onChange={(value) => updateReferenceField(index, 'email', value)}
+                          />
+                          <ReadonlyField
+                            label="Contact number"
+                            value={reference.phone}
+                            editing={editing}
+                            onChange={(value) => updateReferenceField(index, 'phone', value)}
+                          />
+                          <ReadonlyField
+                            label="Working period from"
+                            value={reference.workingPeriodFrom}
+                            editing={editing}
+                            onChange={(value) =>
+                              updateReferenceField(index, 'workingPeriodFrom', value)
+                            }
+                          />
+                          <ReadonlyField
+                            label="Working period to"
+                            value={reference.workingPeriodTo}
+                            editing={editing}
+                            onChange={(value) =>
+                              updateReferenceField(index, 'workingPeriodTo', value)
+                            }
+                          />
+                          <ReadonlyField
+                            label="Candidate's designation"
+                            value={reference.candidateDesignation}
+                            editing={editing}
+                            onChange={(value) =>
+                              updateReferenceField(index, 'candidateDesignation', value)
+                            }
+                          />
+                          <ReadonlyField
+                            label="Candidate's department"
+                            value={reference.candidateDepartment}
+                            editing={editing}
+                            onChange={(value) =>
+                              updateReferenceField(index, 'candidateDepartment', value)
+                            }
+                          />
+                          <ReadonlyField
+                            label="LinkedIn profile"
+                            value={reference.linkedInProfile}
+                            editing={editing}
+                            onChange={(value) =>
+                              updateReferenceField(index, 'linkedInProfile', value)
+                            }
+                          />
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">No professional references submitted.</p>
+                )}
+                {editing && referenceChecks.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReferenceChecks((current) => [
+                        ...current,
+                        {
+                          id: newRecordId('reference'),
+                          name: null,
+                          relationship: null,
+                          designation: null,
+                          organization: null,
+                          email: null,
+                          phone: null,
+                          workingPeriodFrom: null,
+                          workingPeriodTo: null,
+                          candidateDesignation: null,
+                          candidateDepartment: null,
+                          linkedInProfile: null,
+                        },
+                      ])
+                    }
+                    className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Add reference
+                  </button>
+                )}
+              </PortalCard>
+              <PortalCard icon={Users} title="Reference check forms">
+                {renderCustomForms('REFERENCE')}
+              </PortalCard>
+              {renderSupportingDocuments('REFERENCE')}
+            </>
+          )}
+          {activeTab === 'court' && (
+            <>
+              <PortalCard icon={ShieldCheck} title="Court check">
+                {renderCustomForms('COURT')}
+              </PortalCard>
+              {renderSupportingDocuments('COURT')}
+            </>
+          )}
+          {activeTab === 'cibil' && (
+            <>
+              <PortalCard icon={FileCheck} title="CIBIL forms">
+                {renderCustomForms('CIBIL')}
+              </PortalCard>
+              {renderSupportingDocuments('CIBIL')}
+            </>
+          )}
+          {activeTab === 'world' && (
+            <>
+              <PortalCard icon={ShieldCheck} title="World check">
+                {renderCustomForms('WORLD')}
+              </PortalCard>
+              {renderSupportingDocuments('WORLD')}
+            </>
+          )}
+          {activeTab === 'socialMedia' && (
+            <>
+              <PortalCard icon={FileText} title="Social media check">
+                {renderCustomForms('SOCIAL_MEDIA')}
+              </PortalCard>
+              {renderSupportingDocuments('SOCIAL_MEDIA')}
+            </>
+          )}
+          {activeTab === 'police' && (
+            <PortalCard icon={ShieldCheck} title="Police verification">
+              {renderCustomForms('POLICE_VERIFICATION')}
+            </PortalCard>
+          )}
+          {activeTab === 'other' && (
+            <>
+              <PortalCard icon={FileCheck} title="Other checks">
+                <div className="space-y-5">
+                  {renderCustomForms('OTHER_CHECKS')}
+                  {renderCustomForms('OTHER')}
+                </div>
+                {canEdit && onUploadDocument && otherCheckUploadOptions.length > 0 && (
+                  <div className="mt-4">
+                    <CandidateDocumentUploader
+                      options={otherCheckUploadOptions}
+                      onUpload={onUploadDocument}
+                      accent={accent}
+                      title="Add other-check document"
+                      defaultValue="OTHER_CHECKS_SUPPORT"
+                    />
+                  </div>
+                )}
+              </PortalCard>
+              {renderSupportingDocuments('OTHER_CHECKS')}
+            </>
+          )}
+          {activeTab === 'documents' && (
+            <PortalCard
+              icon={FileCheck}
+              title="Uploaded documents"
+              description="Candidate-submitted files. Verification-check documents are managed separately."
+            >
+              {canEdit && onUploadDocument && (
+                <div className="mb-5">
+                  <CandidateDocumentUploader
+                    options={uploadOptions}
+                    onUpload={onUploadDocument}
+                    accent={accent}
+                    title="Add a document"
+                    defaultValue="OTHER:OTHER"
+                  />
+                </div>
+              )}
+              {documentError && !(canEdit && onUploadDocument) && (
+                <p role="alert" className="mb-3 text-sm text-red-700">
+                  {documentError}
+                </p>
+              )}
+              {renderDocuments(
+                documents,
+                'No candidate documents have been uploaded yet.',
+                canEdit,
+              )}
+            </PortalCard>
+          )}
           {activeTab === 'consent' && (
-            <PortalCard icon={ShieldCheck} title="Review & submit" description="Consent status recorded for this candidate.">
+            <PortalCard
+              icon={ShieldCheck}
+              title="Review & submit"
+              description="Consent status recorded for this candidate."
+            >
               {consent ? (
                 <dl className="grid gap-4 sm:grid-cols-2">
-                  <div><dt className="text-xs font-medium text-slate-500">Consent status</dt><dd className="mt-1 text-sm font-medium">{consent.revokedAt ? 'Revoked' : consent.consentGiven ? 'Given' : 'Not given'}</dd></div>
-                  <div><dt className="text-xs font-medium text-slate-500">Submitted</dt><dd className="mt-1 text-sm">{consent.consentedAt ? new Date(consent.consentedAt).toLocaleString('en-IN') : 'Not submitted'}</dd></div>
-                  {consent.consentVersion && <div><dt className="text-xs font-medium text-slate-500">Consent version</dt><dd className="mt-1 text-sm">{consent.consentVersion}</dd></div>}
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Consent status</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                      {consent.revokedAt ? 'Revoked' : consent.consentGiven ? 'Given' : 'Not given'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500">Submitted</dt>
+                    <dd className="mt-1 text-sm">
+                      {consent.consentedAt
+                        ? new Date(consent.consentedAt).toLocaleString('en-IN')
+                        : 'Not submitted'}
+                    </dd>
+                  </div>
+                  {consent.consentVersion && (
+                    <div>
+                      <dt className="text-xs font-medium text-slate-500">Consent version</dt>
+                      <dd className="mt-1 text-sm">{consent.consentVersion}</dd>
+                    </div>
+                  )}
                 </dl>
-              ) : <p className="text-sm text-slate-600">No consent submission is recorded.</p>}
+              ) : (
+                <p className="text-sm text-slate-600">No consent submission is recorded.</p>
+              )}
             </PortalCard>
           )}
         </div>
-        <p className="px-1 pb-1 text-center text-xs text-slate-500">Read-only company preview · Candidate portal status does not affect this saved form.</p>
+        <p className="px-1 pb-1 text-center text-xs text-slate-500">
+          {editing
+            ? 'Edit saved candidate answers. Verification-check documents, consent, and check results remain read only.'
+            : 'Company access to this saved form is available regardless of candidate portal status.'}
+        </p>
       </div>
     </main>
   );

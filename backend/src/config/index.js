@@ -29,7 +29,10 @@ const config = {
   jwt: {
     accessSecret: requireEnv('JWT_ACCESS_SECRET'),
     refreshSecret: requireEnv('JWT_REFRESH_SECRET'),
-    resetSecret: process.env.JWT_RESET_SECRET || process.env.JWT_ACCESS_SECRET || requireEnv('JWT_ACCESS_SECRET'),
+    resetSecret:
+      process.env.JWT_RESET_SECRET ||
+      process.env.JWT_ACCESS_SECRET ||
+      requireEnv('JWT_ACCESS_SECRET'),
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
     resetExpiresIn: process.env.JWT_RESET_EXPIRES_IN || '1h',
@@ -40,17 +43,15 @@ const config = {
   },
 
   cors: {
-    origin: (process.env.CORS_ORIGIN || 'http://localhost:3000')
-      .split(',')
-      .map((o) => o.trim()),
+    origin: (process.env.CORS_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()),
   },
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
-    max: parseInt(process.env.RATE_LIMIT_MAX || '300', 10),
+    max: parseInt(process.env.RATE_LIMIT_MAX || '3000', 10),
   },
 
-   smtp: {
+  smtp: {
     host: process.env.SMTP_HOST || '',
     port: parseInt(process.env.SMTP_PORT || '587', 10),
     secure: process.env.SMTP_SECURE === 'true',
@@ -66,7 +67,8 @@ const config = {
   },
 
   contact: {
-    toEmail: process.env.CONTACT_TO_EMAIL || process.env.SMTP_FROM_EMAIL || 'support@hireassess.com',
+    toEmail:
+      process.env.CONTACT_TO_EMAIL || process.env.SMTP_FROM_EMAIL || 'support@hireassess.com',
   },
 
   logging: {

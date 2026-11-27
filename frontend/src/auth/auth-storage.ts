@@ -1,24 +1,20 @@
 // src/auth/auth-storage.ts
 
-import { LoginSession, User } from "./types";
+import { LoginSession, User } from './types';
 
-export const SESSION_KEY = "hireassess_session";
-const IMPERSONATION_SESSION_KEY = "hireassess_impersonation_session";
+export const SESSION_KEY = 'hireassess_session';
+const IMPERSONATION_SESSION_KEY = 'hireassess_impersonation_session';
 
 class AuthStorage {
-
   save(session: LoginSession): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === 'undefined') return;
 
     this.clearImpersonation();
-    localStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify(session)
-    );
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   }
 
   saveImpersonation(session: LoginSession): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === 'undefined') return;
     sessionStorage.setItem(IMPERSONATION_SESSION_KEY, JSON.stringify(session));
   }
 
@@ -27,7 +23,7 @@ class AuthStorage {
   }
 
   getPrimarySession(): LoginSession | null {
-    if (typeof window === "undefined") {
+    if (typeof window === 'undefined') {
       return null;
     }
 
@@ -46,7 +42,7 @@ class AuthStorage {
   }
 
   getImpersonation(): LoginSession | null {
-    if (typeof window === "undefined") return null;
+    if (typeof window === 'undefined') return null;
     const raw = sessionStorage.getItem(IMPERSONATION_SESSION_KEY);
     if (!raw) return null;
 
@@ -59,20 +55,18 @@ class AuthStorage {
   }
 
   clearImpersonation(): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === 'undefined') return;
     sessionStorage.removeItem(IMPERSONATION_SESSION_KEY);
   }
 
   clear(): void {
-
-    if (typeof window === "undefined") return;
+    if (typeof window === 'undefined') return;
 
     localStorage.removeItem(SESSION_KEY);
     this.clearImpersonation();
   }
 
   updateUser(user: User): void {
-
     const session = this.get();
 
     if (!session) return;
@@ -84,7 +78,6 @@ class AuthStorage {
   }
 
   updateAccessToken(accessToken: string): void {
-
     const session = this.get();
 
     if (!session) return;
@@ -96,7 +89,6 @@ class AuthStorage {
   }
 
   updateRefreshToken(refreshToken: string): void {
-
     const session = this.get();
 
     if (!session) return;
@@ -108,11 +100,8 @@ class AuthStorage {
   }
 
   isLoggedIn(): boolean {
-
     return this.get() !== null;
-
   }
-
 }
 
 const authStorage = new AuthStorage();

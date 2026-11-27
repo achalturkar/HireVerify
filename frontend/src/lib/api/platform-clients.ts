@@ -25,13 +25,16 @@ export interface PlatformClientResult {
   };
 }
 
-export async function listPlatformClients(params: {
-  page: number;
-  limit: number;
-  search?: string;
-  companyId?: string;
-  status?: ClientStatus | '';
-}, accessToken: string | null): Promise<PlatformClientResult> {
+export async function listPlatformClients(
+  params: {
+    page: number;
+    limit: number;
+    search?: string;
+    companyId?: string;
+    status?: ClientStatus | '';
+  },
+  accessToken: string | null,
+): Promise<PlatformClientResult> {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value) query.set(key, String(value));

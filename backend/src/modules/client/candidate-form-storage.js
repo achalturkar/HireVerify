@@ -5,7 +5,12 @@ const fs = require('fs/promises');
 const config = require('../../config');
 const { BadRequestError } = require('../../utils/errors');
 
-const templateRoot = path.resolve(process.cwd(), config.upload.dir, '..', 'private-candidate-form-templates');
+const templateRoot = path.resolve(
+  process.cwd(),
+  config.upload.dir,
+  '..',
+  'private-candidate-form-templates',
+);
 const legacyTemplateRoot = path.resolve(process.cwd(), config.upload.dir, 'clients');
 const isUuid = (value) => /^[0-9a-f-]{36}$/i.test(value || '');
 const TEMPLATE_EXTENSIONS = new Set(['.pdf', '.doc', '.docx']);
@@ -21,7 +26,10 @@ const getClientTemplateDirectory = (clientId) => {
 
 const getTemplatePath = (clientId, formId, fileName) => {
   if (!isUuid(formId)) throw new BadRequestError('Form template ID is invalid.');
-  return path.resolve(getClientTemplateDirectory(clientId), `${formId}${getTemplateExtension(fileName)}`);
+  return path.resolve(
+    getClientTemplateDirectory(clientId),
+    `${formId}${getTemplateExtension(fileName)}`,
+  );
 };
 
 const getLegacyTemplatePath = (clientId, formId) => {
@@ -42,7 +50,9 @@ const getLegacyTemplatePathFromUrl = (clientId, fileUrl) => {
 const findTemplatePath = async (clientId, formId, legacyFileUrl, fileName) => {
   const privatePaths = [
     getTemplatePath(clientId, formId, fileName),
-    ...[...TEMPLATE_EXTENSIONS].map((extension) => path.resolve(getClientTemplateDirectory(clientId), `${formId}${extension}`)),
+    ...[...TEMPLATE_EXTENSIONS].map((extension) =>
+      path.resolve(getClientTemplateDirectory(clientId), `${formId}${extension}`),
+    ),
   ].filter((filePath, index, paths) => paths.indexOf(filePath) === index);
   for (const privatePath of privatePaths) {
     try {
@@ -67,4 +77,11 @@ const findTemplatePath = async (clientId, formId, legacyFileUrl, fileName) => {
   return null;
 };
 
-module.exports = { getClientTemplateDirectory, getTemplatePath, getLegacyTemplatePath, getLegacyTemplatePathFromUrl, findTemplatePath, TEMPLATE_EXTENSIONS };
+module.exports = {
+  getClientTemplateDirectory,
+  getTemplatePath,
+  getLegacyTemplatePath,
+  getLegacyTemplatePathFromUrl,
+  findTemplatePath,
+  TEMPLATE_EXTENSIONS,
+};

@@ -17,7 +17,10 @@ export interface ListRolesResult {
   meta: PaginationMeta;
 }
 
-export async function listRoles(token: string | null, params: ListRolesParams): Promise<ListRolesResult> {
+export async function listRoles(
+  token: string | null,
+  params: ListRolesParams,
+): Promise<ListRolesResult> {
   const qs = new URLSearchParams();
   qs.set('page', String(params.page));
   qs.set('limit', String(params.limit));
@@ -40,7 +43,7 @@ export async function getRole(token: string | null, id: string): Promise<Role> {
 
 export async function createRole(
   token: string | null,
-  payload: { name: string; description?: string; companyId?: string; permissionIds?: string[] }
+  payload: { name: string; description?: string; companyId?: string; permissionIds?: string[] },
 ): Promise<Role> {
   const json = await authFetch('/roles', token, {
     method: 'POST',
@@ -52,7 +55,7 @@ export async function createRole(
 export async function updateRole(
   token: string | null,
   id: string,
-  payload: { name?: string; description?: string; permissionIds?: string[] }
+  payload: { name?: string; description?: string; permissionIds?: string[] },
 ): Promise<Role> {
   const json = await authFetch(`/roles/${id}`, token, {
     method: 'PUT',

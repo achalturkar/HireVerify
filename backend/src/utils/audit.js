@@ -33,7 +33,9 @@ const writeAudit = async ({ req, action, entity, entityId = null, metadata = nul
         entity,
         entityId: entityId ? String(entityId) : null,
         metadata: auditMetadata,
-        ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '').toString().slice(0, 50),
+        ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '')
+          .toString()
+          .slice(0, 50),
         userAgent: (req?.headers?.['user-agent'] || '').toString().slice(0, 500),
       },
     });

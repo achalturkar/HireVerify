@@ -5,14 +5,20 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { prisma } = require('../../common/prisma');
 const repo = require('./client.repository');
-const { normalizeConfig, validateConfig, CUSTOM_FORM_CATEGORIES } = require('./candidate-intake-config');
-const { getTemplatePath, getLegacyTemplatePath, getLegacyTemplatePathFromUrl, findTemplatePath, TEMPLATE_EXTENSIONS } = require('./candidate-form-storage');
-
 const {
-  NotFoundError,
-  ConflictError,
-  BadRequestError,
-} = require('../../utils/errors');
+  normalizeConfig,
+  validateConfig,
+  CUSTOM_FORM_CATEGORIES,
+} = require('./candidate-intake-config');
+const {
+  getTemplatePath,
+  getLegacyTemplatePath,
+  getLegacyTemplatePathFromUrl,
+  findTemplatePath,
+  TEMPLATE_EXTENSIONS,
+} = require('./candidate-form-storage');
+
+const { NotFoundError, ConflictError, BadRequestError } = require('../../utils/errors');
 
 /**
  * Convert Prisma entity to DTO
@@ -26,9 +32,13 @@ const toDto = (client) => ({
   logoUrl: client.logoUrl,
   reportShowCompanyBranding: client.reportShowCompanyBranding,
   reportShowClientBranding: client.reportShowClientBranding,
+  reportAttachmentsPerPage: client.reportAttachmentsPerPage,
   candidateFormConfig: normalizeConfig(client.candidateFormConfig),
   serviceRates: Array.isArray(client.serviceRates) ? client.serviceRates : [],
-  packageRate: client.packageRate === null || client.packageRate === undefined ? null : Number(client.packageRate),
+  packageRate:
+    client.packageRate === null || client.packageRate === undefined
+      ? null
+      : Number(client.packageRate),
   website: client.website,
   industry: client.industry,
   contactName: client.contactName,
@@ -90,7 +100,9 @@ const create = async ({ payload, currentUser, req }) => {
     throw new BadRequestError('Client name is required');
   }
 
-  const resolvedLogoUrl = req?.file ? `/uploads/clients/${req.file.filename}` : (logoUrl || '').trim() || null;
+  const resolvedLogoUrl = req?.file
+    ? `/uploads/clients/${req.file.filename}`
+    : (logoUrl || '').trim() || null;
 
   // Company validation
   const company = await prisma.company.findFirst({
@@ -109,7 +121,9 @@ const create = async ({ payload, currentUser, req }) => {
 
   if (existingCode) {
     if (existingCode.isDeleted) {
-      throw new ConflictError(`Client code ${clientCode} belongs to a deleted client. Restore that client to reuse its existing record.`);
+      throw new ConflictError(
+        `Client code ${clientCode} belongs to a deleted client. Restore that client to reuse its existing record.`,
+      );
     }
     throw new ConflictError('Client code already exists');
   }
@@ -118,22 +132,15 @@ const create = async ({ payload, currentUser, req }) => {
   const existingName = await repo.findByName(companyId, name);
 
   if (existingName) {
-    throw new ConflictError(
-      'Client with same name already exists.'
-    );
+    throw new ConflictError('Client with same name already exists.');
   }
 
   // Duplicate Email
   if (contactEmail) {
-    const existingEmail = await repo.findByEmail(
-      companyId,
-      contactEmail
-    );
+    const existingEmail = await repo.findByEmail(companyId, contactEmail);
 
     if (existingEmail) {
-      throw new ConflictError(
-        'Client email already exists.'
-      );
+      throw new ConflictError('Client email already exists.');
     }
   }
 
@@ -187,8 +194,7 @@ const list = async ({ companyId, query }) => {
     limit: query.limit,
     search: query.search,
     status: query.status,
-    sortBy: ['name', 'clientCode', 'createdAt', 'updatedAt', 'status']
-      .includes(query.sortBy)
+    sortBy: ['name', 'clientCode', 'createdAt', 'updatedAt', 'status'].includes(query.sortBy)
       ? query.sortBy
       : 'createdAt',
     sortOrder: query.sortOrder,
@@ -207,8 +213,10 @@ const list = async ({ companyId, query }) => {
 };
 
 const normalizeServiceRates = async (value, previouslyConfigured = new Set()) => {
-  if (!Array.isArray(value)) throw new BadRequestError('Checks and rates must be provided as a list.');
-  if (value.length === 0) throw new BadRequestError('Select at least one background check for the subclient package.');
+  if (!Array.isArray(value))
+    throw new BadRequestError('Checks and rates must be provided as a list.');
+  if (value.length === 0)
+    throw new BadRequestError('Select at least one background check for the subclient package.');
   const requestedTypes = value.map((entry) => String(entry?.checkType || '').trim());
   const registeredTypes = await prisma.verificationCheckType.findMany({
     where: { type: { in: requestedTypes } },
@@ -220,9 +228,12 @@ const normalizeServiceRates = async (value, previouslyConfigured = new Set()) =>
     const checkType = String(entry?.checkType || '').trim();
     const rate = Number(entry?.rate);
     const definition = typeMap.get(checkType);
-    if (!definition || (!definition.isActive && !previouslyConfigured.has(checkType))) throw new BadRequestError('Choose an available background check for every subclient rate.');
-    if (seen.has(checkType)) throw new BadRequestError('A check can only be configured once per subclient.');
-    if (!Number.isFinite(rate) || rate < 0 || rate > 100000000) throw new BadRequestError('Each check rate must be between 0 and 100,000,000.');
+    if (!definition || (!definition.isActive && !previouslyConfigured.has(checkType)))
+      throw new BadRequestError('Choose an available background check for every subclient rate.');
+    if (seen.has(checkType))
+      throw new BadRequestError('A check can only be configured once per subclient.');
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100000000)
+      throw new BadRequestError('Each check rate must be between 0 and 100,000,000.');
     seen.add(checkType);
     return { checkType, rate };
   });
@@ -261,10 +272,16 @@ const createSubclient = async ({ parentClientId, companyId, payload, currentUser
   const existing = await prisma.client.findUnique({ where: { clientCode } });
   if (existing) throw new ConflictError('Client code already exists');
   const sibling = await prisma.client.findFirst({
-    where: { companyId, parentClientId, name: { equals: name, mode: 'insensitive' }, isDeleted: false },
+    where: {
+      companyId,
+      parentClientId,
+      name: { equals: name, mode: 'insensitive' },
+      isDeleted: false,
+    },
     select: { id: true },
   });
-  if (sibling) throw new ConflictError('A subclient with this name already exists under the client.');
+  if (sibling)
+    throw new ConflictError('A subclient with this name already exists under the client.');
   const serviceRates = await normalizeServiceRates(payload.serviceRates || []);
   const packageRate = normalizePackageRate(payload.packageRate);
   const created = await repo.create({
@@ -300,8 +317,27 @@ const updateSubclient = async ({ parentClientId, subclientId, companyId, payload
   });
   if (!current) throw new NotFoundError('Subclient not found');
   const data = {};
-  for (const key of ['name', 'clientCode', 'industry', 'contactName', 'contactEmail', 'contactPhone', 'supportEmail', 'supportPhone', 'gstNumber', 'panNumber', 'addressLine1', 'addressLine2', 'city', 'state', 'country', 'postalCode', 'status']) {
-    if (payload[key] !== undefined) data[key] = typeof payload[key] === 'string' ? payload[key].trim() || null : payload[key];
+  for (const key of [
+    'name',
+    'clientCode',
+    'industry',
+    'contactName',
+    'contactEmail',
+    'contactPhone',
+    'supportEmail',
+    'supportPhone',
+    'gstNumber',
+    'panNumber',
+    'addressLine1',
+    'addressLine2',
+    'city',
+    'state',
+    'country',
+    'postalCode',
+    'status',
+  ]) {
+    if (payload[key] !== undefined)
+      data[key] = typeof payload[key] === 'string' ? payload[key].trim() || null : payload[key];
   }
   if (data.name === null) throw new BadRequestError('Subclient name is required.');
   if (data.clientCode === null) throw new BadRequestError('Subclient code is required.');
@@ -310,18 +346,29 @@ const updateSubclient = async ({ parentClientId, subclientId, companyId, payload
   if (payload.candidateFormConfig !== undefined) {
     data.candidateFormConfig = validateConfig(payload.candidateFormConfig, subclientId);
   }
-  if (payload.serviceRates !== undefined) data.serviceRates = await normalizeServiceRates(payload.serviceRates, new Set((current.serviceRates || []).map((entry) => entry.checkType)));
-  if (payload.packageRate !== undefined) data.packageRate = normalizePackageRate(payload.packageRate);
+  if (payload.serviceRates !== undefined)
+    data.serviceRates = await normalizeServiceRates(
+      payload.serviceRates,
+      new Set((current.serviceRates || []).map((entry) => entry.checkType)),
+    );
+  if (payload.packageRate !== undefined)
+    data.packageRate = normalizePackageRate(payload.packageRate);
   if (data.clientCode && data.clientCode !== current.clientCode) {
     const existing = await prisma.client.findUnique({ where: { clientCode: data.clientCode } });
     if (existing) throw new ConflictError('Client code already exists');
   }
   if (data.name && data.name.toLocaleLowerCase() !== current.name.toLocaleLowerCase()) {
     const sibling = await prisma.client.findFirst({
-      where: { companyId, parentClientId, name: { equals: data.name, mode: 'insensitive' }, isDeleted: false },
+      where: {
+        companyId,
+        parentClientId,
+        name: { equals: data.name, mode: 'insensitive' },
+        isDeleted: false,
+      },
       select: { id: true },
     });
-    if (sibling) throw new ConflictError('A subclient with this name already exists under the client.');
+    if (sibling)
+      throw new ConflictError('A subclient with this name already exists under the client.');
   }
   return toDto(await repo.update(subclientId, data));
 };
@@ -338,81 +385,48 @@ const removeSubclient = async ({ parentClientId, subclientId, companyId }) => {
 /**
  * Update Client
  */
-const update = async ({
-  id,
-  companyId,
-  payload,
-  currentUser,
-  req,
-}) => {
+const update = async ({ id, companyId, payload, currentUser, req }) => {
   const existing = await repo.findById(id, companyId);
 
   if (!existing) {
     throw new NotFoundError('Client not found');
   }
-  const showCompanyBranding = payload.reportShowCompanyBranding ?? existing.reportShowCompanyBranding;
+  const showCompanyBranding =
+    payload.reportShowCompanyBranding ?? existing.reportShowCompanyBranding;
   const showClientBranding = payload.reportShowClientBranding ?? existing.reportShowClientBranding;
   if (!showCompanyBranding && !showClientBranding) {
     throw new BadRequestError('Keep company branding or client branding enabled for reports.');
   }
 
   // Duplicate Client Name
-  if (
-    payload.name &&
-    payload.name !== existing.name
-  ) {
-    const duplicate = await repo.findByName(
-      companyId,
-      payload.name
-    );
+  if (payload.name && payload.name !== existing.name) {
+    const duplicate = await repo.findByName(companyId, payload.name);
 
     if (duplicate && duplicate.id !== id) {
-      throw new ConflictError(
-        'Client name already exists.'
-      );
+      throw new ConflictError('Client name already exists.');
     }
   }
 
   // Duplicate Email
-  if (
-    payload.contactEmail &&
-    payload.contactEmail !== existing.contactEmail
-  ) {
-    const duplicateEmail = await repo.findByEmail(
-      companyId,
-      payload.contactEmail
-    );
+  if (payload.contactEmail && payload.contactEmail !== existing.contactEmail) {
+    const duplicateEmail = await repo.findByEmail(companyId, payload.contactEmail);
 
-    if (
-      duplicateEmail &&
-      duplicateEmail.id !== id
-    ) {
-      throw new ConflictError(
-        'Client email already exists.'
-      );
+    if (duplicateEmail && duplicateEmail.id !== id) {
+      throw new ConflictError('Client email already exists.');
     }
   }
 
   // Duplicate Client Code
-  if (
-    payload.clientCode &&
-    payload.clientCode !== existing.clientCode
-  ) {
-    const duplicateCode =
-      await prisma.client.findFirst({
-        where: {
-          clientCode: payload.clientCode,
-          isDeleted: false,
-        },
-      });
+  if (payload.clientCode && payload.clientCode !== existing.clientCode) {
+    const duplicateCode = await prisma.client.findFirst({
+      where: {
+        clientCode: payload.clientCode,
+        isDeleted: false,
+      },
+    });
 
-    if (
-      duplicateCode &&
-      duplicateCode.id !== id
-    ) {
-      throw new ConflictError(
-        'Client code already exists.'
-      );
+    if (duplicateCode && duplicateCode.id !== id) {
+      throw new ConflictError('Client code already exists.');
     }
   }
 
@@ -428,6 +442,7 @@ const update = async ({
     'logoUrl',
     'reportShowCompanyBranding',
     'reportShowClientBranding',
+    'reportAttachmentsPerPage',
     'website',
     'industry',
     'contactName',
@@ -465,40 +480,64 @@ const validateCandidateFormUpload = async (id, file, fallbackName = 'candidate-f
   const signature = await fs.readFile(file.path);
   const extension = path.extname(file.originalname).toLowerCase();
   const formId = path.basename(file.filename, extension);
-  if (!TEMPLATE_EXTENSIONS.has(extension) || !/^[0-9a-f-]{36}$/i.test(formId) || path.resolve(file.path) !== getTemplatePath(id, formId, file.filename)) {
+  if (
+    !TEMPLATE_EXTENSIONS.has(extension) ||
+    !/^[0-9a-f-]{36}$/i.test(formId) ||
+    path.resolve(file.path) !== getTemplatePath(id, formId, file.filename)
+  ) {
     throw new BadRequestError('The candidate form template upload path is invalid.');
   }
-  const validSignature = extension === '.pdf'
-    ? file.mimetype === 'application/pdf' && signature.subarray(0, 5).toString() === '%PDF-'
-    : extension === '.doc'
-      ? ['application/msword', 'application/vnd.ms-word'].includes(file.mimetype)
-        && signature.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
-      : extension === '.docx'
-        ? file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          && signature.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
-        : false;
+  const validSignature =
+    extension === '.pdf'
+      ? file.mimetype === 'application/pdf' && signature.subarray(0, 5).toString() === '%PDF-'
+      : extension === '.doc'
+        ? ['application/msword', 'application/vnd.ms-word'].includes(file.mimetype) &&
+          signature
+            .subarray(0, 8)
+            .equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
+        : extension === '.docx'
+          ? file.mimetype ===
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document' &&
+            signature.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+          : false;
   if (!validSignature) {
     throw new BadRequestError('The uploaded file must be a valid PDF, DOC, or DOCX document.');
   }
   return {
     extension,
-    fileName: path.basename(file.originalname.replace(/\\/g, '/')).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255) || `${fallbackName}${extension}`,
+    fileName:
+      path
+        .basename(file.originalname.replace(/\\/g, '/'))
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .slice(0, 255) || `${fallbackName}${extension}`,
   };
 };
 
-const addCandidateFormTemplate = async ({ id, companyId, userId, file, name, category, required }) => {
+const addCandidateFormTemplate = async ({
+  id,
+  companyId,
+  userId,
+  file,
+  name,
+  category,
+  required,
+}) => {
   try {
     if (!file) throw new BadRequestError('Choose a PDF, DOC, or DOCX form template to upload.');
     const client = await repo.findById(id, companyId);
     if (!client) throw new NotFoundError('Client not found');
     const label = String(name || '').trim();
-    if (!label || label.length > 100) throw new BadRequestError('Form name must be between 1 and 100 characters.');
-    if (!CUSTOM_FORM_CATEGORIES.includes(category)) throw new BadRequestError('Choose a valid form category.');
-    if (!['true', 'false', true, false].includes(required)) throw new BadRequestError('Form required setting is invalid.');
+    if (!label || label.length > 100)
+      throw new BadRequestError('Form name must be between 1 and 100 characters.');
+    if (!CUSTOM_FORM_CATEGORIES.includes(category))
+      throw new BadRequestError('Choose a valid form category.');
+    if (!['true', 'false', true, false].includes(required))
+      throw new BadRequestError('Form required setting is invalid.');
     const { fileName } = await validateCandidateFormUpload(id, file, label);
     const formId = path.basename(file.filename, path.extname(file.originalname).toLowerCase());
     const config = normalizeConfig(client.candidateFormConfig);
-    if (config.customForms.length >= 20) throw new BadRequestError('A client can have at most 20 candidate form templates.');
+    if (config.customForms.length >= 20)
+      throw new BadRequestError('A client can have at most 20 candidate form templates.');
     if (category === 'POLICE_VERIFICATION') config.sections.policeVerification.enabled = true;
     config.customForms.push({
       id: formId,
@@ -525,7 +564,15 @@ const addCandidateFormTemplate = async ({ id, companyId, userId, file, name, cat
   }
 };
 
-const updateCandidateFormTemplate = async ({ id, companyId, userId, formId, file, name, category }) => {
+const updateCandidateFormTemplate = async ({
+  id,
+  companyId,
+  userId,
+  formId,
+  file,
+  name,
+  category,
+}) => {
   try {
     const client = await repo.findById(id, companyId);
     if (!client) throw new NotFoundError('Client not found');
@@ -534,8 +581,10 @@ const updateCandidateFormTemplate = async ({ id, companyId, userId, formId, file
     if (!form) throw new NotFoundError('Candidate form template not found.');
 
     const label = String(name || '').trim();
-    if (!label || label.length > 100) throw new BadRequestError('Form name must be between 1 and 100 characters.');
-    if (!CUSTOM_FORM_CATEGORIES.includes(category)) throw new BadRequestError('Choose a valid form category.');
+    if (!label || label.length > 100)
+      throw new BadRequestError('Form name must be between 1 and 100 characters.');
+    if (!CUSTOM_FORM_CATEGORIES.includes(category))
+      throw new BadRequestError('Choose a valid form category.');
 
     const uploadedFile = file ? await validateCandidateFormUpload(id, file, label) : null;
     const previousConfig = client.candidateFormConfig;
@@ -552,7 +601,9 @@ const updateCandidateFormTemplate = async ({ id, companyId, userId, formId, file
       if (file) {
         const targetPath = getTemplatePath(id, formId, file.originalname);
         const existingPaths = [
-          ...[...TEMPLATE_EXTENSIONS].map((extension) => getTemplatePath(id, formId, `${formId}${extension}`)),
+          ...[...TEMPLATE_EXTENSIONS].map((extension) =>
+            getTemplatePath(id, formId, `${formId}${extension}`),
+          ),
           getLegacyTemplatePath(id, formId),
           getLegacyTemplatePathFromUrl(id, legacyFileUrl),
         ].filter((filePath, index, paths) => filePath && paths.indexOf(filePath) === index);
@@ -608,13 +659,22 @@ const removeCandidateFormTemplate = async ({ id, companyId, userId, formId }) =>
   const client = await repo.findById(id, companyId);
   if (!client) throw new NotFoundError('Client not found');
   const candidateFormConfig = validateConfig(client.candidateFormConfig, id);
-  const legacyFileUrl = client.candidateFormConfig?.customForms?.find((item) => item.id === formId)?.fileUrl;
+  const legacyFileUrl = client.candidateFormConfig?.customForms?.find(
+    (item) => item.id === formId,
+  )?.fileUrl;
   const form = candidateFormConfig.customForms.find((item) => item.id === formId);
   if (!form) throw new NotFoundError('Candidate form template not found.');
-  candidateFormConfig.customForms = candidateFormConfig.customForms.filter((item) => item.id !== formId);
-  const updated = await repo.update(id, { candidateFormConfig: validateConfig(candidateFormConfig, id), updatedById: userId || null });
+  candidateFormConfig.customForms = candidateFormConfig.customForms.filter(
+    (item) => item.id !== formId,
+  );
+  const updated = await repo.update(id, {
+    candidateFormConfig: validateConfig(candidateFormConfig, id),
+    updatedById: userId || null,
+  });
   for (const filePath of [
-    ...[...TEMPLATE_EXTENSIONS].map((extension) => getTemplatePath(id, formId, `${formId}${extension}`)),
+    ...[...TEMPLATE_EXTENSIONS].map((extension) =>
+      getTemplatePath(id, formId, `${formId}${extension}`),
+    ),
     getLegacyTemplatePath(id, formId),
     getLegacyTemplatePathFromUrl(id, legacyFileUrl),
   ].filter((filePath, index, paths) => filePath && paths.indexOf(filePath) === index)) {
@@ -630,9 +690,13 @@ const removeCandidateFormTemplate = async ({ id, companyId, userId, formId }) =>
 const getCandidateFormTemplate = async ({ id, companyId, formId }) => {
   const client = await repo.findById(id, companyId);
   if (!client) throw new NotFoundError('Client not found');
-  const form = validateConfig(client.candidateFormConfig, id).customForms.find((item) => item.id === formId);
+  const form = validateConfig(client.candidateFormConfig, id).customForms.find(
+    (item) => item.id === formId,
+  );
   if (!form) throw new NotFoundError('Candidate form template not found.');
-  const legacyFileUrl = client.candidateFormConfig?.customForms?.find((item) => item.id === formId)?.fileUrl;
+  const legacyFileUrl = client.candidateFormConfig?.customForms?.find(
+    (item) => item.id === formId,
+  )?.fileUrl;
   const filePath = await findTemplatePath(id, formId, legacyFileUrl, form.fileName);
   if (!filePath) throw new NotFoundError('Candidate form template file is missing.');
   return { filePath, fileName: form.fileName };
@@ -672,15 +736,11 @@ const activate = async ({ id, companyId }) => {
   }
 
   if (existing.isDeleted) {
-    throw new BadRequestError(
-      'Deleted client cannot be activated.'
-    );
+    throw new BadRequestError('Deleted client cannot be activated.');
   }
 
   if (existing.status === 'ACTIVE') {
-    throw new BadRequestError(
-      'Client is already active.'
-    );
+    throw new BadRequestError('Client is already active.');
   }
 
   const updated = await repo.setStatus(id, 'ACTIVE');
@@ -699,9 +759,7 @@ const inactivate = async ({ id, companyId }) => {
   }
 
   if (existing.status === 'INACTIVE') {
-    throw new BadRequestError(
-      'Client is already inactive.'
-    );
+    throw new BadRequestError('Client is already inactive.');
   }
 
   const updated = await repo.setStatus(id, 'INACTIVE');
@@ -715,10 +773,16 @@ const restore = async ({ id, companyId }) => {
   if (!existing.isDeleted) throw new BadRequestError('Client is already active.');
 
   const duplicateName = await repo.findByName(companyId, existing.name);
-  if (duplicateName) throw new ConflictError('Another active client already uses this name. Resolve the duplicate before restoring this client.');
+  if (duplicateName)
+    throw new ConflictError(
+      'Another active client already uses this name. Resolve the duplicate before restoring this client.',
+    );
   if (existing.contactEmail) {
     const duplicateEmail = await repo.findByEmail(companyId, existing.contactEmail);
-    if (duplicateEmail) throw new ConflictError('Another active client already uses this email. Resolve the duplicate before restoring this client.');
+    if (duplicateEmail)
+      throw new ConflictError(
+        'Another active client already uses this email. Resolve the duplicate before restoring this client.',
+      );
   }
 
   return toDto(await repo.restore(id));

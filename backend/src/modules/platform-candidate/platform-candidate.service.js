@@ -9,15 +9,17 @@ const list = async ({ page, limit, search, companyId, status }) => {
     isDeleted: false,
     ...(companyId ? { companyId } : {}),
     ...(status ? { status } : {}),
-    ...(search ? {
-      OR: [
-        { candidateCode: { contains: search, mode: 'insensitive' } },
-        { firstName: { contains: search, mode: 'insensitive' } },
-        { lastName: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { company: { name: { contains: search, mode: 'insensitive' } } },
-      ],
-    } : {}),
+    ...(search
+      ? {
+          OR: [
+            { candidateCode: { contains: search, mode: 'insensitive' } },
+            { firstName: { contains: search, mode: 'insensitive' } },
+            { lastName: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+            { company: { name: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
   };
 
   const [items, total, companies, groupedCounts] = await Promise.all([
@@ -44,7 +46,9 @@ const list = async ({ page, limit, search, companyId, status }) => {
     }),
   ]);
 
-  const countsByCompany = new Map(groupedCounts.map((entry) => [entry.companyId, entry._count._all]));
+  const countsByCompany = new Map(
+    groupedCounts.map((entry) => [entry.companyId, entry._count._all]),
+  );
 
   return {
     items,
@@ -78,7 +82,12 @@ const getById = async (id) => {
 
 const update = async ({ id, payload, currentUser }) => {
   const candidate = await findCandidateCompany(id);
-  const data = await candidateService.update({ id, companyId: candidate.companyId, payload, currentUser });
+  const data = await candidateService.update({
+    id,
+    companyId: candidate.companyId,
+    payload,
+    currentUser,
+  });
   return { ...data, company: candidate.company };
 };
 

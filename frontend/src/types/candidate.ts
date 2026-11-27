@@ -1,7 +1,16 @@
 import type { PaginationMeta } from '@/src/types/user';
 import type { CandidateFormConfig } from '@/src/types/client';
 
-export type CandidateStatus = 'PENDING' | 'INVITED' | 'IN_PROGRESS' | 'DETAILS_SUBMITTED' | 'VERIFICATION_IN_PROGRESS' | 'COMPLETED' | 'WITHDRAWN' | 'CANCELLED' | 'ON_HOLD';
+export type CandidateStatus =
+  | 'PENDING'
+  | 'INVITED'
+  | 'IN_PROGRESS'
+  | 'DETAILS_SUBMITTED'
+  | 'VERIFICATION_IN_PROGRESS'
+  | 'COMPLETED'
+  | 'WITHDRAWN'
+  | 'CANCELLED'
+  | 'ON_HOLD';
 
 export interface ClientRef {
   id: string;
@@ -55,6 +64,21 @@ export interface CandidateEducationRecord {
   gradeOrPercentage: string | null;
 }
 
+export interface CandidateReferenceCheck {
+  id: string;
+  name: string | null;
+  relationship: string | null;
+  designation: string | null;
+  organization: string | null;
+  email: string | null;
+  phone: string | null;
+  workingPeriodFrom: string | null;
+  workingPeriodTo: string | null;
+  candidateDesignation: string | null;
+  candidateDepartment: string | null;
+  linkedInProfile: string | null;
+}
+
 export interface ListCandidatesParams {
   search?: string;
   limit?: number;
@@ -67,9 +91,27 @@ export interface Candidate {
   companyId: string;
   clientId: string;
   subclientId?: string | null;
-  client?: { id: string; name: string; clientCode?: string | null; contactEmail?: string | null; contactPhone?: string | null; supportEmail?: string | null; supportPhone?: string | null; logoUrl?: string | null; candidateFormConfig?: CandidateFormConfig } | null;
+  client?: {
+    id: string;
+    name: string;
+    clientCode?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    supportEmail?: string | null;
+    supportPhone?: string | null;
+    logoUrl?: string | null;
+    candidateFormConfig?: CandidateFormConfig;
+  } | null;
   company?: { name: string; logoUrl?: string | null; primaryColor?: string | null } | null;
-  subclient?: { id: string; name: string; clientCode?: string | null; supportEmail?: string | null; supportPhone?: string | null; serviceRates?: { checkType: string; rate: number }[]; candidateFormConfig?: CandidateFormConfig } | null;
+  subclient?: {
+    id: string;
+    name: string;
+    clientCode?: string | null;
+    supportEmail?: string | null;
+    supportPhone?: string | null;
+    serviceRates?: { checkType: string; rate: number }[];
+    candidateFormConfig?: CandidateFormConfig;
+  } | null;
   candidateCode: string;
   fullName: string;
   firstName: string;
@@ -110,6 +152,7 @@ export interface Candidate {
   employerHrEmail?: string | null;
   educationHistory?: CandidateEducationRecord[];
   employmentHistory?: CandidateEmploymentRecord[];
+  referenceChecks?: CandidateReferenceCheck[];
   currentAddress?: string | null;
   permanentAddress?: string | null;
   addressVerificationLocations?: ('current' | 'permanent')[];
@@ -119,7 +162,13 @@ export interface Candidate {
   createdAt: string;
   updatedAt: string;
   bgvCaseCount?: number;
-  consents?: { consentGiven: boolean; consentVersion: string | null; consentedAt: string | null; revokedAt: string | null; createdAt: string }[];
+  consents?: {
+    consentGiven: boolean;
+    consentVersion: string | null;
+    consentedAt: string | null;
+    revokedAt: string | null;
+    createdAt: string;
+  }[];
   portalInvitation?: CandidatePortalSummary | null;
   intakeProgress?: {
     pending: { key: string; label: string; type: string; documentType?: string }[];
@@ -127,7 +176,6 @@ export interface Candidate {
     profileComplete: boolean;
   };
 }
-
 
 export interface CandidateFormValues {
   clientId: string;

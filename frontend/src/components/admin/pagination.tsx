@@ -1,6 +1,6 @@
-"use client";
+'use client';
 
-import type { PaginationMeta } from "@/src/types/user";
+import type { PaginationMeta } from '@/src/types/user';
 
 export function Pagination({
   meta,

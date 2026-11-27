@@ -6,13 +6,16 @@ const extractApiMessage = (body: unknown, defaultMessage: string): string => {
 
   const message: unknown =
     typeof body === 'object' && body !== null && 'message' in body
-      ? (body as { message?: unknown }).message ?? body
+      ? ((body as { message?: unknown }).message ?? body)
       : body;
 
   if (typeof message === 'string') return message;
 
   if (Array.isArray(message)) {
-    return message.map((item) => extractApiMessage(item, '')).filter(Boolean).join(', ');
+    return message
+      .map((item) => extractApiMessage(item, ''))
+      .filter(Boolean)
+      .join(', ');
   }
 
   if (typeof message === 'object' && message !== null) {
@@ -65,7 +68,10 @@ interface StatsResponse {
   reports: number;
 }
 
-export async function getCompany(companyId: string, accessToken: string | null): Promise<CompanyResponse> {
+export async function getCompany(
+  companyId: string,
+  accessToken: string | null,
+): Promise<CompanyResponse> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
 
   const res = await fetch(`${API_BASE}/companies/${companyId}`, {
@@ -78,13 +84,13 @@ export async function getCompany(companyId: string, accessToken: string | null):
     throw new ApiError(msg, res.status);
   }
 
-  return (body?.data && body.data.data) ? body.data.data : body.data;
+  return body?.data && body.data.data ? body.data.data : body.data;
 }
 
 export async function updateCompany(
   companyId: string,
   payload: FormData | Record<string, unknown>,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<CompanyResponse> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
 
@@ -109,7 +115,7 @@ export async function updateCompany(
     throw new ApiError(msg, res.status);
   }
 
-  return (body?.data && body.data.data) ? body.data.data : body.data;
+  return body?.data && body.data.data ? body.data.data : body.data;
 }
 
 export interface AuditLogEntry {
@@ -143,7 +149,7 @@ export interface CompanyDetailsResponse {
 
 export async function getCompanyDetails(
   companyId: string,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<CompanyDetailsResponse> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
 
@@ -157,10 +163,13 @@ export async function getCompanyDetails(
     throw new ApiError(msg, res.status);
   }
 
-  return (body?.data && body.data.data) ? body.data.data : body.data;
+  return body?.data && body.data.data ? body.data.data : body.data;
 }
 
-export async function getCompanyStats(companyId: string, accessToken: string | null): Promise<StatsResponse> {
+export async function getCompanyStats(
+  companyId: string,
+  accessToken: string | null,
+): Promise<StatsResponse> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
 
   const res = await fetch(`${API_BASE}/companies/${companyId}/stats`, {
@@ -173,28 +182,56 @@ export async function getCompanyStats(companyId: string, accessToken: string | n
     throw new ApiError(msg, res.status);
   }
 
-  return (body?.data && body.data.data) ? body.data.data : body.data;
+  return body?.data && body.data.data ? body.data.data : body.data;
 }
 
 export interface CompanyAnalytics {
   period: 'monthly' | 'yearly';
   year: number | null;
   generatedAt: string;
-  summary: { users: number; clients: number; candidates: number; cases: number; checks: number; completedChecks: number; failedChecks: number; pendingChecks: number; completedCases: number; reports: number; auditEvents: number; completionRate: number; averageTurnaroundDays: number };
-  trends: { cases: Array<Record<string, string | number>>; clients: Array<Record<string, string | number>>; candidates: Array<Record<string, string | number>>; checks: Array<Record<string, string | number>>; reports: Array<Record<string, string | number>>; auditEvents: Array<Record<string, string | number>> };
+  summary: {
+    users: number;
+    clients: number;
+    candidates: number;
+    cases: number;
+    checks: number;
+    completedChecks: number;
+    failedChecks: number;
+    pendingChecks: number;
+    completedCases: number;
+    reports: number;
+    auditEvents: number;
+    completionRate: number;
+    averageTurnaroundDays: number;
+  };
+  trends: {
+    cases: Array<Record<string, string | number>>;
+    clients: Array<Record<string, string | number>>;
+    candidates: Array<Record<string, string | number>>;
+    checks: Array<Record<string, string | number>>;
+    reports: Array<Record<string, string | number>>;
+    auditEvents: Array<Record<string, string | number>>;
+  };
   statusMix: { status: string; value: number }[];
   checkTypes: { type: string; total: number; completed: number; failed: number }[];
   clients: { name: string; cases: number; completed: number }[];
   growth: { clients: number; users: number; candidates: number };
 }
 
-export async function getCompanyAnalytics(period: 'monthly' | 'yearly', accessToken: string | null, year?: number): Promise<CompanyAnalytics> {
+export async function getCompanyAnalytics(
+  period: 'monthly' | 'yearly',
+  accessToken: string | null,
+  year?: number,
+): Promise<CompanyAnalytics> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
   const yearQuery = year ? `&year=${year}` : '';
-  const res = await fetch(`${API_BASE}/companies/analytics?period=${period}${yearQuery}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await fetch(`${API_BASE}/companies/analytics?period=${period}${yearQuery}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
   const body = await res.json().catch(() => null);
-  if (!res.ok || body?.success === false) throw new ApiError(body?.message || `Request failed (${res.status})`, res.status);
-  return (body?.data && body.data.data) ? body.data.data : body.data;
+  if (!res.ok || body?.success === false)
+    throw new ApiError(body?.message || `Request failed (${res.status})`, res.status);
+  return body?.data && body.data.data ? body.data.data : body.data;
 }
 
 const companyApi = { getCompanyStats, getCompanyDetails };

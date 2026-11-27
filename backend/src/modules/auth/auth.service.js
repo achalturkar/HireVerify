@@ -40,29 +40,38 @@ const toUserDto = (user) => ({
   phone: user.phone,
   companyId: user.companyId,
   company: user.company
-    ? { id: user.company.id, name: user.company.name, slug: user.company.slug, status: user.company.status, primaryColor: user.company.primaryColor, logoUrl: user.company.logoUrl }
+    ? {
+        id: user.company.id,
+        name: user.company.name,
+        slug: user.company.slug,
+        status: user.company.status,
+        primaryColor: user.company.primaryColor,
+        logoUrl: user.company.logoUrl,
+      }
     : null,
   clientId: user.clientId || null,
-  client: user.client ? {
-    id: user.client.id,
-    name: user.client.name,
-    logoUrl: user.client.logoUrl,
-    parentClientId: user.client.parentClientId || null,
-    clientCode: user.client.clientCode,
-    website: user.client.website,
-    industry: user.client.industry,
-    contactName: user.client.contactName,
-    contactEmail: user.client.contactEmail,
-    contactPhone: user.client.contactPhone,
-    supportEmail: user.client.supportEmail,
-    supportPhone: user.client.supportPhone,
-    addressLine1: user.client.addressLine1,
-    addressLine2: user.client.addressLine2,
-    city: user.client.city,
-    state: user.client.state,
-    country: user.client.country,
-    postalCode: user.client.postalCode,
-  } : null,
+  client: user.client
+    ? {
+        id: user.client.id,
+        name: user.client.name,
+        logoUrl: user.client.logoUrl,
+        parentClientId: user.client.parentClientId || null,
+        clientCode: user.client.clientCode,
+        website: user.client.website,
+        industry: user.client.industry,
+        contactName: user.client.contactName,
+        contactEmail: user.client.contactEmail,
+        contactPhone: user.client.contactPhone,
+        supportEmail: user.client.supportEmail,
+        supportPhone: user.client.supportPhone,
+        addressLine1: user.client.addressLine1,
+        addressLine2: user.client.addressLine2,
+        city: user.client.city,
+        state: user.client.state,
+        country: user.client.country,
+        postalCode: user.client.postalCode,
+      }
+    : null,
   role: {
     id: user.role.id,
     name: user.role.name,
@@ -71,7 +80,7 @@ const toUserDto = (user) => ({
     isClientUser: user.role.isClientUser,
   },
   permissions: user.role.isClientUser
-    ? (user.clientPermissions || [])
+    ? user.clientPermissions || []
     : user.role.rolePermissions.map((rp) => rp.permission.key),
   status: user.status,
   mustChangePassword: user.mustChangePassword,
@@ -94,7 +103,9 @@ const issueTokenPair = async ({ user, req }) => {
     tokenHash,
     jti,
     userAgent: (req?.headers?.['user-agent'] || '').toString().slice(0, 500),
-    ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '').toString().slice(0, 50),
+    ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '')
+      .toString()
+      .slice(0, 50),
     expiresAt,
   });
 
@@ -113,12 +124,24 @@ const login = async ({ email, password, req }) => {
     if (user.company.isDeleted || user.company.status !== 'ACTIVE') {
       throw new ForbiddenError('Company is not active');
     }
-    if (user.role.isClientUser && (!user.client || user.client.isDeleted || user.client.status !== 'ACTIVE' || user.client.companyId !== user.companyId)) {
+    if (
+      user.role.isClientUser &&
+      (!user.client ||
+        user.client.isDeleted ||
+        user.client.status !== 'ACTIVE' ||
+        user.client.companyId !== user.companyId)
+    ) {
       throw new ForbiddenError('Client account is not active');
     }
     if (user.role.isClientUser && user.client.parentClientId) {
       const parent = await prisma.client.findFirst({
-        where: { id: user.client.parentClientId, companyId: user.companyId, parentClientId: null, isDeleted: false, status: 'ACTIVE' },
+        where: {
+          id: user.client.parentClientId,
+          companyId: user.companyId,
+          parentClientId: null,
+          isDeleted: false,
+          status: 'ACTIVE',
+        },
         select: { id: true },
       });
       if (!parent) throw new ForbiddenError('Parent client account is not active');
@@ -206,7 +229,8 @@ const refresh = async ({ refreshToken, req }) => {
     throw new UnauthorizedError('Refresh token reuse detected. All sessions revoked.');
   }
   if (stored.expiresAt.getTime() < Date.now()) throw new UnauthorizedError('Refresh token expired');
-  if (hashToken(refreshToken) !== stored.tokenHash) throw new UnauthorizedError('Refresh token mismatch');
+  if (hashToken(refreshToken) !== stored.tokenHash)
+    throw new UnauthorizedError('Refresh token mismatch');
 
   const user = await authRepo.findUserById(sub);
   if (!user || user.isDeleted) throw new UnauthorizedError('User not found');
@@ -217,7 +241,7 @@ const refresh = async ({ refreshToken, req }) => {
   const newStored = await authRepo.findRefreshTokenByJti(
     // Retrieve the newly created stored token by finding it via known unique jti
     // We can inspect the newly issued refresh token
-    require('jsonwebtoken').decode(newPair.refreshToken).jti
+    require('jsonwebtoken').decode(newPair.refreshToken).jti,
   );
   await authRepo.revokeRefreshToken(stored.id, newStored?.id || null);
   await redis.del(`rt:${jti}`);
@@ -267,7 +291,9 @@ const changePassword = async ({ userId, currentPassword, newPassword }) => {
 const IMPERSONATION_TTL_SECONDS = 15 * 60;
 
 const auditRequestData = (req) => ({
-  ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '').toString().slice(0, 50),
+  ipAddress: (req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '')
+    .toString()
+    .slice(0, 50),
   userAgent: (req?.headers?.['user-agent'] || '').toString().slice(0, 500),
 });
 
@@ -341,15 +367,18 @@ const startImpersonation = async ({ actorId, companyId, targetUserId, reason, re
     return createdSession;
   });
 
-  const accessToken = signAccessToken({
-    ...buildUserPayload(target),
-    jti: generateJti(),
-    impersonation: {
-      sessionId: session.id,
-      actorUserId: actor.id,
-      companyId: target.companyId,
+  const accessToken = signAccessToken(
+    {
+      ...buildUserPayload(target),
+      jti: generateJti(),
+      impersonation: {
+        sessionId: session.id,
+        actorUserId: actor.id,
+        companyId: target.companyId,
+      },
     },
-  }, '15m');
+    '15m',
+  );
 
   return {
     accessToken,

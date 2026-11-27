@@ -13,11 +13,7 @@ const create = (data) =>
 /**
  * Find Client By ID
  */
-const findById = (
-  id,
-  companyId,
-  { includeDeleted = false } = {}
-) =>
+const findById = (id, companyId, { includeDeleted = false } = {}) =>
   prisma.client.findFirst({
     where: {
       id,
@@ -170,22 +166,21 @@ const list = async ({
   };
 
   const [items, total] = await Promise.all([
-  prisma.client.findMany({
-    where,
-    skip,
-    take: limit,
-    orderBy: {
-      [sortBy]: sortOrder,
-    },
-    include: { _count: { select: { candidates: true, bgvCases: true } } },
-  }),
+    prisma.client.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: {
+        [sortBy]: sortOrder,
+      },
+      include: { _count: { select: { candidates: true, bgvCases: true } } },
+    }),
 
-  prisma.client.count({
-    where,
-  }),
-]);
+    prisma.client.count({
+      where,
+    }),
+  ]);
 
-    
   return {
     items,
     total,

@@ -112,10 +112,7 @@
       {
         "source": "typescript-no-emit",
         "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
-        "args": [
-          "tsc",
-          "--noEmit"
-        ],
+        "args": ["tsc", "--noEmit"],
         "cwd": "C:\\Users\\Roshan Verma\\Desktop\\BGV\\frontend",
         "env": {},
         "prependPath": [],
@@ -136,10 +133,7 @@
       {
         "source": "production-build",
         "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
-        "args": [
-          "run",
-          "build"
-        ],
+        "args": ["run", "build"],
         "cwd": "C:\\Users\\Roshan Verma\\Desktop\\BGV\\frontend",
         "env": {},
         "prependPath": [],
@@ -160,9 +154,7 @@
       {
         "source": "tests-pass",
         "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
-        "args": [
-          "test"
-        ],
+        "args": ["test"],
         "cwd": "C:\\Users\\Roshan Verma\\Desktop\\BGV\\frontend",
         "env": {},
         "prependPath": [],
@@ -183,15 +175,7 @@
       {
         "source": "home-page-responds",
         "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
-        "args": [
-          "run",
-          "dev",
-          "--",
-          "--hostname",
-          "127.0.0.1",
-          "--port",
-          "3010"
-        ],
+        "args": ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3010"],
         "cwd": "C:\\Users\\Roshan Verma\\Desktop\\BGV\\frontend",
         "env": {},
         "prependPath": [],

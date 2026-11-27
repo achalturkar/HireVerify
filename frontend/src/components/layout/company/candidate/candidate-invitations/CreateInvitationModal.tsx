@@ -48,7 +48,10 @@ export default function CreateInvitationModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={submitting ? undefined : onClose} />
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={submitting ? undefined : onClose}
+      />
 
       <div className="relative w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl shadow-black/40">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
@@ -59,7 +62,10 @@ export default function CreateInvitationModal({
             >
               New invitation
             </p>
-            <h2 className="text-[15px] font-semibold text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[15px] font-semibold text-[var(--foreground)]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Invite a candidate
             </h2>
           </div>
@@ -106,7 +112,9 @@ export default function CreateInvitationModal({
               placeholder="72"
               disabled={submitting}
             />
-            <p className="text-[11px] text-[var(--muted)] mt-1">Defaults to 72 hours if left blank.</p>
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              Defaults to 72 hours if left blank.
+            </p>
           </div>
 
           <div className="flex items-center gap-2.5 pt-2">

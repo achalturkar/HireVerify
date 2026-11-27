@@ -21,7 +21,9 @@ function extractMessage(json: any): { message: string; details?: unknown } {
     const first = raw[0];
     const msg = typeof first === 'string' ? first : first?.msg || first?.message;
     return {
-      message: msg ? `${msg}${raw.length > 1 ? ` (+${raw.length - 1} more)` : ''}` : 'Validation failed',
+      message: msg
+        ? `${msg}${raw.length > 1 ? ` (+${raw.length - 1} more)` : ''}`
+        : 'Validation failed',
       details: raw,
     };
   }
@@ -66,8 +68,6 @@ function extractMessage(json: any): { message: string; details?: unknown } {
  * assessment-results.ts. Please paste your real http.ts so I can confirm
  * and patch it exactly instead of guessing.
  */
-
-
 
 /**
  * Guarantees a real string, whatever shape the backend's `message` field

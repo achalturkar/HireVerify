@@ -8,7 +8,12 @@ const authService = require('./auth.service');
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
   const result = await authService.login({ email, password, req });
-  await writeAudit({ req: { ...req, user: { id: result.user.id, companyId: result.user.companyId } }, action: 'auth.login', entity: 'User', entityId: result.user.id });
+  await writeAudit({
+    req: { ...req, user: { id: result.user.id, companyId: result.user.companyId } },
+    action: 'auth.login',
+    entity: 'User',
+    entityId: result.user.id,
+  });
   return success(res, {
     message: 'Login successful',
     data: result,

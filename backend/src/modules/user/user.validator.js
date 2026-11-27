@@ -2,8 +2,6 @@
 
 const { body, param, query } = require('express-validator');
 
-
-
 const updateProfileValidator = [
   body('firstName').optional().isString().trim().isLength({ min: 1, max: 100 }),
   body('lastName').optional().isString().trim().isLength({ min: 1, max: 100 }),
@@ -15,7 +13,6 @@ const changePasswordValidator = [
   body('newPassword').isString().isLength({ min: 8, max: 128 }),
   body('confirmPassword').isString().isLength({ min: 8, max: 128 }),
 ];
-
 
 const createValidator = [
   body('firstName').isString().trim().isLength({ min: 1, max: 100 }),
@@ -38,10 +35,7 @@ const updateValidator = [
 
 const idParamValidator = [param('id').isUUID()];
 
-const updateEmailValidator = [
-  param('id').isUUID(),
-  body('email').isEmail().normalizeEmail(),
-];
+const updateEmailValidator = [param('id').isUUID(), body('email').isEmail().normalizeEmail()];
 
 const listValidator = [
   query('page').optional().isInt({ min: 1 }),

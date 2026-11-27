@@ -35,11 +35,15 @@ export function NotificationsMenu() {
             'dark:border-slate-800 dark:bg-slate-900',
           )}
         >
-          <div className="px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100">Notifications</div>
+          <div className="px-3 py-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Notifications
+          </div>
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <Bell className="h-6 w-6 text-slate-300 dark:text-slate-700" />
             <p className="text-sm text-slate-500 dark:text-slate-400">You&apos;re all caught up</p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">New activity on your assessments will show up here</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              New activity on your assessments will show up here
+            </p>
           </div>
         </div>
       )}

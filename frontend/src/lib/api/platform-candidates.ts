@@ -17,7 +17,13 @@ export interface PlatformCandidate extends Candidate {
 
 export interface PlatformCandidateDetail extends Candidate {
   company: { id: string; name: string; shortCode: string | null };
-  documents?: { id: string; documentType: string; fileName: string; fileUrl: string; verificationStatus: string }[];
+  documents?: {
+    id: string;
+    documentType: string;
+    fileName: string;
+    fileUrl: string;
+    verificationStatus: string;
+  }[];
 }
 
 export interface PlatformCandidateResult {
@@ -31,13 +37,16 @@ export interface PlatformCandidateResult {
   };
 }
 
-export async function listPlatformCandidates(params: {
-  page: number;
-  limit: number;
-  search?: string;
-  companyId?: string;
-  status?: CandidateStatus | '';
-}, accessToken: string | null): Promise<PlatformCandidateResult> {
+export async function listPlatformCandidates(
+  params: {
+    page: number;
+    limit: number;
+    search?: string;
+    companyId?: string;
+    status?: CandidateStatus | '';
+  },
+  accessToken: string | null,
+): Promise<PlatformCandidateResult> {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value) query.set(key, String(value));
@@ -52,7 +61,11 @@ export async function listPlatformCandidates(params: {
   return { items: body.data.data, meta: body.data.meta };
 }
 
-async function platformCandidateRequest(path: string, accessToken: string | null, init: RequestInit = {}): Promise<Candidate> {
+async function platformCandidateRequest(
+  path: string,
+  accessToken: string | null,
+  init: RequestInit = {},
+): Promise<Candidate> {
   const response = await fetch(`${API_BASE}/platform/candidates/${path}`, {
     ...init,
     headers: {
@@ -66,8 +79,14 @@ async function platformCandidateRequest(path: string, accessToken: string | null
   return body.data.data as Candidate;
 }
 
-export async function getPlatformCandidate(id: string, accessToken: string | null): Promise<PlatformCandidateDetail> {
-  return await platformCandidateRequest(encodeURIComponent(id), accessToken) as PlatformCandidateDetail;
+export async function getPlatformCandidate(
+  id: string,
+  accessToken: string | null,
+): Promise<PlatformCandidateDetail> {
+  return (await platformCandidateRequest(
+    encodeURIComponent(id),
+    accessToken,
+  )) as PlatformCandidateDetail;
 }
 
 export function updatePlatformCandidate(

@@ -76,7 +76,11 @@ export function PermissionMatrix({
                 disabled={disabled}
                 onClick={() => onToggleModule(groupIds, !allOn)}
                 className="flex items-center gap-2 px-4 py-2.5 text-left text-[13px] font-medium text-[var(--foreground)] hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
-                title={allOn ? `Clear all ${group.module} permissions` : `Grant all ${group.module} permissions`}
+                title={
+                  allOn
+                    ? `Clear all ${group.module} permissions`
+                    : `Grant all ${group.module} permissions`
+                }
               >
                 <span
                   className={`h-2 w-2 shrink-0 rounded-full ${
@@ -84,7 +88,10 @@ export function PermissionMatrix({
                   }`}
                   aria-hidden
                 />
-                <span className="text-[13px] tracking-tight" style={{ fontFamily: 'var(--font-mono)' }}>
+                <span
+                  className="text-[13px] tracking-tight"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   {group.module}
                 </span>
               </button>
@@ -93,7 +100,10 @@ export function PermissionMatrix({
                 const perm = group.permissions.find((p) => p.action === action);
                 if (!perm) {
                   return (
-                    <div key={action} className="flex justify-center px-2 py-2.5 text-[var(--border)]">
+                    <div
+                      key={action}
+                      className="flex justify-center px-2 py-2.5 text-[var(--border)]"
+                    >
                       —
                     </div>
                   );

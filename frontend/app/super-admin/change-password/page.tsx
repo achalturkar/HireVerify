@@ -1,7 +1,17 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Lock, Eye, EyeOff, Loader2, AlertCircle, Check, X, ShieldCheck, KeyRound } from 'lucide-react';
+import {
+  Lock,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+  Check,
+  X,
+  ShieldCheck,
+  KeyRound,
+} from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
 import { changePassword, ApiError } from '@/src/lib/auth';
 
@@ -112,7 +122,7 @@ export default function ChangePasswordPage() {
 
   const checks = useMemo(
     () => REQUIREMENTS.map((r) => ({ ...r, passed: r.test(newPassword) })),
-    [newPassword]
+    [newPassword],
   );
   const score = checks.filter((c) => c.passed).length;
   const strength = strengthMeta(score);
@@ -163,7 +173,9 @@ export default function ChangePasswordPage() {
       setSuccess(true);
       resetFields();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to change password. Please try again.');
+      setError(
+        err instanceof ApiError ? err.message : 'Failed to change password. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -179,7 +191,10 @@ export default function ChangePasswordPage() {
         >
           Account Security
         </p>
-        <h1 className={`text-[26px] font-semibold tracking-tight ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+        <h1
+          className={`text-[26px] font-semibold tracking-tight ${textPrimary}`}
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
           Change Password
         </h1>
         <p className={`text-[13.5px] mt-1 ${textMuted}`}>
@@ -204,14 +219,21 @@ export default function ChangePasswordPage() {
       {/* Form card */}
       <div className={`rounded-2xl overflow-hidden ${card}`}>
         <div className={`px-6 pt-6 pb-4 border-b flex items-center gap-2.5 ${cardBorderB}`}>
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}>
+          <div
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}
+          >
             <KeyRound size={15} />
           </div>
           <div>
-            <h2 className={`text-[14px] font-semibold ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className={`text-[14px] font-semibold ${textPrimary}`}
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Update your password
             </h2>
-            <p className={`text-[11.5px] ${textFaint}`}>You'll stay signed in on this device after changing it.</p>
+            <p className={`text-[11.5px] ${textFaint}`}>
+              You'll stay signed in on this device after changing it.
+            </p>
           </div>
         </div>
 
@@ -264,7 +286,11 @@ export default function ChangePasswordPage() {
                       ) : (
                         <X size={11} className={`shrink-0 ${textFaint}`} />
                       )}
-                      <span className={`text-[11px] ${c.passed ? 'text-[var(--primary)]' : textFaint}`}>{c.label}</span>
+                      <span
+                        className={`text-[11px] ${c.passed ? 'text-[var(--primary)]' : textFaint}`}
+                      >
+                        {c.label}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -291,7 +317,9 @@ export default function ChangePasswordPage() {
                 ) : null
               }
             />
-            {passwordsMismatch && <p className="text-[11px] text-[#FF6B6B] mt-1.5">Passwords don't match yet.</p>}
+            {passwordsMismatch && (
+              <p className="text-[11px] text-[#FF6B6B] mt-1.5">Passwords don't match yet.</p>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-1">

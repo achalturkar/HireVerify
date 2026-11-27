@@ -1,6 +1,21 @@
 'use client';
 
-import { ExternalLink, FileCheck2, FileText, Fingerprint, Landmark, ReceiptText, Scale, CarFront, BadgeIndianRupee, Building2, CreditCard, ShieldCheck, SearchCheck, BriefcaseBusiness } from 'lucide-react';
+import {
+  ExternalLink,
+  FileCheck2,
+  FileText,
+  Fingerprint,
+  Landmark,
+  ReceiptText,
+  Scale,
+  CarFront,
+  BadgeIndianRupee,
+  Building2,
+  CreditCard,
+  ShieldCheck,
+  SearchCheck,
+  BriefcaseBusiness,
+} from 'lucide-react';
 
 const portals = [
   {
@@ -61,7 +76,8 @@ const portals = [
   },
   {
     name: 'Police Character / PCC Services',
-    description: 'Access official police and passport services for character or police clearance checks.',
+    description:
+      'Access official police and passport services for character or police clearance checks.',
     href: 'https://digitalpolice.gov.in/',
     icon: ShieldCheck,
     label: 'Open service',
@@ -107,25 +123,44 @@ export default function GovernmentPortalsPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
-        <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--primary)]">Quick access</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--primary)]">
+          Quick access
+        </p>
         <h1 className="text-[26px] font-semibold">Government Portals</h1>
-        <p className="mt-1 text-[13px] text-[var(--muted)]">Quick access to official services used during background verification.</p>
+        <p className="mt-1 text-[13px] text-[var(--muted)]">
+          Quick access to official services used during background verification.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {portals.map((portal) => {
           const Icon = portal.icon;
           return (
-            <a key={portal.name} href={portal.href} target="_blank" rel="noopener noreferrer" className="group flex min-h-[226px] flex-col rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--foreground)] shadow-[0_2px_5px_rgba(0,0,0,0.14)] transition hover:-translate-y-0.5 hover:border-[var(--primary)] hover:shadow-md">
+            <a
+              key={portal.name}
+              href={portal.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group flex min-h-[226px] flex-col rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--foreground)] shadow-[0_2px_5px_rgba(0,0,0,0.14)] transition hover:-translate-y-0.5 hover:border-[var(--primary)] hover:shadow-md"
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-lg border-2 border-[var(--primary)] bg-[var(--surface-muted)] text-[var(--primary)]">
                   <Icon size={28} strokeWidth={1.8} />
                 </div>
-                <ExternalLink size={16} className="mt-1 text-[var(--primary)] opacity-0 transition group-hover:opacity-100" />
+                <ExternalLink
+                  size={16}
+                  className="mt-1 text-[var(--primary)] opacity-0 transition group-hover:opacity-100"
+                />
               </div>
-              <h2 className="mt-5 text-[17px] font-bold leading-tight group-hover:text-[#087BB8]">{portal.name}</h2>
-              <p className="mt-2 text-[14px] leading-snug text-[var(--foreground)]">{portal.description}</p>
-              <span className="mt-auto pt-4 text-[12px] font-semibold text-[var(--primary)]">{portal.label} <span aria-hidden="true">-&gt;</span></span>
+              <h2 className="mt-5 text-[17px] font-bold leading-tight group-hover:text-[#087BB8]">
+                {portal.name}
+              </h2>
+              <p className="mt-2 text-[14px] leading-snug text-[var(--foreground)]">
+                {portal.description}
+              </p>
+              <span className="mt-auto pt-4 text-[12px] font-semibold text-[var(--primary)]">
+                {portal.label} <span aria-hidden="true">-&gt;</span>
+              </span>
             </a>
           );
         })}

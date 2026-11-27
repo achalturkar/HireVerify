@@ -11,7 +11,13 @@ import type { Client } from '@/src/types/client';
 import type { Candidate } from '@/src/types/candidate';
 import type { VerificationCheckType, VerificationType } from '@/src/types/bgv';
 
-const DEFAULT_CHECK_TYPES: VerificationType[] = ['IDENTITY', 'ADDRESS', 'EMPLOYMENT', 'EDUCATION', 'COURT'];
+const DEFAULT_CHECK_TYPES: VerificationType[] = [
+  'IDENTITY',
+  'ADDRESS',
+  'EMPLOYMENT',
+  'EDUCATION',
+  'COURT',
+];
 
 export default function NewBGVCasePage() {
   const { accessToken } = useAuth();
@@ -21,7 +27,8 @@ export default function NewBGVCasePage() {
   const [clientId, setClientId] = useState('');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [checkTypes, setCheckTypes] = useState<VerificationCheckType[]>([]);
-  const [selectedCheckTypes, setSelectedCheckTypes] = useState<VerificationType[]>(DEFAULT_CHECK_TYPES);
+  const [selectedCheckTypes, setSelectedCheckTypes] =
+    useState<VerificationType[]>(DEFAULT_CHECK_TYPES);
   const [candidateId, setCandidateId] = useState('');
   const [candidateSearch, setCandidateSearch] = useState('');
   const [packageName, setPackageName] = useState('');
@@ -31,22 +38,40 @@ export default function NewBGVCasePage() {
 
   useEffect(() => {
     Promise.all([
-      listClients({ page: 1, limit: 200, status: 'ACTIVE', sortBy: 'name', sortOrder: 'asc' }, accessToken),
+      listClients(
+        { page: 1, limit: 200, status: 'ACTIVE', sortBy: 'name', sortOrder: 'asc' },
+        accessToken,
+      ),
       listVerificationCheckTypes(accessToken),
     ])
       .then(([clientResult, availableTypes]) => {
         setClients(clientResult.items);
         setCheckTypes(availableTypes);
-        setSelectedCheckTypes((current) => current.filter((type) => availableTypes.some((item) => item.type === type)));
+        setSelectedCheckTypes((current) =>
+          current.filter((type) => availableTypes.some((item) => item.type === type)),
+        );
       })
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Could not load clients and verification checks.'));
+      .catch((cause) =>
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : 'Could not load clients and verification checks.',
+        ),
+      );
   }, [accessToken]);
 
   useEffect(() => {
     if (!clientId) return;
     listCandidates(
-      { page: 1, limit: 100, clientId, search: candidateSearch, sortBy: 'firstName', sortOrder: 'asc' },
-      accessToken
+      {
+        page: 1,
+        limit: 100,
+        clientId,
+        search: candidateSearch,
+        sortBy: 'firstName',
+        sortOrder: 'asc',
+      },
+      accessToken,
     )
       .then((res) => setCandidates(res.items))
       .catch(() => setCandidates([]));
@@ -72,7 +97,7 @@ export default function NewBGVCasePage() {
           clientReference: clientReference.trim() || undefined,
           checks: selectedCheckTypes.map((type) => ({ type, provider: 'MANUAL' })),
         },
-        accessToken
+        accessToken,
       );
       router.push(`/company/bgv-cases/${created.id}`);
     } catch (err) {
@@ -88,7 +113,8 @@ export default function NewBGVCasePage() {
         <p className="text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0]">New verification</p>
         <h1 className="text-[24px] font-semibold text-[var(--foreground)]">Start a BGV case</h1>
         <p className="text-[13px] text-[var(--muted)] mt-1">
-          Pick an existing client and candidate — their details are pulled from your records, not retyped.
+          Pick an existing client and candidate — their details are pulled from your records, not
+          retyped.
         </p>
       </div>
 
@@ -100,10 +126,16 @@ export default function NewBGVCasePage() {
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
         <div>
-          <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">Client</label>
+          <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">
+            Client
+          </label>
           <select
             value={clientId}
-            onChange={(e) => { setClientId(e.target.value); setCandidates([]); setCandidateId(''); }}
+            onChange={(e) => {
+              setClientId(e.target.value);
+              setCandidates([]);
+              setCandidateId('');
+            }}
             className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px]"
           >
             <option value="">Select client…</option>
@@ -116,7 +148,9 @@ export default function NewBGVCasePage() {
         </div>
 
         <div>
-          <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">Candidate</label>
+          <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">
+            Candidate
+          </label>
           <div className="relative mb-2">
             <Search size={14} className="absolute left-3 top-3 text-[var(--muted)]" />
             <input
@@ -144,7 +178,9 @@ export default function NewBGVCasePage() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">Entity / Package</label>
+            <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">
+              Entity / Package
+            </label>
             <input
               value={packageName}
               onChange={(e) => setPackageName(e.target.value)}
@@ -152,7 +188,9 @@ export default function NewBGVCasePage() {
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">Client Ref No</label>
+            <label className="block text-[12.5px] font-medium text-[var(--foreground)] mb-1.5">
+              Client Ref No
+            </label>
             <input
               value={clientReference}
               onChange={(e) => setClientReference(e.target.value)}
@@ -160,12 +198,30 @@ export default function NewBGVCasePage() {
             />
           </div>
           <fieldset>
-            <legend className="mb-2 text-[12.5px] font-medium text-[var(--foreground)]">Verification checks</legend>
+            <legend className="mb-2 text-[12.5px] font-medium text-[var(--foreground)]">
+              Verification checks
+            </legend>
             <div className="grid gap-2 sm:grid-cols-2">
-              {checkTypes.map((item) => <label key={item.type} className="flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2.5 text-[12px]">
-                <input type="checkbox" checked={selectedCheckTypes.includes(item.type)} onChange={() => setSelectedCheckTypes((current) => current.includes(item.type) ? current.filter((type) => type !== item.type) : [...current, item.type])} className="accent-[var(--primary)]" />
-                <span>{item.label}</span>
-              </label>)}
+              {checkTypes.map((item) => (
+                <label
+                  key={item.type}
+                  className="flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2.5 text-[12px]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedCheckTypes.includes(item.type)}
+                    onChange={() =>
+                      setSelectedCheckTypes((current) =>
+                        current.includes(item.type)
+                          ? current.filter((type) => type !== item.type)
+                          : [...current, item.type],
+                      )
+                    }
+                    className="accent-[var(--primary)]"
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
             </div>
           </fieldset>
         </div>

@@ -29,9 +29,15 @@ export function DeleteRoleDialog({ role, onCancel, onConfirm }: DeleteRoleDialog
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <button aria-label="Close" onClick={submitting ? undefined : onCancel} className="absolute inset-0 bg-black/60" />
+      <button
+        aria-label="Close"
+        onClick={submitting ? undefined : onCancel}
+        className="absolute inset-0 bg-black/60"
+      />
       <div className="relative w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl">
-        <h3 className="text-[14px] font-semibold text-[var(--foreground)]">Delete "{role.name}"?</h3>
+        <h3 className="text-[14px] font-semibold text-[var(--foreground)]">
+          Delete "{role.name}"?
+        </h3>
         <p className="mt-1.5 text-[13px] text-[var(--muted)]">
           This can't be undone. Users currently assigned to this role will need a new one first.
         </p>

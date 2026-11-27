@@ -19,7 +19,10 @@ const listCandidates = asyncHandler(async (req, res) => {
   return success(res, {
     message: 'Platform candidates',
     data: result.items,
-    meta: { ...buildMeta({ total: result.total, page: result.page, limit: result.limit }), summary: result.summary },
+    meta: {
+      ...buildMeta({ total: result.total, page: result.page, limit: result.limit }),
+      summary: result.summary,
+    },
   });
 });
 
@@ -29,8 +32,17 @@ const getCandidate = asyncHandler(async (req, res) => {
 });
 
 const updateCandidate = asyncHandler(async (req, res) => {
-  const data = await service.update({ id: req.params.id, payload: req.body, currentUser: req.user });
-  await writeAudit({ req, action: 'CANDIDATE_UPDATED', entity: 'Candidate', entityId: req.params.id });
+  const data = await service.update({
+    id: req.params.id,
+    payload: req.body,
+    currentUser: req.user,
+  });
+  await writeAudit({
+    req,
+    action: 'CANDIDATE_UPDATED',
+    entity: 'Candidate',
+    entityId: req.params.id,
+  });
   return success(res, { message: 'Candidate updated successfully.', data });
 });
 

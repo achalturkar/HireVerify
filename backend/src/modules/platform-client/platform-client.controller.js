@@ -18,7 +18,10 @@ const listClients = asyncHandler(async (req, res) => {
   return success(res, {
     message: 'Platform clients',
     data: result.items,
-    meta: { ...buildMeta({ total: result.total, page: result.page, limit: result.limit }), summary: result.summary },
+    meta: {
+      ...buildMeta({ total: result.total, page: result.page, limit: result.limit }),
+      summary: result.summary,
+    },
   });
 });
 

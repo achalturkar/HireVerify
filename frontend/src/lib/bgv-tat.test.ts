@@ -9,7 +9,9 @@ describe('BGV turnaround time', () => {
   });
 
   it('stops completed cases at their completion time', () => {
-    expect(formatBGVTat(startedAt, '2026-11-03T00:00:00.000Z', Date.parse('2026-11-05T00:00:00.000Z'))).toBe('1.0 business days');
+    expect(
+      formatBGVTat(startedAt, '2026-11-03T00:00:00.000Z', Date.parse('2026-11-05T00:00:00.000Z')),
+    ).toBe('1.0 business days');
   });
 
   it('does not count weekends', () => {

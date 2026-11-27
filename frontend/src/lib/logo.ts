@@ -7,7 +7,11 @@ function assetOrigin() {
 
   // A localhost value can remain in a build-time env file after deployment.
   // In that case uploaded assets must use the deployed site's proxy origin.
-  if (browserOrigin && configuredIsLocal && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(browserOrigin)) {
+  if (
+    browserOrigin &&
+    configuredIsLocal &&
+    !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(browserOrigin)
+  ) {
     return browserOrigin;
   }
   return configuredOrigin || browserOrigin;

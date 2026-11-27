@@ -29,12 +29,23 @@ const ensureDefaultSuperAdmin = async () => {
     for (const permission of PERMISSIONS) {
       await prisma.permission.upsert({
         where: { key: permission.key },
-        update: { module: permission.module, action: permission.action, description: permission.description },
-        create: { key: permission.key, module: permission.module, action: permission.action, description: permission.description },
+        update: {
+          module: permission.module,
+          action: permission.action,
+          description: permission.description,
+        },
+        create: {
+          key: permission.key,
+          module: permission.module,
+          action: permission.action,
+          description: permission.description,
+        },
       });
     }
 
-    let superAdminRole = await prisma.role.findFirst({ where: { companyId: null, isSuperAdmin: true } });
+    let superAdminRole = await prisma.role.findFirst({
+      where: { companyId: null, isSuperAdmin: true },
+    });
     if (!superAdminRole) {
       superAdminRole = await prisma.role.create({
         data: {
@@ -47,7 +58,9 @@ const ensureDefaultSuperAdmin = async () => {
       });
     }
 
-    let clientUserRole = await prisma.role.findFirst({ where: { companyId: null, isClientUser: true } });
+    let clientUserRole = await prisma.role.findFirst({
+      where: { companyId: null, isClientUser: true },
+    });
     if (!clientUserRole) {
       clientUserRole = await prisma.role.create({
         data: {
@@ -62,7 +75,10 @@ const ensureDefaultSuperAdmin = async () => {
 
     const allPermissions = await prisma.permission.findMany();
     await prisma.rolePermission.createMany({
-      data: allPermissions.map((permission) => ({ roleId: superAdminRole.id, permissionId: permission.id })),
+      data: allPermissions.map((permission) => ({
+        roleId: superAdminRole.id,
+        permissionId: permission.id,
+      })),
       skipDuplicates: true,
     });
 
@@ -71,10 +87,22 @@ const ensureDefaultSuperAdmin = async () => {
     });
     if (companyAdminRole) {
       const companyAdminPermissionIds = allPermissions
-        .filter((permission) => ['company.view', 'company.update', 'candidate.export', 'marketing.view', 'marketing.manage', 'marketing.send'].includes(permission.key))
+        .filter((permission) =>
+          [
+            'company.view',
+            'company.update',
+            'candidate.export',
+            'marketing.view',
+            'marketing.manage',
+            'marketing.send',
+          ].includes(permission.key),
+        )
         .map((permission) => permission.id);
       await prisma.rolePermission.createMany({
-        data: companyAdminPermissionIds.map((permissionId) => ({ roleId: companyAdminRole.id, permissionId })),
+        data: companyAdminPermissionIds.map((permissionId) => ({
+          roleId: companyAdminRole.id,
+          permissionId,
+        })),
         skipDuplicates: true,
       });
       const existingCompanyAdminRoles = await prisma.role.findMany({
@@ -83,7 +111,10 @@ const ensureDefaultSuperAdmin = async () => {
       });
       for (const role of existingCompanyAdminRoles) {
         await prisma.rolePermission.createMany({
-          data: companyAdminPermissionIds.map((permissionId) => ({ roleId: role.id, permissionId })),
+          data: companyAdminPermissionIds.map((permissionId) => ({
+            roleId: role.id,
+            permissionId,
+          })),
           skipDuplicates: true,
         });
       }
@@ -115,7 +146,9 @@ const ensureDefaultSuperAdmin = async () => {
       });
     }
   } catch (error) {
-    logger.warn(`Failed to ensure default super admin: ${error && error.message ? error.message : error}`);
+    logger.warn(
+      `Failed to ensure default super admin: ${error && error.message ? error.message : error}`,
+    );
   }
 };
 

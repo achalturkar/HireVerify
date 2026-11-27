@@ -44,58 +44,58 @@ import {
 import PublicNav from '@/src/components/ui/publicnav';
 import FaqAccordion from '@/src/components/ui/FaqAccordion';
 import BrandMark from '@/src/components/ui/BrandMark';
-import { Metadata } from "next";
+import { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: {
-    absolute: "BGV Services for Indian Employers | HireVerify",
+    absolute: 'BGV Services for Indian Employers | HireVerify',
   },
 
   description:
-    "HireVerify by Brainhunt Ventures provides employee background verification services for employers and screening teams, including employment, address, identity, education and more.",
+    'HireVerify by Brainhunt Ventures provides employee background verification services for employers and screening teams, including employment, address, identity, education and more.',
 
   keywords: [
-    "background verification services India",
-    "BGV services India",
-    "candidate background verification",
-    "employee background verification",
-    "pre employment verification",
-    "PAN verification",
-    "UAN verification",
-    "court verification",
-    "employment verification",
-    "address verification",
-    "CIBIL verification",
-    "reference checks",
-    "employee screening",
+    'background verification services India',
+    'BGV services India',
+    'candidate background verification',
+    'employee background verification',
+    'pre employment verification',
+    'PAN verification',
+    'UAN verification',
+    'court verification',
+    'employment verification',
+    'address verification',
+    'CIBIL verification',
+    'reference checks',
+    'employee screening',
   ],
 
   alternates: {
-    canonical: "/",
+    canonical: '/',
   },
 
   openGraph: {
-    title: "BGV Services for Indian Employers | HireVerify",
+    title: 'BGV Services for Indian Employers | HireVerify',
     description:
-      "HireVerify by Brainhunt Ventures helps employers arrange candidate background checks, including employment, address, identity, education, PAN, UAN and court verification.",
-    url: "https://hireverify.brainhuntventures.com/",
-    siteName: "HireVerify by Brainhunt Ventures",
-    locale: "en_IN",
-    type: "website",
+      'HireVerify by Brainhunt Ventures helps employers arrange candidate background checks, including employment, address, identity, education, PAN, UAN and court verification.',
+    url: 'https://hireverify.brainhuntventures.com/',
+    siteName: 'HireVerify by Brainhunt Ventures',
+    locale: 'en_IN',
+    type: 'website',
     images: [
       {
-        url: "/opengraph-image",
+        url: '/opengraph-image',
         width: 1200,
         height: 630,
-        alt: "HireVerify background verification services by Brainhunt Ventures",
+        alt: 'HireVerify background verification services by Brainhunt Ventures',
       },
     ],
   },
   twitter: {
-    card: "summary_large_image",
-    title: "BGV Services for Indian Employers | HireVerify",
-    description: "Arrange candidate background checks with HireVerify by Brainhunt Ventures.",
-    images: ["/opengraph-image"],
+    card: 'summary_large_image',
+    title: 'BGV Services for Indian Employers | HireVerify',
+    description: 'Arrange candidate background checks with HireVerify by Brainhunt Ventures.',
+    images: ['/opengraph-image'],
   },
 };
 
@@ -111,7 +111,8 @@ const PALETTE = [
   '#64748b', // slate — neutral/coming soon
 ];
 
-const translucent = (color: string, opacity: number) => `color-mix(in srgb, ${color} ${opacity}%, transparent)`;
+const translucent = (color: string, opacity: number) =>
+  `color-mix(in srgb, ${color} ${opacity}%, transparent)`;
 
 // ---------------------------------------------------------------------------
 // Core value proposition
@@ -165,28 +166,116 @@ const FEATURES = [
 // Background verification services offered to business clients.
 // ---------------------------------------------------------------------------
 const SERVICES: { icon: typeof ShieldCheck; title: string; description: string }[] = [
-  { icon: ShieldCheck, title: 'PAN Verification', description: 'Review PAN details as part of a candidate identity check.' },
-  { icon: Briefcase, title: 'UAN Verification', description: 'Review employment-related UAN information as part of a candidate screening.' },
-  { icon: Gavel, title: 'Court / Litigation Verification', description: 'Check relevant court and litigation records for potential verification concerns.' },
-  { icon: Fingerprint, title: 'Identity Verification', description: 'Compare submitted identity documents and candidate details.' },
-  { icon: IdCard, title: 'Aadhaar Verification', description: 'Aadhaar checks can be arranged with required authorization and consent.' },
-  { icon: Home, title: 'Address Verification', description: 'Verify current or permanent address details supplied by a candidate.' },
-  { icon: Building2, title: 'Employment Verification', description: 'Verify employment history, tenure and designation with previous employers.' },
-  { icon: GraduationCap, title: 'Education Verification', description: 'Check degrees, certificates and education history.' },
-  { icon: Siren, title: 'Criminal Record Check', description: 'Screen relevant criminal-record sources for potential concerns.' },
-  { icon: BadgeCheck, title: 'Police Verification', description: 'Coordinate police verification through applicable local processes.' },
-  { icon: Users2, title: 'Reference Check', description: 'Collect structured feedback from professional references.' },
-  { icon: CreditCard, title: 'Credit / CIBIL Check', description: 'Credit checks for roles where they are appropriate and authorized.' },
-  { icon: FlaskConical, title: 'Drug Test Verification', description: 'Coordinate drug testing and verification of results.' },
-  { icon: Globe2, title: 'Global Database Check', description: 'Screen relevant international databases and watchlists.' },
-  { icon: FileText, title: 'Passport Verification', description: 'Review passport details through applicable verification channels.' },
-  { icon: Truck, title: 'Driving Licence Verification', description: 'Check driving licence details where relevant to the role.' },
-  { icon: Landmark, title: 'Vendor Verification', description: 'Review vendor registration and business details.' },
-  { icon: UserCheck, title: 'Director Due Diligence', description: 'Review company director and signatory information.' },
-  { icon: DoorOpen, title: 'Tenant Verification', description: 'Combine relevant identity, address and background checks for tenant screening.' },
-  { icon: MessageSquareWarning, title: 'Social Media Screening', description: 'Review relevant public profile information.' },
-  { icon: Database, title: 'Watchlist / DNH Check', description: 'Compare details with relevant watchlists and do-not-hire lists.' },
-  { icon: Factory, title: 'Business Verification', description: 'Review company registration, address and ownership information.' },
+  {
+    icon: ShieldCheck,
+    title: 'PAN Verification',
+    description: 'Review PAN details as part of a candidate identity check.',
+  },
+  {
+    icon: Briefcase,
+    title: 'UAN Verification',
+    description: 'Review employment-related UAN information as part of a candidate screening.',
+  },
+  {
+    icon: Gavel,
+    title: 'Court / Litigation Verification',
+    description: 'Check relevant court and litigation records for potential verification concerns.',
+  },
+  {
+    icon: Fingerprint,
+    title: 'Identity Verification',
+    description: 'Compare submitted identity documents and candidate details.',
+  },
+  {
+    icon: IdCard,
+    title: 'Aadhaar Verification',
+    description: 'Aadhaar checks can be arranged with required authorization and consent.',
+  },
+  {
+    icon: Home,
+    title: 'Address Verification',
+    description: 'Verify current or permanent address details supplied by a candidate.',
+  },
+  {
+    icon: Building2,
+    title: 'Employment Verification',
+    description: 'Verify employment history, tenure and designation with previous employers.',
+  },
+  {
+    icon: GraduationCap,
+    title: 'Education Verification',
+    description: 'Check degrees, certificates and education history.',
+  },
+  {
+    icon: Siren,
+    title: 'Criminal Record Check',
+    description: 'Screen relevant criminal-record sources for potential concerns.',
+  },
+  {
+    icon: BadgeCheck,
+    title: 'Police Verification',
+    description: 'Coordinate police verification through applicable local processes.',
+  },
+  {
+    icon: Users2,
+    title: 'Reference Check',
+    description: 'Collect structured feedback from professional references.',
+  },
+  {
+    icon: CreditCard,
+    title: 'Credit / CIBIL Check',
+    description: 'Credit checks for roles where they are appropriate and authorized.',
+  },
+  {
+    icon: FlaskConical,
+    title: 'Drug Test Verification',
+    description: 'Coordinate drug testing and verification of results.',
+  },
+  {
+    icon: Globe2,
+    title: 'Global Database Check',
+    description: 'Screen relevant international databases and watchlists.',
+  },
+  {
+    icon: FileText,
+    title: 'Passport Verification',
+    description: 'Review passport details through applicable verification channels.',
+  },
+  {
+    icon: Truck,
+    title: 'Driving Licence Verification',
+    description: 'Check driving licence details where relevant to the role.',
+  },
+  {
+    icon: Landmark,
+    title: 'Vendor Verification',
+    description: 'Review vendor registration and business details.',
+  },
+  {
+    icon: UserCheck,
+    title: 'Director Due Diligence',
+    description: 'Review company director and signatory information.',
+  },
+  {
+    icon: DoorOpen,
+    title: 'Tenant Verification',
+    description: 'Combine relevant identity, address and background checks for tenant screening.',
+  },
+  {
+    icon: MessageSquareWarning,
+    title: 'Social Media Screening',
+    description: 'Review relevant public profile information.',
+  },
+  {
+    icon: Database,
+    title: 'Watchlist / DNH Check',
+    description: 'Compare details with relevant watchlists and do-not-hire lists.',
+  },
+  {
+    icon: Factory,
+    title: 'Business Verification',
+    description: 'Review company registration, address and ownership information.',
+  },
 ];
 const SERVICE_COUNT = SERVICES.length;
 
@@ -203,7 +292,8 @@ const STEPS = [
   {
     icon: Send,
     title: 'Collect consent and documents',
-    description: 'Get candidate authorization and gather the information needed for the selected checks.',
+    description:
+      'Get candidate authorization and gather the information needed for the selected checks.',
     color: PALETTE[1],
   },
   {
@@ -224,26 +314,98 @@ const STEPS = [
 // Business teams served by HireVerify
 // ---------------------------------------------------------------------------
 const USE_CASES = [
-  { icon: Users2, title: 'Recruitment Agencies', description: 'Manage verification for candidates placed across multiple clients, without mixing data between them.', color: PALETTE[0] },
-  { icon: Briefcase, title: 'Staffing Companies', description: 'Run the same repeatable verification workflow at scale, across every assignment.', color: PALETTE[1] },
-  { icon: Headset, title: 'HR Teams', description: 'Streamline pre-employment verification alongside your existing hiring process.', color: PALETTE[3] },
-  { icon: Building2, title: 'Enterprises', description: 'Centralize verification across teams and business units under one account.', color: PALETTE[5] },
-  { icon: ShieldCheck, title: 'Background Verification Agencies', description: 'Manage cases, checks and client-facing reports from one operating system.', color: PALETTE[6] },
+  {
+    icon: Users2,
+    title: 'Recruitment Agencies',
+    description:
+      'Manage verification for candidates placed across multiple clients, without mixing data between them.',
+    color: PALETTE[0],
+  },
+  {
+    icon: Briefcase,
+    title: 'Staffing Companies',
+    description: 'Run the same repeatable verification workflow at scale, across every assignment.',
+    color: PALETTE[1],
+  },
+  {
+    icon: Headset,
+    title: 'HR Teams',
+    description: 'Streamline pre-employment verification alongside your existing hiring process.',
+    color: PALETTE[3],
+  },
+  {
+    icon: Building2,
+    title: 'Enterprises',
+    description: 'Centralize verification across teams and business units under one account.',
+    color: PALETTE[5],
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Background Verification Agencies',
+    description: 'Manage cases, checks and client-facing reports from one operating system.',
+    color: PALETTE[6],
+  },
 ];
 
 // ---------------------------------------------------------------------------
 // Industries that commonly need candidate screening
 // ---------------------------------------------------------------------------
 const INDUSTRIES = [
-  { icon: Code2, title: 'Technology & IT', description: 'Candidate checks for fast-moving hiring teams and technical roles.', color: PALETTE[0] },
-  { icon: HeartPulse, title: 'Healthcare', description: 'Credential and background checks for patient-facing and clinical support roles.', color: PALETTE[6] },
-  { icon: Landmark, title: 'BFSI', description: 'Banking, financial services and insurance hiring with integrity-sensitive checks.', color: PALETTE[1] },
-  { icon: ShoppingBag, title: 'Retail & E-commerce', description: 'Candidate screening for high-volume and seasonal hiring.', color: PALETTE[3] },
-  { icon: Factory, title: 'Manufacturing', description: 'Checks for large, distributed and shop-floor workforces.', color: PALETTE[5] },
-  { icon: Headset, title: 'BPO & ITES', description: 'Standardized screening processes for large applicant pools.', color: PALETTE[2] },
-  { icon: Truck, title: 'Logistics & Supply Chain', description: 'Address, identity and role-related checks for field and delivery workforces.', color: PALETTE[7] },
-  { icon: Building2, title: 'Real Estate & Construction', description: 'Personnel and vendor checks for site-based teams.', color: PALETTE[4] },
-  { icon: GraduationCap, title: 'Education', description: 'Background and education-credential checks for academic and campus staff.', color: PALETTE[0] },
+  {
+    icon: Code2,
+    title: 'Technology & IT',
+    description: 'Candidate checks for fast-moving hiring teams and technical roles.',
+    color: PALETTE[0],
+  },
+  {
+    icon: HeartPulse,
+    title: 'Healthcare',
+    description: 'Credential and background checks for patient-facing and clinical support roles.',
+    color: PALETTE[6],
+  },
+  {
+    icon: Landmark,
+    title: 'BFSI',
+    description:
+      'Banking, financial services and insurance hiring with integrity-sensitive checks.',
+    color: PALETTE[1],
+  },
+  {
+    icon: ShoppingBag,
+    title: 'Retail & E-commerce',
+    description: 'Candidate screening for high-volume and seasonal hiring.',
+    color: PALETTE[3],
+  },
+  {
+    icon: Factory,
+    title: 'Manufacturing',
+    description: 'Checks for large, distributed and shop-floor workforces.',
+    color: PALETTE[5],
+  },
+  {
+    icon: Headset,
+    title: 'BPO & ITES',
+    description: 'Standardized screening processes for large applicant pools.',
+    color: PALETTE[2],
+  },
+  {
+    icon: Truck,
+    title: 'Logistics & Supply Chain',
+    description: 'Address, identity and role-related checks for field and delivery workforces.',
+    color: PALETTE[7],
+  },
+  {
+    icon: Building2,
+    title: 'Real Estate & Construction',
+    description: 'Personnel and vendor checks for site-based teams.',
+    color: PALETTE[4],
+  },
+  {
+    icon: GraduationCap,
+    title: 'Education',
+    description: 'Background and education-credential checks for academic and campus staff.',
+    color: PALETTE[0],
+  },
 ];
 
 const INDUSTRY_STATS = [
@@ -253,18 +415,46 @@ const INDUSTRY_STATS = [
 ];
 
 const TRUST_STATS = [
-  { icon: ShieldCheck, value: `${SERVICE_COUNT}`, label: 'Verification service categories', color: PALETTE[0] },
+  {
+    icon: ShieldCheck,
+    value: `${SERVICE_COUNT}`,
+    label: 'Verification service categories',
+    color: PALETTE[0],
+  },
   { icon: Lock, value: 'Isolated', label: 'Company & client-level tenancy', color: PALETTE[2] },
   { icon: BarChart3, value: 'Audited', label: 'Every action, tracked', color: PALETTE[3] },
   { icon: Clock3, value: '1 place', label: 'Cases, checks & reports', color: PALETTE[4] },
 ];
 
 const SECURITY_POINTS = [
-  { icon: Lock, title: 'Role-based access control', description: 'Company admins, super admins and custom roles only see what their permissions allow.' },
-  { icon: Building2, title: 'Company-level tenant isolation', description: 'One company\u2019s candidates, cases and reports are never visible to another.' },
-  { icon: FileText, title: 'Controlled document access', description: 'Candidate documents are stored and served through access-controlled, expiring links.' },
-  { icon: BarChart3, title: 'Audit logs', description: 'Verification actions, reviews and report events are logged for traceability.' },
-  { icon: ShieldCheck, title: 'Secure authentication', description: 'Token-based authentication with rotation, designed to protect staff and client accounts.' },
+  {
+    icon: Lock,
+    title: 'Role-based access control',
+    description:
+      'Company admins, super admins and custom roles only see what their permissions allow.',
+  },
+  {
+    icon: Building2,
+    title: 'Company-level tenant isolation',
+    description: 'One company\u2019s candidates, cases and reports are never visible to another.',
+  },
+  {
+    icon: FileText,
+    title: 'Controlled document access',
+    description:
+      'Candidate documents are stored and served through access-controlled, expiring links.',
+  },
+  {
+    icon: BarChart3,
+    title: 'Audit logs',
+    description: 'Verification actions, reviews and report events are logged for traceability.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Secure authentication',
+    description:
+      'Token-based authentication with rotation, designed to protect staff and client accounts.',
+  },
 ];
 
 const FAQS = [
@@ -324,7 +514,11 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 // A quiet horizontal rule used between major sections instead of a color band —
 // keeps the page reading as one continuous surface.
 function SectionDivider() {
-  return <div className="max-w-6xl mx-auto w-full px-6"><div className="h-px bg-[var(--border)]" /></div>;
+  return (
+    <div className="max-w-6xl mx-auto w-full px-6">
+      <div className="h-px bg-[var(--border)]" />
+    </div>
+  );
 }
 
 export default function HomePage() {
@@ -362,12 +556,18 @@ export default function HomePage() {
                   <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-3xl bg-[var(--primary)]/12">
                     <BrandMark size={34} />
                   </span>
-                  <span className="text-[17px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+                  <span
+                    className="text-[17px] font-semibold tracking-tight"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
                     HireVerify
                   </span>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium px-3 py-1.5 mb-5" style={{ color: PALETTE[4] }}>
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium px-3 py-1.5 mb-5"
+                  style={{ color: PALETTE[4] }}
+                >
                   <Award size={12} />
                   Background verification services for Indian employers
                 </span>
@@ -383,7 +583,11 @@ export default function HomePage() {
                     <span className="relative z-10">hiring.</span>
                     <span
                       className="absolute left-0 right-0 bottom-[0.1em] h-[0.3em] rounded-sm -z-0"
-                      style={{ background: 'linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 55%, white))', opacity: 0.25 }}
+                      style={{
+                        background:
+                          'linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--primary) 55%, white))',
+                        opacity: 0.25,
+                      }}
                       aria-hidden="true"
                     />
                   </span>
@@ -438,10 +642,16 @@ export default function HomePage() {
                 <div className="relative rounded-3xl border border-[var(--border)] bg-[var(--surface)] shadow-xl p-6">
                   <div className="flex items-center justify-between mb-5">
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted)]" style={{ fontFamily: 'var(--font-mono)' }}>
+                      <p
+                        className="text-[10px] uppercase tracking-[0.14em] text-[var(--muted)]"
+                        style={{ fontFamily: 'var(--font-mono)' }}
+                      >
                         BGV Dashboard
                       </p>
-                      <p className="text-[14.5px] font-semibold mt-0.5" style={{ fontFamily: 'var(--font-display)' }}>
+                      <p
+                        className="text-[14.5px] font-semibold mt-0.5"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
                         Case overview — demo data
                       </p>
                     </div>
@@ -462,10 +672,15 @@ export default function HomePage() {
                         key={s.label}
                         className="flex flex-col items-center justify-center rounded-xl bg-[var(--surface-muted)] px-2 py-3 text-center min-h-[64px]"
                       >
-                        <p className="text-[19px] font-semibold leading-none" style={{ fontFamily: 'var(--font-display)', color: s.color }}>
+                        <p
+                          className="text-[19px] font-semibold leading-none"
+                          style={{ fontFamily: 'var(--font-display)', color: s.color }}
+                        >
                           {s.value}
                         </p>
-                        <p className="text-[10px] text-[var(--muted)] leading-tight mt-1.5">{s.label}</p>
+                        <p className="text-[10px] text-[var(--muted)] leading-tight mt-1.5">
+                          {s.label}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -476,12 +691,18 @@ export default function HomePage() {
                       { label: 'UAN', result: 'Verified', color: PALETTE[4] },
                       { label: 'Court', result: 'No record found', color: PALETTE[2] },
                     ].map((c) => (
-                      <div key={c.label} className="flex items-center justify-between text-[12.5px]">
+                      <div
+                        key={c.label}
+                        className="flex items-center justify-between text-[12.5px]"
+                      >
                         <span className="flex items-center gap-2 text-[var(--foreground)] font-medium">
                           <CheckCircle2 size={14} style={{ color: c.color }} />
                           {c.label} verification
                         </span>
-                        <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: c.color }}>
+                        <span
+                          className="font-semibold"
+                          style={{ fontFamily: 'var(--font-mono)', color: c.color }}
+                        >
                           {c.result}
                         </span>
                       </div>
@@ -492,12 +713,18 @@ export default function HomePage() {
                     <span className="text-[11.5px] text-[var(--muted)]">Overall case result</span>
                     <span
                       className="text-[15px] font-semibold px-3 py-1 rounded-full"
-                      style={{ fontFamily: 'var(--font-display)', color: PALETTE[4], background: `${PALETTE[4]}1a` }}
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        color: PALETTE[4],
+                        background: `${PALETTE[4]}1a`,
+                      }}
                     >
                       Clear
                     </span>
                   </div>
-                  <p className="text-[10px] text-[var(--muted)] mt-3 text-center">Illustrative data — not a real candidate</p>
+                  <p className="text-[10px] text-[var(--muted)] mt-3 text-center">
+                    Illustrative data — not a real candidate
+                  </p>
                 </div>
               </div>
             </div>
@@ -506,7 +733,10 @@ export default function HomePage() {
 
         {/* ================= TRUST STRIP ================= */}
         <section className="max-w-6xl mx-auto w-full px-6 py-10">
-          <p className="text-center text-[12.5px] text-[var(--muted)] mb-8" style={{ fontFamily: 'var(--font-mono)' }}>
+          <p
+            className="text-center text-[12.5px] text-[var(--muted)] mb-8"
+            style={{ fontFamily: 'var(--font-mono)' }}
+          >
             Built for teams that take hiring seriously
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
@@ -518,10 +748,15 @@ export default function HomePage() {
                 >
                   <Icon size={15} />
                 </span>
-                <p className="text-[20px] font-semibold leading-none" style={{ fontFamily: 'var(--font-display)', color }}>
+                <p
+                  className="text-[20px] font-semibold leading-none"
+                  style={{ fontFamily: 'var(--font-display)', color }}
+                >
                   {value}
                 </p>
-                <p className="text-[11.5px] text-[var(--muted)] leading-snug max-w-[9rem]">{label}</p>
+                <p className="text-[11.5px] text-[var(--muted)] leading-snug max-w-[9rem]">
+                  {label}
+                </p>
               </div>
             ))}
           </div>
@@ -531,7 +766,10 @@ export default function HomePage() {
         <section id="features" className="max-w-6xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-12">
             <Eyebrow>Why HireVerify</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Everything you need for modern background verification
             </h2>
           </div>
@@ -548,7 +786,10 @@ export default function HomePage() {
                 >
                   <Icon size={18} />
                 </span>
-                <h3 className="text-[15px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                <h3
+                  className="text-[15px] font-semibold mb-1.5"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   {title}
                 </h3>
                 <p className="text-[13.5px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -563,7 +804,10 @@ export default function HomePage() {
         <section id="verifications" className="max-w-6xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-4">
             <Eyebrow>Verify what matters</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Background verification services
             </h2>
             <p className="text-[14px] text-[var(--muted)] mt-3 max-w-xl mx-auto leading-relaxed">
@@ -572,7 +816,10 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2 mb-10 text-[12px] font-medium" style={{ color: PALETTE[4] }}>
+          <div
+            className="flex items-center justify-center gap-2 mb-10 text-[12px] font-medium"
+            style={{ color: PALETTE[4] }}
+          >
             <CheckCircle2 size={13} />
             Discuss your required checks with our team
           </div>
@@ -605,7 +852,10 @@ export default function HomePage() {
                       On request
                     </span>
                   </div>
-                  <h3 className="text-[13.5px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                  <h3
+                    className="text-[13.5px] font-semibold mb-1.5"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
                     {title}
                   </h3>
                   <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -621,7 +871,10 @@ export default function HomePage() {
         <section id="how-it-works" className="max-w-5xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-12">
             <Eyebrow>How it works</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Background verification, simplified
             </h2>
           </div>
@@ -633,17 +886,26 @@ export default function HomePage() {
             />
             <div className="grid gap-8 sm:grid-cols-4 sm:gap-4 relative">
               {STEPS.map(({ icon: Icon, title, description, color }, i) => (
-                <div key={title} className="flex flex-col items-center text-center sm:items-start sm:text-left">
+                <div
+                  key={title}
+                  className="flex flex-col items-center text-center sm:items-start sm:text-left"
+                >
                   <span
                     className="relative z-10 w-10 h-10 rounded-full ring-[6px] ring-[var(--background)] flex items-center justify-center mb-3.5"
                     style={{ background: translucent(color, 13), color }}
                   >
                     <Icon size={17} />
                   </span>
-                  <p className="text-[10.5px] uppercase tracking-[0.12em] mb-1 font-semibold" style={{ fontFamily: 'var(--font-mono)', color }}>
+                  <p
+                    className="text-[10.5px] uppercase tracking-[0.12em] mb-1 font-semibold"
+                    style={{ fontFamily: 'var(--font-mono)', color }}
+                  >
                     Step {String(i + 1).padStart(2, '0')}
                   </p>
-                  <h3 className="text-[14.5px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                  <h3
+                    className="text-[14.5px] font-semibold mb-1.5"
+                    style={{ fontFamily: 'var(--font-display)' }}
+                  >
                     {title}
                   </h3>
                   <p className="text-[13px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -659,21 +921,35 @@ export default function HomePage() {
             <div className="grid lg:grid-cols-[0.9fr_1.1fr] gap-10 items-center">
               <div>
                 <Eyebrow>Client-centric verification</Eyebrow>
-                <h2 className="text-[22px] sm:text-[26px] font-semibold tracking-tight mb-3" style={{ fontFamily: 'var(--font-display)' }}>
+                <h2
+                  className="text-[22px] sm:text-[26px] font-semibold tracking-tight mb-3"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   Built for client-centric verification
                 </h2>
                 <p className="text-[14px] text-[var(--muted)] leading-relaxed">
-                  We coordinate candidate checks for your client, review the available findings and provide a
-                  structured report to the authorized business contact.
+                  We coordinate candidate checks for your client, review the available findings and
+                  provide a structured report to the authorized business contact.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5 text-[12px]">
-                {['Client', 'Candidate', 'BGV case', 'Selected checks', 'Verification', 'Review', 'Final report', 'Client'].map((step, i, arr) => (
+                {[
+                  'Client',
+                  'Candidate',
+                  'BGV case',
+                  'Selected checks',
+                  'Verification',
+                  'Review',
+                  'Final report',
+                  'Client',
+                ].map((step, i, arr) => (
                   <div key={`${step}-${i}`} className="flex items-center gap-2.5">
                     <span className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 font-medium whitespace-nowrap">
                       {step}
                     </span>
-                    {i < arr.length - 1 && <ArrowRight size={13} className="text-[var(--muted)] shrink-0" />}
+                    {i < arr.length - 1 && (
+                      <ArrowRight size={13} className="text-[var(--muted)] shrink-0" />
+                    )}
                   </div>
                 ))}
               </div>
@@ -684,7 +960,10 @@ export default function HomePage() {
         {/* ================= INDIVIDUAL BGV (secondary) ================= */}
         <section className="max-w-4xl mx-auto w-full px-6 pb-20">
           <div className="rounded-2xl border border-dashed border-[var(--border)] px-8 py-8 text-center">
-            <h3 className="text-[16px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+            <h3
+              className="text-[16px] font-semibold mb-1.5"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Need a personal background verification?
             </h3>
             <p className="text-[13.5px] text-[var(--muted)] max-w-lg mx-auto leading-relaxed mb-5">
@@ -706,7 +985,10 @@ export default function HomePage() {
         <section id="dashboard" className="max-w-6xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-10">
             <Eyebrow>Product preview</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               One dashboard. Complete visibility.
             </h2>
           </div>
@@ -719,8 +1001,14 @@ export default function HomePage() {
                 { label: 'Completed', value: 103, color: PALETTE[4] },
                 { label: 'Pending review', value: 11, color: PALETTE[3] },
               ].map((s) => (
-                <div key={s.label} className="rounded-2xl bg-[var(--surface-muted)] px-4 py-4 text-center sm:text-left">
-                  <p className="text-[24px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: s.color }}>
+                <div
+                  key={s.label}
+                  className="rounded-2xl bg-[var(--surface-muted)] px-4 py-4 text-center sm:text-left"
+                >
+                  <p
+                    className="text-[24px] font-semibold"
+                    style={{ fontFamily: 'var(--font-display)', color: s.color }}
+                  >
                     {s.value}
                   </p>
                   <p className="text-[11.5px] text-[var(--muted)] mt-0.5">{s.label}</p>
@@ -730,7 +1018,10 @@ export default function HomePage() {
 
             <div className="grid lg:grid-cols-[0.8fr_1.2fr] gap-8">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-4" style={{ fontFamily: 'var(--font-mono)' }}>
+                <p
+                  className="text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-4"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   Verification breakdown
                 </p>
                 <div className="space-y-4">
@@ -742,12 +1033,18 @@ export default function HomePage() {
                     <div key={row.label}>
                       <div className="flex items-center justify-between text-[12.5px] mb-1.5">
                         <span className="font-medium">{row.label}</span>
-                        <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)', color: row.color }}>
+                        <span
+                          className="font-semibold"
+                          style={{ fontFamily: 'var(--font-mono)', color: row.color }}
+                        >
                           {row.pct}%
                         </span>
                       </div>
                       <div className="h-2 rounded-full bg-[var(--border)]/60 overflow-hidden">
-                        <div className="h-full rounded-full" style={{ width: `${row.pct}%`, background: row.color }} />
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${row.pct}%`, background: row.color }}
+                        />
                       </div>
                     </div>
                   ))}
@@ -755,7 +1052,10 @@ export default function HomePage() {
               </div>
 
               <div>
-                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-4" style={{ fontFamily: 'var(--font-mono)' }}>
+                <p
+                  className="text-[11px] uppercase tracking-[0.12em] text-[var(--muted)] mb-4"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   Recent cases — demo data
                 </p>
                 <div className="overflow-x-auto -mx-2">
@@ -769,15 +1069,33 @@ export default function HomePage() {
                     </thead>
                     <tbody>
                       {[
-                        { name: 'Candidate A', checks: 'PAN + UAN', status: 'Verified', color: PALETTE[4] },
-                        { name: 'Candidate B', checks: 'PAN + Court', status: 'Under review', color: PALETTE[3] },
-                        { name: 'Candidate C', checks: 'PAN + UAN + Court', status: 'Completed', color: PALETTE[0] },
+                        {
+                          name: 'Candidate A',
+                          checks: 'PAN + UAN',
+                          status: 'Verified',
+                          color: PALETTE[4],
+                        },
+                        {
+                          name: 'Candidate B',
+                          checks: 'PAN + Court',
+                          status: 'Under review',
+                          color: PALETTE[3],
+                        },
+                        {
+                          name: 'Candidate C',
+                          checks: 'PAN + UAN + Court',
+                          status: 'Completed',
+                          color: PALETTE[0],
+                        },
                       ].map((row) => (
                         <tr key={row.name} className="border-t border-[var(--border)]">
                           <td className="px-2 py-2.5">{row.name}</td>
                           <td className="px-2 py-2.5 text-[var(--muted)]">{row.checks}</td>
                           <td className="px-2 py-2.5">
-                            <span className="font-semibold px-2 py-0.5 rounded-full text-[11px]" style={{ color: row.color, background: `${row.color}1a` }}>
+                            <span
+                              className="font-semibold px-2 py-0.5 rounded-full text-[11px]"
+                              style={{ color: row.color, background: `${row.color}1a` }}
+                            >
                               {row.status}
                             </span>
                           </td>
@@ -786,7 +1104,9 @@ export default function HomePage() {
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[10.5px] text-[var(--muted)] mt-3">Fictional data for illustration only.</p>
+                <p className="text-[10.5px] text-[var(--muted)] mt-3">
+                  Fictional data for illustration only.
+                </p>
               </div>
             </div>
           </div>
@@ -798,20 +1118,30 @@ export default function HomePage() {
         <section id="security" className="max-w-6xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-10">
             <Eyebrow>Security</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Built with security in mind
             </h2>
             <p className="text-[14px] text-[var(--muted)] mt-3 max-w-xl mx-auto leading-relaxed">
-              Candidate documents and findings should be shared only with people authorized for the verification engagement.
+              Candidate documents and findings should be shared only with people authorized for the
+              verification engagement.
             </p>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {SECURITY_POINTS.map(({ icon: Icon, title, description }) => (
-              <div key={title} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5">
+              <div
+                key={title}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5"
+              >
                 <span className="w-9 h-9 rounded-lg flex items-center justify-center mb-3.5 bg-[var(--primary)]/12 text-[var(--primary)]">
                   <Icon size={16} />
                 </span>
-                <h3 className="text-[13.5px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                <h3
+                  className="text-[13.5px] font-semibold mb-1.5"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   {title}
                 </h3>
                 <p className="text-[12.5px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -824,7 +1154,10 @@ export default function HomePage() {
         <section id="use-cases" className="max-w-6xl mx-auto w-full px-6 pb-20 scroll-mt-20">
           <div className="text-center mb-10">
             <Eyebrow>Who it&apos;s for</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Built for every hiring environment
             </h2>
           </div>
@@ -834,11 +1167,20 @@ export default function HomePage() {
                 key={title}
                 className="relative rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-5 py-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md overflow-hidden"
               >
-                <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.10] pointer-events-none" style={{ background: color }} />
-                <span className="w-9 h-9 rounded-xl flex items-center justify-center mb-3.5" style={{ background: translucent(color, 12), color }}>
+                <div
+                  className="absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.10] pointer-events-none"
+                  style={{ background: color }}
+                />
+                <span
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3.5"
+                  style={{ background: translucent(color, 12), color }}
+                >
                   <Icon size={16} />
                 </span>
-                <h3 className="text-[14px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                <h3
+                  className="text-[14px] font-semibold mb-1.5"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   {title}
                 </h3>
                 <p className="text-[13.5px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -853,12 +1195,15 @@ export default function HomePage() {
         <section id="industries" className="max-w-6xl mx-auto w-full px-6 py-20 scroll-mt-20">
           <div className="text-center mb-8">
             <Eyebrow>Built for every industry</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Verification workflows that fit your sector
             </h2>
             <p className="text-[14px] text-[var(--muted)] mt-3 max-w-lg mx-auto leading-relaxed">
-              Screening needs vary by role and industry. Tell us which checks matter to your hiring process and
-              we will discuss the appropriate scope.
+              Screening needs vary by role and industry. Tell us which checks matter to your hiring
+              process and we will discuss the appropriate scope.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-6 mt-7">
@@ -884,10 +1229,15 @@ export default function HomePage() {
               <div className="flex items-center gap-5 sm:gap-7">
                 {INDUSTRY_STATS.map(({ value, label }) => (
                   <div key={label} className="text-center">
-                    <p className="text-[17px] font-semibold text-[var(--primary)]" style={{ fontFamily: 'var(--font-display)' }}>
+                    <p
+                      className="text-[17px] font-semibold text-[var(--primary)]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
                       {value}
                     </p>
-                    <p className="text-[10.5px] text-[var(--muted)] leading-snug whitespace-nowrap">{label}</p>
+                    <p className="text-[10.5px] text-[var(--muted)] leading-snug whitespace-nowrap">
+                      {label}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -904,10 +1254,16 @@ export default function HomePage() {
                   className="absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.10] group-hover:opacity-[0.16] transition-opacity pointer-events-none"
                   style={{ background: color }}
                 />
-                <span className="w-9 h-9 rounded-xl flex items-center justify-center mb-3.5" style={{ background: translucent(color, 12), color }}>
+                <span
+                  className="w-9 h-9 rounded-xl flex items-center justify-center mb-3.5"
+                  style={{ background: translucent(color, 12), color }}
+                >
                   <Icon size={16} />
                 </span>
-                <h3 className="text-[14px] font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+                <h3
+                  className="text-[14px] font-semibold mb-1.5"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   {title}
                 </h3>
                 <p className="text-[13.5px] text-[var(--muted)] leading-relaxed">{description}</p>
@@ -920,7 +1276,10 @@ export default function HomePage() {
         <section id="faq" className="max-w-3xl mx-auto w-full px-6 pb-20 scroll-mt-20">
           <div className="text-center mb-10">
             <Eyebrow>FAQ</Eyebrow>
-            <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[26px] sm:text-[30px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Common questions
             </h2>
           </div>
@@ -932,14 +1291,21 @@ export default function HomePage() {
           <div className="relative rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-8 py-10 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6 overflow-hidden">
             <div
               className="absolute inset-0 opacity-[0.06] pointer-events-none"
-              style={{ background: 'linear-gradient(120deg, var(--primary), color-mix(in srgb, var(--primary) 76%, white), var(--primary))' }}
+              style={{
+                background:
+                  'linear-gradient(120deg, var(--primary), color-mix(in srgb, var(--primary) 76%, white), var(--primary))',
+              }}
             />
             <div className="relative text-center sm:text-left">
-              <h2 className="text-[19px] font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
+              <h2
+                className="text-[19px] font-semibold"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
                 Make every hiring decision with more confidence
               </h2>
               <p className="text-[14px] text-[var(--muted)] mt-1">
-                Tell us your candidate volume and required checks. We will help scope a background verification service for your hiring process.
+                Tell us your candidate volume and required checks. We will help scope a background
+                verification service for your hiring process.
               </p>
             </div>
             <div className="relative flex flex-col sm:flex-row items-center gap-3 shrink-0">
@@ -971,7 +1337,10 @@ export default function HomePage() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--primary)]/12">
                   <BrandMark size={20} />
                 </span>
-                <span className="font-semibold text-[14px]" style={{ fontFamily: 'var(--font-display)' }}>
+                <span
+                  className="font-semibold text-[14px]"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
                   HireVerify
                 </span>
               </span>
@@ -981,48 +1350,158 @@ export default function HomePage() {
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 Services
               </p>
               <ul className="space-y-2 text-[13px]">
-                <li><Link href="/#features" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Features</Link></li>
-                <li><Link href="/#verifications" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Verifications</Link></li>
-                <li><Link href="/#how-it-works" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">How it works</Link></li>
-                <li><Link href="/#security" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Security</Link></li>
+                <li>
+                  <Link
+                    href="/#features"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Features
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#verifications"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Verifications
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#how-it-works"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    How it works
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#security"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Security
+                  </Link>
+                </li>
               </ul>
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 Solutions
               </p>
               <ul className="space-y-2 text-[13px]">
-                <li><Link href="/#industries" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Industries</Link></li>
-                <li><Link href="/#use-cases" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Recruitment Agencies</Link></li>
-                <li><Link href="/#use-cases" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">HR Teams</Link></li>
-                <li><Link href="/#use-cases" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Staffing Companies</Link></li>
-                <li><Link href="/#use-cases" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Enterprises</Link></li>
+                <li>
+                  <Link
+                    href="/#industries"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Industries
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#use-cases"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Recruitment Agencies
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#use-cases"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    HR Teams
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#use-cases"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Staffing Companies
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#use-cases"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Enterprises
+                  </Link>
+                </li>
               </ul>
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 Company
               </p>
               <ul className="space-y-2 text-[13px]">
-                <li><Link href="/contact" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Contact</Link></li>
-                <li><Link href="/contact#contact-form" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Get a quotation</Link></li>
-                <li><Link href="/#faq" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">FAQ</Link></li>
+                <li>
+                  <Link
+                    href="/contact"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Contact
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/contact#contact-form"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Get a quotation
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/#faq"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    FAQ
+                  </Link>
+                </li>
               </ul>
             </div>
 
             <div>
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="text-[11px] uppercase tracking-[0.1em] text-[var(--muted)] mb-3"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 Legal
               </p>
               <ul className="space-y-2 text-[13px]">
-                <li><Link href="/privacy" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Privacy Policy</Link></li>
-                <li><Link href="/terms" className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors">Terms of Service</Link></li>
+                <li>
+                  <Link
+                    href="/privacy"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Privacy Policy
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/terms"
+                    className="text-[var(--muted)] hover:text-[var(--foreground)] transition-colors"
+                  >
+                    Terms of Service
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>

@@ -44,7 +44,8 @@ const upload = multer({
   limits: { fileSize: 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const isValid = ALLOWED_LOGO_MIME_TYPES.includes(file.mimetype) && ALLOWED_LOGO_EXTENSIONS.includes(ext);
+    const isValid =
+      ALLOWED_LOGO_MIME_TYPES.includes(file.mimetype) && ALLOWED_LOGO_EXTENSIONS.includes(ext);
     if (!isValid) {
       return cb(new BadRequestError('Only JPG, PNG, WEBP, or SVG logo images are allowed.'));
     }
@@ -72,7 +73,8 @@ const candidateFormStorage = multer.diskStorage({
       .then(() => cb(null, directory))
       .catch((error) => cb(error));
   },
-  filename: (_req, file, cb) => cb(null, `${uuidv4()}${path.extname(file.originalname).toLowerCase()}`),
+  filename: (_req, file, cb) =>
+    cb(null, `${uuidv4()}${path.extname(file.originalname).toLowerCase()}`),
 });
 const candidateFormUpload = multer({
   storage: candidateFormStorage,
@@ -93,7 +95,13 @@ const candidateFormUpload = multer({
 const uploadCandidateForm = (req, res, next) => {
   candidateFormUpload.single('file')(req, res, (error) => {
     if (error instanceof multer.MulterError) {
-      return next(new BadRequestError(error.code === 'LIMIT_FILE_SIZE' ? 'Form template must be 10 MB or smaller.' : error.message));
+      return next(
+        new BadRequestError(
+          error.code === 'LIMIT_FILE_SIZE'
+            ? 'Form template must be 10 MB or smaller.'
+            : error.message,
+        ),
+      );
     }
     if (error) return next(error);
     next();
@@ -144,63 +152,61 @@ const uploadCandidateForm = (req, res, next) => {
  */
 
 router
-    .route('/')
-    .get(
-        authorize('client.view'),
-        validate(v.listValidator),
-        controller.listClients
-    )
-    .post(
-        uploadClientLogo,
-        authorize('client.create'),
-        validate(v.createValidator),
-        controller.createClient
-    );
+  .route('/')
+  .get(authorize('client.view'), validate(v.listValidator), controller.listClients)
+  .post(
+    uploadClientLogo,
+    authorize('client.create'),
+    validate(v.createValidator),
+    controller.createClient,
+  );
 
 router.get(
-    '/:id/subclients',
-    authorize('client.view'),
-    validate(v.idParamValidator),
-    controller.listSubclients
+  '/:id/subclients',
+  authorize('client.view'),
+  validate(v.idParamValidator),
+  controller.listSubclients,
 );
 router.post(
-    '/:id/subclients',
-    authorize('client.update'),
-    validate(v.createSubclientValidator),
-    controller.createSubclient
+  '/:id/subclients',
+  authorize('client.update'),
+  validate(v.createSubclientValidator),
+  controller.createSubclient,
 );
 router.put(
-    '/:id/subclients/:subclientId',
-    authorize('client.update'),
-    validate(v.updateSubclientValidator),
-    controller.updateSubclient
+  '/:id/subclients/:subclientId',
+  authorize('client.update'),
+  validate(v.updateSubclientValidator),
+  controller.updateSubclient,
 );
 router.delete(
-    '/:id/subclients/:subclientId',
-    authorize('client.update'),
-    validate(v.subclientIdValidator),
-    controller.deleteSubclient
+  '/:id/subclients/:subclientId',
+  authorize('client.update'),
+  validate(v.subclientIdValidator),
+  controller.deleteSubclient,
 );
 
 const analyticsQueryValidator = [
-    param('id').isUUID(),
-    query('from').matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('A valid start month (YYYY-MM) is required.'),
-    query('to').matches(/^\d{4}-(0[1-9]|1[0-2])$/).withMessage('A valid end month (YYYY-MM) is required.'),
+  param('id').isUUID(),
+  query('from')
+    .matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .withMessage('A valid start month (YYYY-MM) is required.'),
+  query('to')
+    .matches(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .withMessage('A valid end month (YYYY-MM) is required.'),
 ];
 
 router.get(
-    '/:id/analytics',
-    authorize('client.view'),
-    validate(analyticsQueryValidator.concat(
-        query('groupBy').optional().isIn(['month', 'year']),
-    )),
-    controller.getClientAnalytics
+  '/:id/analytics',
+  authorize('client.view'),
+  validate(analyticsQueryValidator.concat(query('groupBy').optional().isIn(['month', 'year']))),
+  controller.getClientAnalytics,
 );
 router.get(
-    '/:id/analytics/export',
-    authorize('client.view'),
-    validate(analyticsQueryValidator),
-    controller.exportClientAnalytics
+  '/:id/analytics/export',
+  authorize('client.view'),
+  validate(analyticsQueryValidator),
+  controller.exportClientAnalytics,
 );
 
 /**
@@ -220,23 +226,15 @@ router.get(
  */
 
 router
-    .route('/:id')
-    .get(
-        authorize('client.view'),
-        validate(v.idParamValidator),
-        controller.getClient
-    )
-    .put(
-        uploadClientLogo,
-        authorize('client.update'),
-        validate(v.updateValidator),
-        controller.updateClient
-    )
-    .delete(
-        authorize('client.delete'),
-        validate(v.idParamValidator),
-        controller.deleteClient
-    );
+  .route('/:id')
+  .get(authorize('client.view'), validate(v.idParamValidator), controller.getClient)
+  .put(
+    uploadClientLogo,
+    authorize('client.update'),
+    validate(v.updateValidator),
+    controller.updateClient,
+  )
+  .delete(authorize('client.delete'), validate(v.idParamValidator), controller.deleteClient);
 
 /**
  * @openapi
@@ -247,10 +245,10 @@ router
  */
 
 router.post(
-    '/:id/activate',
-    authorize('client.update'),
-    validate(v.idParamValidator),
-    controller.activateClient
+  '/:id/activate',
+  authorize('client.update'),
+  validate(v.idParamValidator),
+  controller.activateClient,
 );
 
 /**
@@ -262,71 +260,71 @@ router.post(
  */
 
 router.post(
-    '/:id/inactivate',
-    authorize('client.update'),
-    validate(v.idParamValidator),
-    controller.inactivateClient
+  '/:id/inactivate',
+  authorize('client.update'),
+  validate(v.idParamValidator),
+  controller.inactivateClient,
 );
 
 router.get(
-    '/:id/portal-users',
-    authorize('client.update'),
-    validate(v.portalUsersValidator),
-    controller.listPortalUsers
+  '/:id/portal-users',
+  authorize('client.update'),
+  validate(v.portalUsersValidator),
+  controller.listPortalUsers,
 );
 router.post(
-    '/:id/portal-users',
-    authorize('client.update'),
-    validate(v.invitePortalUserValidator),
-    controller.invitePortalUser
+  '/:id/portal-users',
+  authorize('client.update'),
+  validate(v.invitePortalUserValidator),
+  controller.invitePortalUser,
 );
 router.put(
-    '/:id/portal-users/:userId',
-    authorize('client.update'),
-    validate(v.updatePortalUserValidator),
-    controller.updatePortalUser
+  '/:id/portal-users/:userId',
+  authorize('client.update'),
+  validate(v.updatePortalUserValidator),
+  controller.updatePortalUser,
 );
 router.delete(
-    '/:id/portal-users/:userId',
-    authorize('client.update'),
-    validate(v.portalUserIdValidator),
-    controller.removePortalUser
+  '/:id/portal-users/:userId',
+  authorize('client.update'),
+  validate(v.portalUserIdValidator),
+  controller.removePortalUser,
 );
 
 router.post(
-    '/:id/candidate-form-templates',
-    authorize('client.update'),
-    validate(v.idParamValidator),
-    controller.verifyCandidateFormTemplateClient,
-    uploadCandidateForm,
-    controller.addCandidateFormTemplate
+  '/:id/candidate-form-templates',
+  authorize('client.update'),
+  validate(v.idParamValidator),
+  controller.verifyCandidateFormTemplateClient,
+  uploadCandidateForm,
+  controller.addCandidateFormTemplate,
 );
 router.put(
-    '/:id/candidate-form-templates/:formId',
-    authorize('client.update'),
-    validate([param('id').isUUID(), param('formId').isUUID()]),
-    controller.verifyCandidateFormTemplateClient,
-    uploadCandidateForm,
-    controller.updateCandidateFormTemplate
+  '/:id/candidate-form-templates/:formId',
+  authorize('client.update'),
+  validate([param('id').isUUID(), param('formId').isUUID()]),
+  controller.verifyCandidateFormTemplateClient,
+  uploadCandidateForm,
+  controller.updateCandidateFormTemplate,
 );
 router.get(
-    '/:id/candidate-form-templates/:formId/download',
-    authorize('client.update'),
-    validate([param('id').isUUID(), param('formId').isUUID()]),
-    controller.downloadCandidateFormTemplate
+  '/:id/candidate-form-templates/:formId/download',
+  authorize('client.update'),
+  validate([param('id').isUUID(), param('formId').isUUID()]),
+  controller.downloadCandidateFormTemplate,
 );
 router.delete(
-    '/:id/candidate-form-templates/:formId',
-    authorize('client.update'),
-    validate([param('id').isUUID(), param('formId').isUUID()]),
-    controller.removeCandidateFormTemplate
+  '/:id/candidate-form-templates/:formId',
+  authorize('client.update'),
+  validate([param('id').isUUID(), param('formId').isUUID()]),
+  controller.removeCandidateFormTemplate,
 );
 
 router.post(
-    '/:id/restore',
-    authorize('client.update'),
-    validate(v.idParamValidator),
-    controller.restoreClient
+  '/:id/restore',
+  authorize('client.update'),
+  validate(v.idParamValidator),
+  controller.restoreClient,
 );
 
 module.exports = router;

@@ -21,7 +21,11 @@ export default function ForgotPasswordPage() {
       await forgotPassword(email);
       setMessage('If an account with that email exists, a password reset link has been sent.');
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : 'Failed to send reset email. Please try again.');
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to send reset email. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -35,7 +39,10 @@ export default function ForgotPasswordPage() {
             <span className="w-12 h-12 rounded-xl bg-[#3FDCC0]/15 text-[#3FDCC0] flex items-center justify-center mb-4">
               <ShieldCheck size={22} />
             </span>
-            <h1 className="text-[22px] font-semibold text-[#F2F4FA] tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <h1
+              className="text-[22px] font-semibold text-[#F2F4FA] tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Reset your password
             </h1>
             <p className="text-[13.5px] text-[#8891B8] mt-1.5">
@@ -43,7 +50,10 @@ export default function ForgotPasswordPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="rounded-2xl border border-white/[0.08] bg-[#161C3A] px-6 py-7 space-y-4">
+          <form
+            onSubmit={handleSubmit}
+            className="rounded-2xl border border-white/[0.08] bg-[#161C3A] px-6 py-7 space-y-4"
+          >
             {error && (
               <div className="flex items-start gap-2 rounded-lg bg-[#FF6B6B]/10 border border-[#FF6B6B]/25 text-[#FF6B6B] text-[13px] px-3.5 py-2.5">
                 <AlertCircle size={15} className="shrink-0 mt-0.5" />

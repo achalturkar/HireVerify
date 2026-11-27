@@ -24,10 +24,7 @@
       "name": "typescript-no-emit",
       "kind": "process",
       "command": "npx",
-      "args": [
-        "tsc",
-        "--noEmit"
-      ],
+      "args": ["tsc", "--noEmit"],
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 180
@@ -36,10 +33,7 @@
       "name": "production-build",
       "kind": "process",
       "command": "npm",
-      "args": [
-        "run",
-        "build"
-      ],
+      "args": ["run", "build"],
       "verificationMethod": "exit-code",
       "expected": "0",
       "timeoutSeconds": 600
@@ -48,9 +42,7 @@
       "name": "tests-pass",
       "kind": "process",
       "command": "npm",
-      "args": [
-        "test"
-      ],
+      "args": ["test"],
       "verificationMethod": "test-results",
       "expected": "0",
       "timeoutSeconds": 300
@@ -59,15 +51,7 @@
       "name": "home-page-responds",
       "kind": "http-probe",
       "startCommand": "npm",
-      "startArgs": [
-        "run",
-        "dev",
-        "--",
-        "--hostname",
-        "127.0.0.1",
-        "--port",
-        "3010"
-      ],
+      "startArgs": ["run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3010"],
       "url": "http://127.0.0.1:3010/",
       "verificationMethod": "http-status",
       "expected": "200",

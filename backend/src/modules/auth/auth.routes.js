@@ -68,7 +68,7 @@ router.post(
   authenticate,
   requireRole({ superAdmin: true }),
   validate(v.impersonationStartValidator),
-  controller.startImpersonation
+  controller.startImpersonation,
 );
 
 /**
@@ -102,7 +102,12 @@ router.post('/impersonation/stop', authenticate, controller.stopImpersonation);
  *     responses:
  *       200: { description: Password reset requested }
  */
-router.post('/forgot-password', authLimiter, validate(v.forgotPasswordValidator), controller.forgotPassword);
+router.post(
+  '/forgot-password',
+  authLimiter,
+  validate(v.forgotPasswordValidator),
+  controller.forgotPassword,
+);
 
 /**
  * @openapi
@@ -125,7 +130,12 @@ router.post('/forgot-password', authLimiter, validate(v.forgotPasswordValidator)
  *     responses:
  *       200: { description: Password reset successful }
  */
-router.post('/reset-password', authLimiter, validate(v.resetPasswordValidator), controller.resetPassword);
+router.post(
+  '/reset-password',
+  authLimiter,
+  validate(v.resetPasswordValidator),
+  controller.resetPassword,
+);
 
 /**
  * @openapi
@@ -204,7 +214,7 @@ router.post(
   '/change-password',
   authenticate,
   validate(v.changePasswordValidator),
-  controller.changePassword
+  controller.changePassword,
 );
 
 module.exports = router;

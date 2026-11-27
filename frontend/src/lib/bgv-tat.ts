@@ -21,7 +21,10 @@ export function getBGVTatDays(
   while (dayStart < end) {
     const dayOfWeek = new Date(dayStart).getUTCDay();
     if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-      businessMilliseconds += Math.max(0, Math.min(end, dayStart + MILLISECONDS_PER_DAY) - Math.max(start, dayStart));
+      businessMilliseconds += Math.max(
+        0,
+        Math.min(end, dayStart + MILLISECONDS_PER_DAY) - Math.max(start, dayStart),
+      );
     }
     dayStart += MILLISECONDS_PER_DAY;
   }

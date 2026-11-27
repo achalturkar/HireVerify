@@ -89,7 +89,8 @@ function LoginContent() {
       const session = await login(email, password);
 
       let target = '/dashboard';
-      if (session.user.role.isClientUser) target = session.user.client?.parentClientId ? '/subclient-portal' : '/client-portal';
+      if (session.user.role.isClientUser)
+        target = session.user.client?.parentClientId ? '/subclient-portal' : '/client-portal';
       else if (session.user.role.isSuperAdmin) target = '/super-admin/dashboard';
       else if (session.user.role.isCompanyAdmin) target = '/company/dashboard';
       else target = '/company/dashboard';
@@ -105,9 +106,14 @@ function LoginContent() {
         if (err.status === 401) {
           setError('Invalid email or password. Please try again.');
         } else if (err.status === 422) {
-          setError(formatDisplayError(err.message) || 'Please check the email and password fields.');
+          setError(
+            formatDisplayError(err.message) || 'Please check the email and password fields.',
+          );
         } else {
-          setError(formatDisplayError(err.message) || 'An error occurred while signing in. Please try again.');
+          setError(
+            formatDisplayError(err.message) ||
+              'An error occurred while signing in. Please try again.',
+          );
         }
       } else {
         setError(formatDisplayError(err));
@@ -164,7 +170,11 @@ function LoginContent() {
           <div className="relative max-w-md">
             <div
               className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10.5px] mb-3.5"
-              style={{ borderColor: 'var(--border)', background: 'var(--surface-muted)', color: 'var(--muted)' }}
+              style={{
+                borderColor: 'var(--border)',
+                background: 'var(--surface-muted)',
+                color: 'var(--muted)',
+              }}
             >
               <Sparkles size={12} className="text-[var(--primary)]" />
               Background checks for your hiring needs
@@ -199,7 +209,10 @@ function LoginContent() {
                   >
                     <Icon size={13} />
                   </span>
-                  <p className="text-[11.5px] font-medium leading-tight" style={{ color: 'var(--foreground)' }}>
+                  <p
+                    className="text-[11.5px] font-medium leading-tight"
+                    style={{ color: 'var(--foreground)' }}
+                  >
                     {title}
                   </p>
                 </div>
@@ -225,12 +238,20 @@ function LoginContent() {
               </div>
               <div className="space-y-2.5">
                 {SIDE_CHECKS.map((check) => (
-                  <div key={check.label} className="flex items-center justify-between text-[11.5px]">
-                    <span className="flex items-center gap-1.5" style={{ color: 'var(--foreground)' }}>
+                  <div
+                    key={check.label}
+                    className="flex items-center justify-between text-[11.5px]"
+                  >
+                    <span
+                      className="flex items-center gap-1.5"
+                      style={{ color: 'var(--foreground)' }}
+                    >
                       <CheckCircle2 size={12} style={{ color: check.color }} />
                       {check.label}
                     </span>
-                    <span style={{ color: check.color, fontFamily: 'var(--font-mono)' }}>{check.result}</span>
+                    <span style={{ color: check.color, fontFamily: 'var(--font-mono)' }}>
+                      {check.result}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -243,7 +264,11 @@ function LoginContent() {
                 </span>
                 <span
                   className="text-[11.5px] font-semibold px-2 py-0.5 rounded-full"
-                  style={{ color: 'var(--primary)', background: 'color-mix(in srgb, var(--primary) 12%, transparent)', fontFamily: 'var(--font-mono)' }}
+                  style={{
+                    color: 'var(--primary)',
+                    background: 'color-mix(in srgb, var(--primary) 12%, transparent)',
+                    fontFamily: 'var(--font-mono)',
+                  }}
                 >
                   Clear
                 </span>
@@ -256,7 +281,10 @@ function LoginContent() {
                 <Building2 size={15} />
               </span>
               <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold leading-tight" style={{ color: 'var(--foreground)' }}>
+                <p
+                  className="text-[11.5px] font-semibold leading-tight"
+                  style={{ color: 'var(--foreground)' }}
+                >
                   Need background checks for your team?
                 </p>
                 <Link
@@ -274,7 +302,11 @@ function LoginContent() {
         {/* Right: login form */}
         <div className="flex items-center justify-center px-4 py-4 min-h-0 overflow-y-auto">
           <div className="w-full max-w-[360px]">
-            <Link href="/" className="flex flex-col items-center mb-4 group lg:hidden" aria-label="Go to homepage">
+            <Link
+              href="/"
+              className="flex flex-col items-center mb-4 group lg:hidden"
+              aria-label="Go to homepage"
+            >
               <span className="badge-ring w-9 h-9 rounded-xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center mb-2 transition-transform group-hover:scale-105 group-active:scale-95">
                 <BrandMark size={18} />
               </span>
@@ -333,7 +365,11 @@ function LoginContent() {
                     autoComplete="email"
                     placeholder="you@company.com"
                     className="w-full rounded-lg pl-8 pr-3 py-2 text-[13px] outline-none border focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
-                    style={{ background: 'var(--surface-muted)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+                    style={{
+                      background: 'var(--surface-muted)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--foreground)',
+                    }}
                   />
                 </div>
               </div>
@@ -343,7 +379,10 @@ function LoginContent() {
                   <label className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
                     Password
                   </label>
-                  <Link href="/forgot-password" className="text-[11.5px] text-[var(--primary)] hover:underline">
+                  <Link
+                    href="/forgot-password"
+                    className="text-[11.5px] text-[var(--primary)] hover:underline"
+                  >
                     Forgot password?
                   </Link>
                 </div>
@@ -362,7 +401,11 @@ function LoginContent() {
                     autoComplete="current-password"
                     placeholder="••••••••"
                     className="w-full rounded-lg pl-8 pr-8 py-2 text-[13px] outline-none border focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
-                    style={{ background: 'var(--surface-muted)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
+                    style={{
+                      background: 'var(--surface-muted)',
+                      borderColor: 'var(--border)',
+                      color: 'var(--foreground)',
+                    }}
                   />
                   <button
                     type="button"
@@ -386,7 +429,11 @@ function LoginContent() {
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
                   className="w-3.5 h-3.5 rounded border cursor-pointer"
-                  style={{ accentColor: 'var(--primary)', borderColor: 'var(--border)', background: 'var(--surface-muted)' }}
+                  style={{
+                    accentColor: 'var(--primary)',
+                    borderColor: 'var(--border)',
+                    background: 'var(--surface-muted)',
+                  }}
                 />
                 Keep me signed in
               </label>
@@ -418,7 +465,10 @@ function LoginContent() {
             </p>
             <p className="mt-2 text-center text-[11px]" style={{ color: 'var(--muted)' }}>
               Subclient user?{' '}
-              <Link href="/subclient-portal" className="font-medium text-[var(--primary)] hover:underline">
+              <Link
+                href="/subclient-portal"
+                className="font-medium text-[var(--primary)] hover:underline"
+              >
                 Sign in to your subclient portal
               </Link>
             </p>
@@ -429,7 +479,10 @@ function LoginContent() {
                 <Building2 size={13} />
               </span>
               <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold leading-tight" style={{ color: 'var(--foreground)' }}>
+                <p
+                  className="text-[11.5px] font-semibold leading-tight"
+                  style={{ color: 'var(--foreground)' }}
+                >
                   Need background checks for your team?
                 </p>
                 <Link

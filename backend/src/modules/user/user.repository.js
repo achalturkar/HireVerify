@@ -12,7 +12,8 @@ const create = (data) => prisma.user.create({ data, include });
 
 const findById = (id) => prisma.user.findFirst({ where: { id, isDeleted: false }, include });
 
-const findByEmail = (email) => prisma.user.findUnique({ where: { email: email.toLowerCase() }, include });
+const findByEmail = (email) =>
+  prisma.user.findUnique({ where: { email: email.toLowerCase() }, include });
 
 const list = async ({ companyId, skip, limit, search, status, sortBy, sortOrder }) => {
   const where = {
@@ -59,10 +60,11 @@ const listDeleted = async ({ skip, limit, search, companyId, sortBy, sortOrder }
 
 const findDeletedById = (id) => prisma.user.findFirst({ where: { id, isDeleted: true }, include });
 
-const permanentlyDelete = (id) => prisma.$transaction(async (tx) => {
-  await tx.auditLog.updateMany({ where: { userId: id }, data: { userId: null } });
-  await tx.user.delete({ where: { id } });
-});
+const permanentlyDelete = (id) =>
+  prisma.$transaction(async (tx) => {
+    await tx.auditLog.updateMany({ where: { userId: id }, data: { userId: null } });
+    await tx.user.delete({ where: { id } });
+  });
 
 const update = (id, data) => prisma.user.update({ where: { id }, data, include });
 
@@ -72,4 +74,14 @@ const softDelete = (id) =>
     data: { isDeleted: true, deletedAt: new Date(), status: 'INACTIVE' },
   });
 
-module.exports = { create, findById, findByEmail, list, listDeleted, findDeletedById, permanentlyDelete, update, softDelete };
+module.exports = {
+  create,
+  findById,
+  findByEmail,
+  list,
+  listDeleted,
+  findDeletedById,
+  permanentlyDelete,
+  update,
+  softDelete,
+};

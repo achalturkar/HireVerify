@@ -1,6 +1,11 @@
 'use strict';
 
-const { BadRequestError, NotFoundError, ConflictError, ForbiddenError } = require('../../utils/errors');
+const {
+  BadRequestError,
+  NotFoundError,
+  ConflictError,
+  ForbiddenError,
+} = require('../../utils/errors');
 const permissionRepo = require('../permission/permission.repository');
 const repo = require('./role.repository');
 const { invalidateRoleAuthCache } = require('../../middleware/auth.middleware');
@@ -70,7 +75,7 @@ const getById = async ({ currentUser, id }) => {
 
 const list = async ({ currentUser, query }) => {
   const companyId = currentUser.role.isSuperAdmin
-    ? (query.companyId || undefined)
+    ? query.companyId || undefined
     : currentUser.companyId;
   const result = await repo.list({
     companyId,
@@ -98,7 +103,8 @@ const update = async ({ currentUser, id, payload }) => {
     if (conflict && conflict.id !== id) throw new ConflictError('Role name already exists');
     data.name = payload.name;
   }
-  if (!existing.isCompanyAdmin && payload.description !== undefined) data.description = payload.description;
+  if (!existing.isCompanyAdmin && payload.description !== undefined)
+    data.description = payload.description;
 
   let permissionIds;
   if (Array.isArray(payload.permissionIds)) {

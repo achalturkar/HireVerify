@@ -81,7 +81,10 @@ const assertManagedSubclient = async (req) => {
 
 const listSubclientUsers = asyncHandler(async (req, res) => {
   await assertManagedSubclient(req);
-  const data = await clientAccessService.list({ clientId: req.params.subclientId, companyId: req.user.companyId });
+  const data = await clientAccessService.list({
+    clientId: req.params.subclientId,
+    companyId: req.user.companyId,
+  });
   return success(res, { message: 'Subclient portal users', data });
 });
 
@@ -122,7 +125,10 @@ const getCandidateFormConfig = asyncHandler(async (req, res) => {
     select: { candidateFormConfig: true },
   });
   if (!client) throw new NotFoundError('Client not found.');
-  return success(res, { message: 'Candidate form configuration', data: normalizeConfig(client.candidateFormConfig) });
+  return success(res, {
+    message: 'Candidate form configuration',
+    data: normalizeConfig(client.candidateFormConfig),
+  });
 });
 
 const getNotifications = asyncHandler(async (req, res) => {
@@ -131,71 +137,88 @@ const getNotifications = asyncHandler(async (req, res) => {
   const [candidates, cases, completedCases, reports, invoices, payments] = await Promise.all([
     req.permissions.has('clientportal.candidates.view')
       ? prisma.candidate.findMany({
-        where: { ...scope, isDeleted: false },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: { id: true, candidateCode: true, fullName: true, createdAt: true },
-      })
+          where: { ...scope, isDeleted: false },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { id: true, candidateCode: true, fullName: true, createdAt: true },
+        })
       : [],
     req.permissions.has('clientportal.cases.view')
       ? prisma.bGVCase.findMany({
-        where: scope,
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: { id: true, caseNumber: true, status: true, createdAt: true, completedAt: true, candidate: { select: { fullName: true } } },
-      })
+          where: scope,
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            caseNumber: true,
+            status: true,
+            createdAt: true,
+            completedAt: true,
+            candidate: { select: { fullName: true } },
+          },
+        })
       : [],
     req.permissions.has('clientportal.cases.view')
       ? prisma.bGVCase.findMany({
-        where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
-        orderBy: { completedAt: 'desc' },
-        take: 10,
-        select: { id: true, caseNumber: true, completedAt: true, candidate: { select: { fullName: true } } },
-      })
+          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          orderBy: { completedAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            caseNumber: true,
+            completedAt: true,
+            candidate: { select: { fullName: true } },
+          },
+        })
       : [],
     req.permissions.has('clientportal.reports.view')
       ? prisma.bGVCase.findMany({
-        where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
-        orderBy: { completedAt: 'desc' },
-        take: 10,
-        select: { id: true, caseNumber: true, completedAt: true, candidate: { select: { fullName: true } } },
-      })
+          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          orderBy: { completedAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            caseNumber: true,
+            completedAt: true,
+            candidate: { select: { fullName: true } },
+          },
+        })
       : [],
     req.permissions.has('clientportal.invoices.view')
       ? prisma.invoice.findMany({
-        where: { ...scope, status: { notIn: ['DRAFT', 'VOID'] } },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: {
-          id: true,
-          invoiceNumber: true,
-          total: true,
-          currency: true,
-          createdAt: true,
-          sentAt: true,
-        },
-      })
+          where: { ...scope, status: { notIn: ['DRAFT', 'VOID'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            invoiceNumber: true,
+            total: true,
+            currency: true,
+            createdAt: true,
+            sentAt: true,
+          },
+        })
       : [],
     req.permissions.has('clientportal.invoices.view')
       ? prisma.invoicePayment.findMany({
-        where: {
-          invoice: {
-            is: {
-              companyId: req.user.companyId,
-              clientId: req.user.clientId,
-              status: { notIn: ['DRAFT', 'VOID'] },
+          where: {
+            invoice: {
+              is: {
+                companyId: req.user.companyId,
+                clientId: req.user.clientId,
+                status: { notIn: ['DRAFT', 'VOID'] },
+              },
             },
           },
-        },
-        orderBy: { paymentDate: 'desc' },
-        take: 10,
-        select: {
-          id: true,
-          amount: true,
-          paymentDate: true,
-          invoice: { select: { invoiceNumber: true, currency: true } },
-        },
-      })
+          orderBy: { paymentDate: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            amount: true,
+            paymentDate: true,
+            invoice: { select: { invoiceNumber: true, currency: true } },
+          },
+        })
       : [],
   ]);
   const notifications = [
@@ -247,7 +270,9 @@ const getNotifications = asyncHandler(async (req, res) => {
       createdAt: payment.paymentDate,
       href: '/client-portal/invoices',
     })),
-  ].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)).slice(0, 20);
+  ]
+    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))
+    .slice(0, 20);
   return success(res, { message: 'Client portal notifications', data: notifications });
 });
 
@@ -257,134 +282,211 @@ const getDashboard = asyncHandler(async (req, res) => {
   const canViewCases = req.permissions.has('clientportal.cases.view');
   const canViewReports = req.permissions.has('clientportal.reports.view');
   const canViewInvoices = req.permissions.has('clientportal.invoices.view');
-  const canViewSubclients = req.permissions.has('clientportal.subclients.view') || req.permissions.has('clientportal.subclients.manage');
+  const canViewSubclients =
+    req.permissions.has('clientportal.subclients.view') ||
+    req.permissions.has('clientportal.subclients.manage');
   const scope = { companyId: req.user.companyId, clientId: req.user.clientId };
   const period = req.query.period === 'yearly' ? 'yearly' : 'monthly';
   const requestedYear = Number(req.query.year);
-  const selectedYear = Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= 2200
-    ? requestedYear
-    : new Date().getUTCFullYear();
+  const selectedYear =
+    Number.isInteger(requestedYear) && requestedYear >= 2000 && requestedYear <= 2200
+      ? requestedYear
+      : new Date().getUTCFullYear();
   const firstYear = period === 'monthly' ? selectedYear : selectedYear - 4;
   const trendStart = new Date(Date.UTC(firstYear, 0, 1));
   const trendEnd = new Date(Date.UTC(selectedYear + 1, 0, 1));
   const bucketCount = period === 'monthly' ? 12 : 5;
   const invoiceWhere = { ...scope, status: { notIn: ['DRAFT', 'VOID'] } };
-  const [supportContact, candidateCount, caseCount, openCaseCount, completedCaseCount, reportCount, invoiceCount, subclientCount, chartCandidates, chartCases, chartReports, recentCandidates, recentCases, recentCompletedCases, recentReports, recentInvoices, invoiceRows] = await Promise.all([
+  const [
+    supportContact,
+    candidateCount,
+    caseCount,
+    openCaseCount,
+    completedCaseCount,
+    reportCount,
+    invoiceCount,
+    subclientCount,
+    chartCandidates,
+    chartCases,
+    chartReports,
+    recentCandidates,
+    recentCases,
+    recentCompletedCases,
+    recentReports,
+    recentInvoices,
+    invoiceRows,
+  ] = await Promise.all([
     prisma.client.findFirst({
       where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
       select: { supportEmail: true, supportPhone: true },
     }),
     canViewCandidates ? prisma.candidate.count({ where: { ...scope, isDeleted: false } }) : null,
     canViewCases ? prisma.bGVCase.count({ where: scope }) : null,
-    canViewCases ? prisma.bGVCase.count({ where: { ...scope, status: { notIn: ['COMPLETED', 'CANCELLED'] } } }) : null,
+    canViewCases
+      ? prisma.bGVCase.count({ where: { ...scope, status: { notIn: ['COMPLETED', 'CANCELLED'] } } })
+      : null,
     canViewCases ? prisma.bGVCase.count({ where: { ...scope, status: 'COMPLETED' } }) : null,
     canViewReports ? prisma.bGVCase.count({ where: { ...scope, status: 'COMPLETED' } }) : null,
     canViewInvoices ? prisma.invoice.count({ where: invoiceWhere }) : null,
-    canViewSubclients ? prisma.client.count({ where: { companyId: req.user.companyId, parentClientId: req.user.clientId, isDeleted: false } }) : null,
-    canViewCandidates ? prisma.candidate.findMany({
-      where: { ...scope, isDeleted: false, createdAt: { gte: trendStart, lt: trendEnd } },
-      select: { createdAt: true },
-    }) : [],
-    canViewCases ? prisma.bGVCase.findMany({
-      where: { ...scope, createdAt: { gte: trendStart, lt: trendEnd } },
-      select: { createdAt: true, status: true },
-    }) : [],
-    canViewReports ? prisma.bGVCase.findMany({
-      where: { ...scope, status: 'COMPLETED', completedAt: { gte: trendStart, lt: trendEnd } },
-      select: { completedAt: true },
-    }) : [],
-    canViewCandidates ? prisma.candidate.findMany({
-      where: { ...scope, isDeleted: false },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-      select: { id: true, candidateCode: true, fullName: true, createdAt: true },
-    }) : [],
-    canViewCases ? prisma.bGVCase.findMany({
-      where: scope,
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-      select: {
-        id: true,
-        caseNumber: true,
-        status: true,
-        createdAt: true,
-        completedAt: true,
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
-      },
-    }) : [],
-    canViewCases ? prisma.bGVCase.findMany({
-      where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
-      orderBy: { completedAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        caseNumber: true,
-        completedAt: true,
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
-      },
-    }) : [],
-    canViewReports ? prisma.bGVCase.findMany({
-      where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
-      orderBy: { completedAt: 'desc' },
-      take: 5,
-      select: {
-        id: true,
-        caseNumber: true,
-        completedAt: true,
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
-      },
-    }) : [],
-    canViewInvoices ? prisma.invoice.findMany({
-      where: invoiceWhere,
-      orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
-      take: 10,
-      select: {
-        id: true,
-        invoiceNumber: true,
-        status: true,
-        invoiceDate: true,
-        createdAt: true,
-        sentAt: true,
-        dueDate: true,
-        currency: true,
-        total: true,
-        payments: { select: { id: true, amount: true, paymentDate: true } },
-      },
-    }) : [],
-    canViewInvoices ? prisma.invoice.findMany({
-      where: invoiceWhere,
-      select: {
-        id: true,
-        invoiceNumber: true,
-        total: true,
-        currency: true,
-        status: true,
-        dueDate: true,
-        invoiceDate: true,
-        payments: { select: { id: true, amount: true, paymentDate: true } },
-      },
-    }) : [],
+    canViewSubclients
+      ? prisma.client.count({
+          where: {
+            companyId: req.user.companyId,
+            parentClientId: req.user.clientId,
+            isDeleted: false,
+          },
+        })
+      : null,
+    canViewCandidates
+      ? prisma.candidate.findMany({
+          where: { ...scope, isDeleted: false, createdAt: { gte: trendStart, lt: trendEnd } },
+          select: { createdAt: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.bGVCase.findMany({
+          where: { ...scope, createdAt: { gte: trendStart, lt: trendEnd } },
+          select: { createdAt: true, status: true },
+        })
+      : [],
+    canViewReports
+      ? prisma.bGVCase.findMany({
+          where: { ...scope, status: 'COMPLETED', completedAt: { gte: trendStart, lt: trendEnd } },
+          select: { completedAt: true },
+        })
+      : [],
+    canViewCandidates
+      ? prisma.candidate.findMany({
+          where: { ...scope, isDeleted: false },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { id: true, candidateCode: true, fullName: true, createdAt: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.bGVCase.findMany({
+          where: scope,
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            id: true,
+            caseNumber: true,
+            status: true,
+            createdAt: true,
+            completedAt: true,
+            candidate: {
+              select: {
+                fullName: true,
+                firstName: true,
+                middleName: true,
+                lastName: true,
+                candidateCode: true,
+              },
+            },
+          },
+        })
+      : [],
+    canViewCases
+      ? prisma.bGVCase.findMany({
+          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          orderBy: { completedAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            caseNumber: true,
+            completedAt: true,
+            candidate: {
+              select: {
+                fullName: true,
+                firstName: true,
+                middleName: true,
+                lastName: true,
+                candidateCode: true,
+              },
+            },
+          },
+        })
+      : [],
+    canViewReports
+      ? prisma.bGVCase.findMany({
+          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          orderBy: { completedAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            caseNumber: true,
+            completedAt: true,
+            candidate: {
+              select: {
+                fullName: true,
+                firstName: true,
+                middleName: true,
+                lastName: true,
+                candidateCode: true,
+              },
+            },
+          },
+        })
+      : [],
+    canViewInvoices
+      ? prisma.invoice.findMany({
+          where: invoiceWhere,
+          orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
+          take: 10,
+          select: {
+            id: true,
+            invoiceNumber: true,
+            status: true,
+            invoiceDate: true,
+            createdAt: true,
+            sentAt: true,
+            dueDate: true,
+            currency: true,
+            total: true,
+            payments: { select: { id: true, amount: true, paymentDate: true } },
+          },
+        })
+      : [],
+    canViewInvoices
+      ? prisma.invoice.findMany({
+          where: invoiceWhere,
+          select: {
+            id: true,
+            invoiceNumber: true,
+            total: true,
+            currency: true,
+            status: true,
+            dueDate: true,
+            invoiceDate: true,
+            payments: { select: { id: true, amount: true, paymentDate: true } },
+          },
+        })
+      : [],
   ]);
   const months = Array.from({ length: bucketCount }, (_, index) => {
-    const date = period === 'monthly'
-      ? new Date(Date.UTC(selectedYear, index, 1))
-      : new Date(Date.UTC(firstYear + index, 0, 1));
+    const date =
+      period === 'monthly'
+        ? new Date(Date.UTC(selectedYear, index, 1))
+        : new Date(Date.UTC(firstYear + index, 0, 1));
     return {
-      key: period === 'monthly'
-        ? `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-        : String(date.getUTCFullYear()),
-      month: period === 'monthly'
-        ? date.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })
-        : String(date.getUTCFullYear()),
+      key:
+        period === 'monthly'
+          ? `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+          : String(date.getUTCFullYear()),
+      month:
+        period === 'monthly'
+          ? date.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })
+          : String(date.getUTCFullYear()),
       candidates: 0,
       cases: 0,
       reports: 0,
       invoices: 0,
     };
   });
-  const bucketIndex = (date) => period === 'monthly'
-    ? months.findIndex((month) => month.key === date.toISOString().slice(0, 7))
-    : months.findIndex((month) => month.key === String(date.getUTCFullYear()));
+  const bucketIndex = (date) =>
+    period === 'monthly'
+      ? months.findIndex((month) => month.key === date.toISOString().slice(0, 7))
+      : months.findIndex((month) => month.key === String(date.getUTCFullYear()));
   for (const item of chartCandidates) {
     const index = bucketIndex(item.createdAt);
     if (index >= 0) months[index].candidates += 1;
@@ -405,11 +507,18 @@ const getDashboard = asyncHandler(async (req, res) => {
     const total = Number(invoice.total);
     const paid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
     const outstanding = Math.max(0, total - paid);
-    const isOverdue = ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
-      && outstanding > 0
-      && invoice.dueDate < new Date(new Date().toDateString());
+    const isOverdue =
+      ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) &&
+      outstanding > 0 &&
+      invoice.dueDate < new Date(new Date().toDateString());
     const summary = financialTotals.get(currency) || {
-      currency, totalInvoiced: 0, totalPaid: 0, outstanding: 0, overdue: 0, invoices: 0, overdueInvoices: 0,
+      currency,
+      totalInvoiced: 0,
+      totalPaid: 0,
+      outstanding: 0,
+      overdue: 0,
+      invoices: 0,
+      overdueInvoices: 0,
     };
     summary.totalInvoiced += total;
     summary.totalPaid += paid;
@@ -423,7 +532,13 @@ const getDashboard = asyncHandler(async (req, res) => {
     if (invoiceBucket >= 0) {
       months[invoiceBucket].invoices += 1;
       const key = `${months[invoiceBucket].key}:${currency}`;
-      const values = financialBuckets.get(key) || { key: months[invoiceBucket].key, label: months[invoiceBucket].month, currency, invoiced: 0, paid: 0 };
+      const values = financialBuckets.get(key) || {
+        key: months[invoiceBucket].key,
+        label: months[invoiceBucket].month,
+        currency,
+        invoiced: 0,
+        paid: 0,
+      };
       values.invoiced += total;
       financialBuckets.set(key, values);
     }
@@ -431,7 +546,13 @@ const getDashboard = asyncHandler(async (req, res) => {
       const paymentBucket = bucketIndex(payment.paymentDate);
       if (paymentBucket < 0) continue;
       const key = `${months[paymentBucket].key}:${currency}`;
-      const values = financialBuckets.get(key) || { key: months[paymentBucket].key, label: months[paymentBucket].month, currency, invoiced: 0, paid: 0 };
+      const values = financialBuckets.get(key) || {
+        key: months[paymentBucket].key,
+        label: months[paymentBucket].month,
+        currency,
+        invoiced: 0,
+        paid: 0,
+      };
       values.paid += Number(payment.amount);
       financialBuckets.set(key, values);
     }
@@ -512,11 +633,19 @@ const getDashboard = asyncHandler(async (req, res) => {
     data: {
       period,
       year: selectedYear,
-      supportContact: supportContact ? {
-        email: supportContact.supportEmail,
-        phone: supportContact.supportPhone,
-      } : null,
-      permissions: { candidates: canViewCandidates, cases: canViewCases, reports: canViewReports, invoices: canViewInvoices, subclients: canViewSubclients },
+      supportContact: supportContact
+        ? {
+            email: supportContact.supportEmail,
+            phone: supportContact.supportPhone,
+          }
+        : null,
+      permissions: {
+        candidates: canViewCandidates,
+        cases: canViewCases,
+        reports: canViewReports,
+        invoices: canViewInvoices,
+        subclients: canViewSubclients,
+      },
       counts: {
         candidates: candidateCount,
         cases: caseCount,
@@ -526,33 +655,44 @@ const getDashboard = asyncHandler(async (req, res) => {
         invoices: invoiceCount,
         subclients: subclientCount,
       },
-      monthlyActivity: canViewCandidates || canViewCases || canViewReports || canViewInvoices ? months.map(({ key, month, candidates, cases, reports, invoices }) => ({
-        key,
-        month,
-        ...(canViewCandidates ? { candidates } : {}),
-        ...(canViewCases ? { cases } : {}),
-        ...(canViewReports ? { reports } : {}),
-        ...(canViewInvoices ? { invoices } : {}),
-      })) : [],
+      monthlyActivity:
+        canViewCandidates || canViewCases || canViewReports || canViewInvoices
+          ? months.map(({ key, month, candidates, cases, reports, invoices }) => ({
+              key,
+              month,
+              ...(canViewCandidates ? { candidates } : {}),
+              ...(canViewCases ? { cases } : {}),
+              ...(canViewReports ? { reports } : {}),
+              ...(canViewInvoices ? { invoices } : {}),
+            }))
+          : [],
       financialActivity: canViewInvoices ? financialActivity : [],
       invoiceAnalytics: canViewInvoices ? [...financialTotals.values()] : [],
       notifications: notifications.slice(0, 20),
       recentCandidates,
       recentCases,
       recentReports,
-      recentInvoices: canViewInvoices ? recentInvoices.map((invoice) => {
-        const amountPaid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
-        const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
-        const overdue = ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) && balanceDue > 0 && invoice.dueDate < new Date(new Date().toDateString());
-        return {
-          id: invoice.id,
-          invoiceNumber: invoice.invoiceNumber,
-          status: overdue ? 'OVERDUE' : invoice.status,
-          invoiceDate: invoice.invoiceDate,
-          currency: invoice.currency,
-          total: Number(invoice.total),
-        };
-      }) : [],
+      recentInvoices: canViewInvoices
+        ? recentInvoices.map((invoice) => {
+            const amountPaid = invoice.payments.reduce(
+              (sum, payment) => sum + Number(payment.amount),
+              0,
+            );
+            const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
+            const overdue =
+              ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) &&
+              balanceDue > 0 &&
+              invoice.dueDate < new Date(new Date().toDateString());
+            return {
+              id: invoice.id,
+              invoiceNumber: invoice.invoiceNumber,
+              status: overdue ? 'OVERDUE' : invoice.status,
+              invoiceDate: invoice.invoiceDate,
+              currency: invoice.currency,
+              total: Number(invoice.total),
+            };
+          })
+        : [],
     },
   });
 });
@@ -570,7 +710,11 @@ const candidateSummary = (candidate) => ({
   detailsSubmitted: candidate.intakeProgress?.pendingCount === 0,
   createdAt: candidate.createdAt,
   subclient: candidate.subclient
-    ? { id: candidate.subclient.id, name: candidate.subclient.name, clientCode: candidate.subclient.clientCode }
+    ? {
+        id: candidate.subclient.id,
+        name: candidate.subclient.name,
+        clientCode: candidate.subclient.clientCode,
+      }
     : null,
 });
 
@@ -578,7 +722,17 @@ const listCandidates = asyncHandler(async (req, res) => {
   const pagination = parsePagination(req.query);
   const { items, total } = await candidateService.list({
     companyId: req.user.companyId,
-    query: { ...pagination, clientId: req.user.clientId, subclientId: req.query.subclientId, search: req.query.search, status: req.query.status, dateFrom: req.query.dateFrom, dateTo: req.query.dateTo, sortBy: 'createdAt', sortOrder: 'desc' },
+    query: {
+      ...pagination,
+      clientId: req.user.clientId,
+      subclientId: req.query.subclientId,
+      search: req.query.search,
+      status: req.query.status,
+      dateFrom: req.query.dateFrom,
+      dateTo: req.query.dateTo,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    },
   });
   return success(res, {
     message: 'Client candidates',
@@ -598,12 +752,22 @@ const createCandidate = asyncHandler(async (req, res) => {
 
 const updateCandidate = asyncHandler(async (req, res) => {
   const existing = await prisma.candidate.findFirst({
-    where: { id: req.params.id, clientId: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
+    where: {
+      id: req.params.id,
+      clientId: req.user.clientId,
+      companyId: req.user.companyId,
+      isDeleted: false,
+    },
     select: { id: true, status: true, bgvCases: { select: { id: true }, take: 1 } },
   });
   if (!existing) throw new NotFoundError('Candidate not found.');
-  if (existing.bgvCases.length > 0 || ['COMPLETED', 'VERIFICATION_IN_PROGRESS'].includes(existing.status)) {
-    throw new ConflictError('Candidate details cannot be changed after verification has started or completed.');
+  if (
+    existing.bgvCases.length > 0 ||
+    ['COMPLETED', 'VERIFICATION_IN_PROGRESS'].includes(existing.status)
+  ) {
+    throw new ConflictError(
+      'Candidate details cannot be changed after verification has started or completed.',
+    );
   }
   const client = await prisma.client.findFirst({
     where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
@@ -626,24 +790,89 @@ const updateCandidate = asyncHandler(async (req, res) => {
 
 const getCandidate = asyncHandler(async (req, res) => {
   const candidate = await prisma.candidate.findFirst({
-    where: { id: req.params.id, companyId: req.user.companyId, clientId: req.user.clientId, isDeleted: false },
+    where: {
+      id: req.params.id,
+      companyId: req.user.companyId,
+      clientId: req.user.clientId,
+      isDeleted: false,
+    },
     select: {
-      id: true, candidateCode: true, fullName: true, firstName: true, middleName: true, lastName: true, email: true, phone: true, status: true,
-      dateOfBirth: true, gender: true, fatherName: true, motherName: true, maritalStatus: true, spouseName: true,
-      childrenCount: true, candidateNotes: true, companyRemark: true, aadhaarNumber: true, panNumber: true,
-      uanNumber: true, passportNumber: true, drivingLicenseNumber: true, voterIdNumber: true,
-      highestQualification: true, courseName: true, institutionName: true, universityName: true, yearOfPassing: true,
-      gradeOrPercentage: true, educationHistory: true, employeeId: true, employeeDesignation: true, employeeDepartment: true,
-      employmentType: true, joiningDate: true, workLocation: true, currentEmployer: true, employerHrName: true,
-      employerHrPhone: true, employerHrEmail: true, employmentHistory: true, currentAddress: true, permanentAddress: true,
-      addressVerificationLocations: true, createdAt: true, updatedAt: true,
-      documents: { select: { id: true, documentType: true, documentNumber: true, fileName: true, fileUrl: true, verificationStatus: true, uploadedAt: true }, orderBy: { uploadedAt: 'desc' } },
-      consents: { where: { consentType: 'BGV_CONSENT' }, select: { consentType: true, consentGiven: true, revokedAt: true, createdAt: true } },
+      id: true,
+      candidateCode: true,
+      fullName: true,
+      firstName: true,
+      middleName: true,
+      lastName: true,
+      email: true,
+      phone: true,
+      status: true,
+      dateOfBirth: true,
+      gender: true,
+      fatherName: true,
+      motherName: true,
+      maritalStatus: true,
+      spouseName: true,
+      childrenCount: true,
+      candidateNotes: true,
+      companyRemark: true,
+      aadhaarNumber: true,
+      panNumber: true,
+      uanNumber: true,
+      passportNumber: true,
+      drivingLicenseNumber: true,
+      voterIdNumber: true,
+      highestQualification: true,
+      courseName: true,
+      institutionName: true,
+      universityName: true,
+      yearOfPassing: true,
+      gradeOrPercentage: true,
+      educationHistory: true,
+      employeeId: true,
+      employeeDesignation: true,
+      employeeDepartment: true,
+      employmentType: true,
+      joiningDate: true,
+      workLocation: true,
+      currentEmployer: true,
+      employerHrName: true,
+      employerHrPhone: true,
+      employerHrEmail: true,
+      employmentHistory: true,
+      currentAddress: true,
+      permanentAddress: true,
+      addressVerificationLocations: true,
+      createdAt: true,
+      updatedAt: true,
+      documents: {
+        select: {
+          id: true,
+          documentType: true,
+          documentNumber: true,
+          fileName: true,
+          fileUrl: true,
+          verificationStatus: true,
+          uploadedAt: true,
+        },
+        orderBy: { uploadedAt: 'desc' },
+      },
+      consents: {
+        where: { consentType: 'BGV_CONSENT' },
+        select: { consentType: true, consentGiven: true, revokedAt: true, createdAt: true },
+      },
       bgvCases: {
         orderBy: { createdAt: 'desc' },
         include: { checks: { include: { documents: true } }, consents: true },
       },
-      portalInvitation: { select: { activatedAt: true, lastSentAt: true, expiresAt: true, revokedAt: true, reminderCount: true } },
+      portalInvitation: {
+        select: {
+          activatedAt: true,
+          lastSentAt: true,
+          expiresAt: true,
+          revokedAt: true,
+          reminderCount: true,
+        },
+      },
       client: { select: { candidateFormConfig: true } },
       subclient: { select: { id: true, name: true, clientCode: true, candidateFormConfig: true } },
     },
@@ -663,19 +892,26 @@ const getCandidate = asyncHandler(async (req, res) => {
       bgvCases,
       intakeProgress,
       client: { candidateFormConfig: normalizeConfig(candidate.client?.candidateFormConfig) },
-      subclient: candidate.subclient ? {
-        id: candidate.subclient.id,
-        name: candidate.subclient.name,
-        clientCode: candidate.subclient.clientCode,
-        candidateFormConfig: normalizeConfig(candidate.subclient.candidateFormConfig),
-      } : null,
+      subclient: candidate.subclient
+        ? {
+            id: candidate.subclient.id,
+            name: candidate.subclient.name,
+            clientCode: candidate.subclient.clientCode,
+            candidateFormConfig: normalizeConfig(candidate.subclient.candidateFormConfig),
+          }
+        : null,
     },
   });
 });
 
 const inviteCandidate = asyncHandler(async (req, res) => {
   const candidate = await prisma.candidate.findFirst({
-    where: { id: req.params.id, companyId: req.user.companyId, clientId: req.user.clientId, isDeleted: false },
+    where: {
+      id: req.params.id,
+      companyId: req.user.companyId,
+      clientId: req.user.clientId,
+      isDeleted: false,
+    },
     select: { id: true },
   });
   if (!candidate) throw new NotFoundError('Candidate not found.');
@@ -684,8 +920,18 @@ const inviteCandidate = asyncHandler(async (req, res) => {
     companyId: req.user.companyId,
     expiresInDays: req.body.expiresInDays,
   });
-  const data = { emailSent: invitation.emailSent, expiresAt: invitation.expiresAt, lastSentAt: invitation.lastSentAt, url: invitation.url };
-  return success(res, { message: data.emailSent ? 'Candidate invitation sent.' : 'Invitation could not be delivered by email.', data });
+  const data = {
+    emailSent: invitation.emailSent,
+    expiresAt: invitation.expiresAt,
+    lastSentAt: invitation.lastSentAt,
+    url: invitation.url,
+  };
+  return success(res, {
+    message: data.emailSent
+      ? 'Candidate invitation sent.'
+      : 'Invitation could not be delivered by email.',
+    data,
+  });
 });
 
 const getCandidatePortalAccess = asyncHandler(async (req, res) => {
@@ -705,8 +951,14 @@ const remindCandidate = asyncHandler(async (req, res) => {
     clientId: req.user.clientId,
   });
   return success(res, {
-    message: result.emailSent ? 'Candidate portal reminder sent.' : 'Candidate portal reminder email could not be delivered.',
-    data: { emailSent: result.emailSent, lastSentAt: result.lastSentAt, expiresAt: result.expiresAt },
+    message: result.emailSent
+      ? 'Candidate portal reminder sent.'
+      : 'Candidate portal reminder email could not be delivered.',
+    data: {
+      emailSent: result.emailSent,
+      lastSentAt: result.lastSentAt,
+      expiresAt: result.expiresAt,
+    },
   });
 });
 
@@ -727,17 +979,34 @@ const listCases = asyncHandler(async (req, res) => {
   const where = {
     companyId: req.user.companyId,
     clientId: req.user.clientId,
-    ...(req.query.subclientId === 'none' ? { subclientId: null } : req.query.subclientId ? { subclientId: req.query.subclientId } : {}),
+    ...(req.query.subclientId === 'none'
+      ? { subclientId: null }
+      : req.query.subclientId
+        ? { subclientId: req.query.subclientId }
+        : {}),
     ...(req.query.status ? { status: req.query.status } : {}),
-    ...(req.query.dateFrom || req.query.dateTo ? { createdAt: { ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}), ...(req.query.dateTo ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) } : {}) } } : {}),
-    ...(search ? { OR: [
-      { caseNumber: { contains: search, mode: 'insensitive' } },
-      { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
-    ] } : {}),
+    ...(req.query.dateFrom || req.query.dateTo
+      ? {
+          createdAt: {
+            ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
+            ...(req.query.dateTo
+              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { caseNumber: { contains: search, mode: 'insensitive' } },
+            { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
   };
   const [items, total] = await Promise.all([
     prisma.bGVCase.findMany({
@@ -755,7 +1024,15 @@ const listCases = asyncHandler(async (req, res) => {
         createdAt: true,
         updatedAt: true,
         checks: { select: { type: true, status: true, checkType: { select: { label: true } } } },
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
+        candidate: {
+          select: {
+            fullName: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            candidateCode: true,
+          },
+        },
       },
     }),
     prisma.bGVCase.count({ where }),
@@ -782,17 +1059,34 @@ const listReports = asyncHandler(async (req, res) => {
     companyId: req.user.companyId,
     clientId: req.user.clientId,
     status: 'COMPLETED',
-    ...(req.query.subclientId === 'none' ? { subclientId: null } : req.query.subclientId ? { subclientId: req.query.subclientId } : {}),
+    ...(req.query.subclientId === 'none'
+      ? { subclientId: null }
+      : req.query.subclientId
+        ? { subclientId: req.query.subclientId }
+        : {}),
     ...(req.query.status ? { overallResult: req.query.status } : {}),
-    ...(req.query.dateFrom || req.query.dateTo ? { completedAt: { ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}), ...(req.query.dateTo ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) } : {}) } } : {}),
-    ...(search ? { OR: [
-      { caseNumber: { contains: search, mode: 'insensitive' } },
-      { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
-    ] } : {}),
+    ...(req.query.dateFrom || req.query.dateTo
+      ? {
+          completedAt: {
+            ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
+            ...(req.query.dateTo
+              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { caseNumber: { contains: search, mode: 'insensitive' } },
+            { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
   };
   const [items, total] = await Promise.all([
     prisma.bGVCase.findMany({
@@ -805,8 +1099,25 @@ const listReports = asyncHandler(async (req, res) => {
         caseNumber: true,
         completedAt: true,
         overallResult: true,
-        checks: { select: { type: true, status: true, result: true, resultData: true, remarks: true, documents: { select: { id: true } } } },
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
+        checks: {
+          select: {
+            type: true,
+            status: true,
+            result: true,
+            resultData: true,
+            remarks: true,
+            documents: { select: { id: true } },
+          },
+        },
+        candidate: {
+          select: {
+            fullName: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            candidateCode: true,
+          },
+        },
       },
     }),
     prisma.bGVCase.count({ where }),
@@ -834,16 +1145,18 @@ const getCase = asyncHandler(async (req, res) => {
     completedAt: item.completedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
-    candidate: item.candidate ? {
-      id: item.candidate.id,
-      candidateCode: item.candidate.candidateCode,
-      fullName: item.candidate.fullName,
-      firstName: item.candidate.firstName,
-      middleName: item.candidate.middleName,
-      lastName: item.candidate.lastName,
-      email: item.candidate.email,
-      phone: item.candidate.phone,
-    } : null,
+    candidate: item.candidate
+      ? {
+          id: item.candidate.id,
+          candidateCode: item.candidate.candidateCode,
+          fullName: item.candidate.fullName,
+          firstName: item.candidate.firstName,
+          middleName: item.candidate.middleName,
+          lastName: item.candidate.lastName,
+          email: item.candidate.email,
+          phone: item.candidate.phone,
+        }
+      : null,
     checks: (item.checks || []).map((check) => ({
       id: check.id,
       type: check.type,
@@ -866,6 +1179,7 @@ const downloadReport = asyncHandler(async (req, res) => {
   const doc = await buildReport(item);
   await caseService.recordReportGenerated(item);
   const safeName = `${item.caseNumber}_BGV_FinalReport.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   doc.pipe(res);
@@ -895,18 +1209,38 @@ const listInvoices = asyncHandler(async (req, res) => {
     clientId: req.user.clientId,
     status: { notIn: ['DRAFT', 'VOID'] },
     ...(req.query.status === 'OVERDUE'
-      ? { status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] }, dueDate: { lt: new Date(new Date().toDateString()) } }
-      : req.query.status ? { status: req.query.status } : {}),
-    ...(req.query.dateFrom || req.query.dateTo ? { invoiceDate: { ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}), ...(req.query.dateTo ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) } : {}) } } : {}),
-    ...(search ? { OR: [
-      { invoiceNumber: { contains: search, mode: 'insensitive' } },
-      { purchaseOrderNumber: { contains: search, mode: 'insensitive' } },
-    ] } : {}),
+      ? {
+          status: { in: ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] },
+          dueDate: { lt: new Date(new Date().toDateString()) },
+        }
+      : req.query.status
+        ? { status: req.query.status }
+        : {}),
+    ...(req.query.dateFrom || req.query.dateTo
+      ? {
+          invoiceDate: {
+            ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
+            ...(req.query.dateTo
+              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { invoiceNumber: { contains: search, mode: 'insensitive' } },
+            { purchaseOrderNumber: { contains: search, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
   };
   const [invoices, total] = await Promise.all([
     prisma.invoice.findMany({
       where,
-      ...(!req.query.status || req.query.status !== 'OVERDUE' ? { skip: pagination.skip, take: pagination.limit } : {}),
+      ...(!req.query.status || req.query.status !== 'OVERDUE'
+        ? { skip: pagination.skip, take: pagination.limit }
+        : {}),
       orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
       select: {
         id: true,
@@ -929,32 +1263,38 @@ const listInvoices = asyncHandler(async (req, res) => {
     prisma.invoice.count({ where }),
   ]);
   const today = new Date(new Date().toDateString());
-  const matchingItems = invoices.map((invoice) => {
-    const amountPaid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
-    const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
-    const status = ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) && balanceDue > 0 && invoice.dueDate < today
-      ? 'OVERDUE'
-      : invoice.status;
-    return {
-      id: invoice.id,
-      invoiceNumber: invoice.invoiceNumber,
-      status,
-      invoiceDate: invoice.invoiceDate,
-      dueDate: invoice.dueDate,
-      currency: invoice.currency,
-      total: Number(invoice.total),
-      amountPaid,
-      balanceDue,
-      payments: invoice.payments.map((payment) => ({
-        ...payment,
-        amount: Number(payment.amount),
-      })),
-      activity: invoice.activity,
-    };
-  }).filter((invoice) => !req.query.status || invoice.status === req.query.status);
-  const items = req.query.status === 'OVERDUE'
-    ? matchingItems.slice(pagination.skip, pagination.skip + pagination.limit)
-    : matchingItems;
+  const matchingItems = invoices
+    .map((invoice) => {
+      const amountPaid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+      const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
+      const status =
+        ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) &&
+        balanceDue > 0 &&
+        invoice.dueDate < today
+          ? 'OVERDUE'
+          : invoice.status;
+      return {
+        id: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        status,
+        invoiceDate: invoice.invoiceDate,
+        dueDate: invoice.dueDate,
+        currency: invoice.currency,
+        total: Number(invoice.total),
+        amountPaid,
+        balanceDue,
+        payments: invoice.payments.map((payment) => ({
+          ...payment,
+          amount: Number(payment.amount),
+        })),
+        activity: invoice.activity,
+      };
+    })
+    .filter((invoice) => !req.query.status || invoice.status === req.query.status);
+  const items =
+    req.query.status === 'OVERDUE'
+      ? matchingItems.slice(pagination.skip, pagination.skip + pagination.limit)
+      : matchingItems;
   const resultTotal = req.query.status === 'OVERDUE' ? matchingItems.length : total;
   return success(res, {
     message: 'Client invoices',
@@ -964,12 +1304,44 @@ const listInvoices = asyncHandler(async (req, res) => {
 });
 
 const downloadInvoice = asyncHandler(async (req, res) => {
-  const invoice = await invoiceService.getById({ id: req.params.id, companyId: req.user.companyId });
+  const invoice = await invoiceService.getById({
+    id: req.params.id,
+    companyId: req.user.companyId,
+  });
   if (invoice.clientId !== req.user.clientId) throw new NotFoundError('Invoice not found.');
   const pdf = await buildInvoicePdf(invoice);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${invoice.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf"`);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${invoice.invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf"`,
+  );
   res.send(pdf);
 });
 
-module.exports = { getCandidateFormConfig, getNotifications, listSubclients, createSubclient, updateSubclient, listSubclientUsers, inviteSubclientUser, updateSubclientUser, removeSubclientUser, getDashboard, listCandidates, createCandidate, updateCandidate, getCandidate, downloadCandidateFormPdf, inviteCandidate, getCandidatePortalAccess, remindCandidate, updateCandidatePortalAccess, listCases, getCase, listReports, downloadReport, listInvoices, downloadInvoice };
+module.exports = {
+  getCandidateFormConfig,
+  getNotifications,
+  listSubclients,
+  createSubclient,
+  updateSubclient,
+  listSubclientUsers,
+  inviteSubclientUser,
+  updateSubclientUser,
+  removeSubclientUser,
+  getDashboard,
+  listCandidates,
+  createCandidate,
+  updateCandidate,
+  getCandidate,
+  downloadCandidateFormPdf,
+  inviteCandidate,
+  getCandidatePortalAccess,
+  remindCandidate,
+  updateCandidatePortalAccess,
+  listCases,
+  getCase,
+  listReports,
+  downloadReport,
+  listInvoices,
+  downloadInvoice,
+};

@@ -59,8 +59,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'HireVerify Company Signup | Brainhunt Ventures',
-    description:
-      'Request company onboarding for the HireVerify background verification platform.',
+    description: 'Request company onboarding for the HireVerify background verification platform.',
     images: ['/opengraph-image'],
   },
 };
@@ -105,8 +104,8 @@ export default function SignupPage() {
                 Get started with background verification for your company
               </h1>
               <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-[var(--muted)]">
-                Request company onboarding for HireVerify, a BGV platform for managing candidate checks,
-                verification cases, and authorized client reports in one place.
+                Request company onboarding for HireVerify, a BGV platform for managing candidate
+                checks, verification cases, and authorized client reports in one place.
               </p>
               <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <Link
@@ -126,7 +125,8 @@ export default function SignupPage() {
                 </Link>
               </div>
               <p className="mt-4 text-sm text-[var(--muted)]">
-                Company accounts are arranged with our team. This page does not create an account automatically.
+                Company accounts are arranged with our team. This page does not create an account
+                automatically.
               </p>
             </div>
           </div>
@@ -138,8 +138,8 @@ export default function SignupPage() {
               How to request HireVerify onboarding
             </h2>
             <p className="mx-auto mt-3 max-w-2xl leading-7 text-[var(--muted)]">
-              Start a conversation with Brainhunt Ventures so we can understand your background screening
-              needs and guide you through the right next steps.
+              Start a conversation with Brainhunt Ventures so we can understand your background
+              screening needs and guide you through the right next steps.
             </p>
           </div>
           <ol className="grid gap-4 md:grid-cols-3">
@@ -162,7 +162,8 @@ export default function SignupPage() {
               <div>
                 <h2 className="font-semibold">Need to discuss your BGV requirements?</h2>
                 <p className="mt-1 text-sm leading-6 text-[var(--muted)]">
-                  Contact the HireVerify team for company onboarding, a product discussion, or a quotation.
+                  Contact the HireVerify team for company onboarding, a product discussion, or a
+                  quotation.
                 </p>
               </div>
             </div>

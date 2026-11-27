@@ -1,6 +1,6 @@
-import multer from "multer";
-import path from "path";
-import fs from "fs";
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
 
 // Files are saved to:
 // /uploads/candidate-documents/{caseId}/
@@ -11,15 +11,11 @@ import fs from "fs";
 // Later, if you move to S3/Spaces, you can replace
 // the storage engine without changing the rest of the application.
 
-const UPLOAD_ROOT = path.join(
-  process.cwd(),
-  "uploads",
-  "candidate-documents"
-);
+const UPLOAD_ROOT = path.join(process.cwd(), 'uploads', 'candidate-documents');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const caseId = req.params.id || "misc";
+    const caseId = req.params.id || 'misc';
 
     const dir = path.join(UPLOAD_ROOT, caseId);
 
@@ -46,13 +42,9 @@ export const documentUpload = multer({
 });
 
 export function toPublicUrl(req, absoluteFilePath) {
-  const relative = path
-    .relative(process.cwd(), absoluteFilePath)
-    .replace(/\\/g, "/");
+  const relative = path.relative(process.cwd(), absoluteFilePath).replace(/\\/g, '/');
 
-  const base =
-    process.env.PUBLIC_FILE_BASE_URL ||
-    `${req.protocol}://${req.get("host")}`;
+  const base = process.env.PUBLIC_FILE_BASE_URL || `${req.protocol}://${req.get('host')}`;
 
   return `${base}/${relative}`;
 }

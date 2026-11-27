@@ -1,71 +1,51 @@
-import {
+import { LayoutDashboard, Users, UserCircle, Settings } from 'lucide-react';
 
-LayoutDashboard,
+export const companyMenu = [
+  {
+    key: 'dashboard',
 
-Users,
+    label: 'Dashboard',
 
-UserCircle,
+    path: '/company/dashboard',
 
-Settings
+    icon: LayoutDashboard,
 
-} from "lucide-react";
+    permission: null,
+  },
 
-export const companyMenu=[
+  {
+    key: 'users',
 
-{
+    label: 'Users',
 
-key:"dashboard",
+    path: '/company/users',
 
-label:"Dashboard",
+    icon: Users,
 
-path:"/company/dashboard",
+    permission: 'users.view',
+  },
 
-icon:LayoutDashboard,
+  {
+    key: 'profile',
 
-permission:null
+    label: 'Profile',
 
-},
+    path: '/company/profile',
 
-{
+    icon: UserCircle,
 
-key:"users",
+    permission: null,
+  },
 
-label:"Users",
+  {
+    key: 'settings',
 
-path:"/company/users",
+    label: 'Settings',
 
-icon:Users,
+    path: '/company/settings',
 
-permission:"users.view"
+    icon: Settings,
 
-},
-
-{
-
-key:"profile",
-
-label:"Profile",
-
-path:"/company/profile",
-
-icon:UserCircle,
-
-permission:null
-
-},
-
-{
-
-key:"settings",
-
-label:"Settings",
-
-path:"/company/settings",
-
-icon:Settings,
-
-permission:null
-
-}
-
+    permission: null,
+  },
 ];

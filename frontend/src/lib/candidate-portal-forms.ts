@@ -7,7 +7,10 @@ import type { CandidateCustomForm } from '@/src/types/client';
 
 type CandidateFormDocument = { documentNumber?: string | null };
 
-export function candidatePortalFileUrl(fileUrl: string, apiBase = process.env.NEXT_PUBLIC_API ?? ''): string {
+export function candidatePortalFileUrl(
+  fileUrl: string,
+  apiBase = process.env.NEXT_PUBLIC_API ?? '',
+): string {
   if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
   const fileOrigin = apiBase.replace(/\/api\/v1\/?$/, '');
   return `${fileOrigin}${fileUrl}`;
@@ -27,11 +30,12 @@ export function candidateDocumentTypeLabel(
   const addressVerificationLocation = document.documentNumber?.startsWith('ADDRESS_VERIFICATION:')
     ? document.documentNumber.slice('ADDRESS_VERIFICATION:'.length)
     : null;
-  const addressLocationLabel = addressVerificationLocation === 'current'
-    ? 'current address'
-    : addressVerificationLocation === 'permanent'
-      ? 'permanent address'
-      : null;
+  const addressLocationLabel =
+    addressVerificationLocation === 'current'
+      ? 'current address'
+      : addressVerificationLocation === 'permanent'
+        ? 'permanent address'
+        : null;
 
   const supportingCategory = document.documentNumber?.startsWith('CHECK_SUPPORTING:')
     ? document.documentNumber.slice('CHECK_SUPPORTING:'.length)
@@ -51,8 +55,12 @@ export function candidateDocumentTypeLabel(
     return supportingCategoryLabels[supportingCategory];
   }
   if (addressLocationLabel) {
-    const typeLabel = CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((item) => item.type === document.documentType)?.label
-      ?? document.documentType.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+    const typeLabel =
+      CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((item) => item.type === document.documentType)?.label ??
+      document.documentType
+        .replaceAll('_', ' ')
+        .toLowerCase()
+        .replace(/^\w/, (letter) => letter.toUpperCase());
     return `${typeLabel} — ${addressLocationLabel}`;
   }
 
@@ -66,8 +74,13 @@ export function candidateDocumentTypeLabel(
       ...CANDIDATE_EDUCATION_DOCUMENT_TYPES,
       ...CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
     ].find((item) => item.type === document.documentType);
-    return configuredDocument?.label
-      ?? document.documentType.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+    return (
+      configuredDocument?.label ??
+      document.documentType
+        .replaceAll('_', ' ')
+        .toLowerCase()
+        .replace(/^\w/, (letter) => letter.toUpperCase())
+    );
   }
   if (form.category === 'BGV') return 'BGV form';
   if (form.category === 'POLICE_VERIFICATION') return 'PCC form';

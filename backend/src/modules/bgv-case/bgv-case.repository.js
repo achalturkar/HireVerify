@@ -5,26 +5,87 @@ const { getOverallVerificationStatus } = require('./bgv-report.generator');
 
 const create = (data) => prisma.bGVCase.create({ data });
 
-const findById = (id, companyId) => prisma.bGVCase.findFirst({
-  where: { id, companyId },
-  include: {
-    candidate: { select: { id: true, candidateCode: true, fullName: true, firstName: true, middleName: true, lastName: true, email: true, phone: true, gender: true, dateOfBirth: true, currentAddress: true, permanentAddress: true } },
-    client: { select: { id: true, name: true, logoUrl: true, reportShowCompanyBranding: true, reportShowClientBranding: true, clientCode: true, contactEmail: true, company: { select: { name: true, contactEmail: true, shortCode: true, primaryColor: true, logoUrl: true, signatureUrl: true, stampUrl: true, address: true } } } },
-    subclient: { select: { id: true, name: true, clientCode: true } },
-    checks: { include: { documents: true, checkType: { select: { label: true } } } },
-    consents: {
-      where: { consentType: 'BGV_CONSENT' },
-      select: { consentType: true, consentGiven: true, revokedAt: true, consentedAt: true, createdAt: true },
-      orderBy: { createdAt: 'desc' },
+const findById = (id, companyId) =>
+  prisma.bGVCase.findFirst({
+    where: { id, companyId },
+    include: {
+      candidate: {
+        select: {
+          id: true,
+          candidateCode: true,
+          fullName: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          email: true,
+          phone: true,
+          gender: true,
+          dateOfBirth: true,
+          currentAddress: true,
+          permanentAddress: true,
+        },
+      },
+      client: {
+        select: {
+          id: true,
+          name: true,
+          logoUrl: true,
+          reportShowCompanyBranding: true,
+          reportShowClientBranding: true,
+          reportAttachmentsPerPage: true,
+          clientCode: true,
+          contactEmail: true,
+          company: {
+            select: {
+              name: true,
+              contactEmail: true,
+              shortCode: true,
+              primaryColor: true,
+              logoUrl: true,
+              signatureUrl: true,
+              stampUrl: true,
+              address: true,
+            },
+          },
+        },
+      },
+      subclient: { select: { id: true, name: true, clientCode: true } },
+      checks: { include: { documents: true, checkType: { select: { label: true } } } },
+      consents: {
+        where: { consentType: 'BGV_CONSENT' },
+        select: {
+          consentType: true,
+          consentGiven: true,
+          revokedAt: true,
+          consentedAt: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      },
+      events: { orderBy: { createdAt: 'desc' }, take: 50 },
+      report: { select: { id: true, reportNumber: true, status: true, overallResult: true } },
     },
-    events: { orderBy: { createdAt: 'desc' }, take: 50 },
-    report: { select: { id: true, reportNumber: true, status: true, overallResult: true } },
-  },
-});
+  });
 
 const findByCaseNumber = (caseNumber) => prisma.bGVCase.findUnique({ where: { caseNumber } });
 
-const list = async ({ companyId, clientId, subclientId, candidateId, status, overallResult, search, initiatedFrom, initiatedTo, completedFrom, completedTo, skip, limit, sortBy, sortOrder }) => {
+const list = async ({
+  companyId,
+  clientId,
+  subclientId,
+  candidateId,
+  status,
+  overallResult,
+  search,
+  initiatedFrom,
+  initiatedTo,
+  completedFrom,
+  completedTo,
+  skip,
+  limit,
+  sortBy,
+  sortOrder,
+}) => {
   const where = {
     companyId,
     ...(clientId ? { clientId } : {}),
@@ -32,26 +93,79 @@ const list = async ({ companyId, clientId, subclientId, candidateId, status, ove
     ...(candidateId ? { candidateId } : {}),
     ...(status ? { status } : {}),
     ...(overallResult ? { overallResult } : {}),
-    ...((initiatedFrom || initiatedTo) ? { initiatedAt: { ...(initiatedFrom ? { gte: new Date(initiatedFrom) } : {}), ...(initiatedTo ? { lt: new Date(new Date(initiatedTo).getTime() + 24 * 60 * 60 * 1000) } : {}) } } : {}),
-    ...((completedFrom || completedTo) ? { completedAt: { ...(completedFrom ? { gte: new Date(completedFrom) } : {}), ...(completedTo ? { lt: new Date(new Date(completedTo).getTime() + 24 * 60 * 60 * 1000) } : {}) } } : {}),
-    ...(search ? { OR: [
-      { caseNumber: { contains: search, mode: 'insensitive' } },
-      { clientReference: { contains: search, mode: 'insensitive' } },
-      { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
-      { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
-    ] } : {}),
+    ...(initiatedFrom || initiatedTo
+      ? {
+          initiatedAt: {
+            ...(initiatedFrom ? { gte: new Date(initiatedFrom) } : {}),
+            ...(initiatedTo
+              ? { lt: new Date(new Date(initiatedTo).getTime() + 24 * 60 * 60 * 1000) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(completedFrom || completedTo
+      ? {
+          completedAt: {
+            ...(completedFrom ? { gte: new Date(completedFrom) } : {}),
+            ...(completedTo
+              ? { lt: new Date(new Date(completedTo).getTime() + 24 * 60 * 60 * 1000) }
+              : {}),
+          },
+        }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { caseNumber: { contains: search, mode: 'insensitive' } },
+            { clientReference: { contains: search, mode: 'insensitive' } },
+            { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
+            { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
   };
   const [items, total] = await Promise.all([
     prisma.bGVCase.findMany({
-      where, skip, take: limit, orderBy: { [sortBy]: sortOrder },
+      where,
+      skip,
+      take: limit,
+      orderBy: { [sortBy]: sortOrder },
       include: {
-        candidate: { select: { id: true, candidateCode: true, fullName: true, firstName: true, middleName: true, lastName: true, email: true } },
+        candidate: {
+          select: {
+            id: true,
+            candidateCode: true,
+            fullName: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            email: true,
+          },
+        },
         client: { select: { id: true, name: true, clientCode: true, contactEmail: true } },
         subclient: { select: { id: true, name: true, clientCode: true } },
-        checks: { select: { type: true, status: true, checkType: { select: { label: true } }, result: true, resultData: true, remarks: true, documents: { select: { id: true } } } },
+        checks: {
+          select: {
+            type: true,
+            status: true,
+            checkType: { select: { label: true } },
+            result: true,
+            resultData: true,
+            remarks: true,
+            documents: { select: { id: true } },
+          },
+        },
         consents: {
           where: { consentType: 'BGV_CONSENT' },
-          select: { consentType: true, consentGiven: true, revokedAt: true, consentedAt: true, createdAt: true, consentVersion: true, consentText: true },
+          select: {
+            consentType: true,
+            consentGiven: true,
+            revokedAt: true,
+            consentedAt: true,
+            createdAt: true,
+            consentVersion: true,
+            consentText: true,
+          },
           orderBy: { createdAt: 'desc' },
           take: 1,
         },
@@ -81,4 +195,13 @@ const remove = (id) => prisma.bGVCase.delete({ where: { id } });
 
 const createEvent = (data) => prisma.verificationEvent.create({ data });
 
-module.exports = { create, findById, findByCaseNumber, list, update, updateMeta, remove, createEvent };
+module.exports = {
+  create,
+  findById,
+  findByCaseNumber,
+  list,
+  update,
+  updateMeta,
+  remove,
+  createEvent,
+};

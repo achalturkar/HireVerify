@@ -8,7 +8,13 @@ const service = require('./role.service');
 
 const createRole = asyncHandler(async (req, res) => {
   const role = await service.create({ currentUser: req.user, payload: req.body });
-  await writeAudit({ req, action: 'roles.create', entity: 'Role', entityId: role.id, metadata: { name: role.name } });
+  await writeAudit({
+    req,
+    action: 'roles.create',
+    entity: 'Role',
+    entityId: role.id,
+    metadata: { name: role.name },
+  });
   return created(res, { message: 'Role created', data: role });
 });
 
@@ -31,7 +37,11 @@ const listRoles = asyncHandler(async (req, res) => {
 });
 
 const updateRole = asyncHandler(async (req, res) => {
-  const role = await service.update({ currentUser: req.user, id: req.params.id, payload: req.body });
+  const role = await service.update({
+    currentUser: req.user,
+    id: req.params.id,
+    payload: req.body,
+  });
   await writeAudit({ req, action: 'roles.update', entity: 'Role', entityId: role.id });
   return success(res, { message: 'Role updated', data: role });
 });

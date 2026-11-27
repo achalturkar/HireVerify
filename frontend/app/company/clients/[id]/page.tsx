@@ -4,15 +4,69 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import {
-  ArrowLeft, BarChart3, ChevronLeft, ChevronRight, Download, Eye, FileCheck2, FileText, Globe, Mail, Pencil, Phone, Receipt, Users, MapPin, Power, PowerOff, ShieldCheck, UserPlus, Trash2, Building2, SlidersHorizontal, Plus, Check, X, Search,
+  ArrowLeft,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  FileCheck2,
+  FileText,
+  Globe,
+  Mail,
+  Pencil,
+  Phone,
+  Receipt,
+  Users,
+  MapPin,
+  Power,
+  PowerOff,
+  ShieldCheck,
+  UserPlus,
+  Trash2,
+  Building2,
+  SlidersHorizontal,
+  Plus,
+  Check,
+  X,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
 import { getReportVerificationStatus, getVerificationStatus } from '@/src/lib/verification-status';
 import { formatCandidateName } from '@/src/lib/candidate-name';
 import { candidateStatusLabel, candidateStatusOptions } from '@/src/lib/candidate-status';
-import { getClient, updateClient, uploadCandidateFormTemplate, updateCandidateFormTemplate, removeCandidateFormTemplate, downloadCandidateFormTemplate, activateClient, inactivateClient, listClientPortalUsers, inviteClientPortalUser, updateClientPortalUser, revokeClientPortalUser, listSubclients, createSubclient, updateSubclient, deleteSubclient, ApiError as ClientApiError } from '@/src/lib/api/clients';
-import { listCandidates, exportCandidates, createCandidate, sendCandidatePortalLink, ApiError as CandidateApiError } from '@/src/lib/api/candidates';
-import { ApiError as BGVApiError, downloadBGVReport, listBGVCases, listVerificationCheckTypes } from '@/src/lib/api/bgv';
+import {
+  getClient,
+  updateClient,
+  uploadCandidateFormTemplate,
+  updateCandidateFormTemplate,
+  removeCandidateFormTemplate,
+  downloadCandidateFormTemplate,
+  activateClient,
+  inactivateClient,
+  listClientPortalUsers,
+  inviteClientPortalUser,
+  updateClientPortalUser,
+  revokeClientPortalUser,
+  listSubclients,
+  createSubclient,
+  updateSubclient,
+  deleteSubclient,
+  ApiError as ClientApiError,
+} from '@/src/lib/api/clients';
+import {
+  listCandidates,
+  exportCandidates,
+  createCandidate,
+  sendCandidatePortalLink,
+  ApiError as CandidateApiError,
+} from '@/src/lib/api/candidates';
+import {
+  ApiError as BGVApiError,
+  downloadBGVReport,
+  listBGVCases,
+  listVerificationCheckTypes,
+} from '@/src/lib/api/bgv';
 import type { BGVCase, VerificationCheckType, VerificationType } from '@/src/types/bgv';
 import { downloadInvoicePdf, InvoiceApiError, listInvoices } from '@/src/lib/api/invoices';
 import type { Invoice } from '@/src/lib/api/invoices';
@@ -20,16 +74,56 @@ import ClientFormModal from '@/src/components/layout/company/client/ClientFormMo
 import ClientConfirmDialog from '@/src/components/layout/company/client/ClientConfirmDialog';
 import ClientAnalyticsPanel from '@/src/components/layout/company/client/ClientAnalyticsPanel';
 import CandidateFormModal from '@/src/components/layout/company/candidate/CandidateFormModal';
-import { CANDIDATE_ADDRESS_DOCUMENT_TYPES, CANDIDATE_EDUCATION_DOCUMENT_TYPES, CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES, CANDIDATE_FORM_REQUIRED_FIELD_GROUPS, CANDIDATE_FORM_SECTION_OPTIONS, CANDIDATE_IDENTITY_FIELDS, DEFAULT_CANDIDATE_FORM_CONFIG } from '@/src/types/client';
+import {
+  CANDIDATE_ADDRESS_DOCUMENT_TYPES,
+  CANDIDATE_EDUCATION_DOCUMENT_TYPES,
+  CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
+  CANDIDATE_FORM_REQUIRED_FIELD_GROUPS,
+  CANDIDATE_FORM_SECTION_OPTIONS,
+  CANDIDATE_IDENTITY_FIELDS,
+  CANDIDATE_REFERENCE_FIELDS,
+  DEFAULT_CANDIDATE_FORM_CONFIG,
+} from '@/src/types/client';
 import { setClientPortalScope } from '@/src/lib/api/client-portal';
-import type { CandidateCustomForm, CandidateCustomFormCategory, CandidateEmploymentFieldKey, CandidateFormConfig, CandidateFormRequiredFieldKey, CandidateIdentityFieldKey, Client, ClientFormValues, ClientPortalAccountMethod, ClientPortalPermission, ClientPortalUser } from '@/src/types/client';
-import type { Candidate, CandidateFormValues, CandidateStatus, PaginationMeta } from '@/src/types/candidate';
+import type {
+  CandidateCustomForm,
+  CandidateCustomFormCategory,
+  CandidateEmploymentFieldKey,
+  CandidateFormConfig,
+  CandidateFormRequiredFieldKey,
+  CandidateIdentityFieldKey,
+  CandidateReferenceFieldKey,
+  Client,
+  ClientFormValues,
+  ClientPortalAccountMethod,
+  ClientPortalPermission,
+  ClientPortalUser,
+} from '@/src/types/client';
+import type {
+  Candidate,
+  CandidateFormValues,
+  CandidateStatus,
+  PaginationMeta,
+} from '@/src/types/candidate';
 
 const PAGE_SIZE = 10;
 const CANDIDATE_STATUSES: CandidateStatus[] = candidateStatusOptions;
-const candidateRequiredFieldsFor = (key: typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS[number]['key']) =>
-  CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === key)?.fields ?? [];
-type TabKey = 'overview' | 'analytics' | 'billing' | 'subclients' | 'candidates' | 'cases' | 'reports' | 'invoices' | 'report-branding' | 'candidate-form' | 'portal-access' | 'client-portal';
+const candidateRequiredFieldsFor = (
+  key: (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number]['key'],
+) => CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === key)?.fields ?? [];
+type TabKey =
+  | 'overview'
+  | 'analytics'
+  | 'billing'
+  | 'subclients'
+  | 'candidates'
+  | 'cases'
+  | 'reports'
+  | 'invoices'
+  | 'report-branding'
+  | 'candidate-form'
+  | 'portal-access'
+  | 'client-portal';
 const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
   { key: 'overview', label: 'Overview', icon: Users },
   { key: 'analytics', label: 'Analytics', icon: BarChart3 },
@@ -46,16 +140,46 @@ const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
 ];
 type SubclientCheckDraft = { checkType: VerificationType };
 type SubclientDraft = {
-  name: string; clientCode: string; industry: string; contactName: string; contactEmail: string; contactPhone: string;
-  supportEmail: string; supportPhone: string;
-  gstNumber: string; panNumber: string; addressLine1: string; addressLine2: string; city: string; state: string;
-  country: string; postalCode: string; status: 'ACTIVE' | 'INACTIVE'; serviceRates: SubclientCheckDraft[]; packageRate: string;
+  name: string;
+  clientCode: string;
+  industry: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  supportEmail: string;
+  supportPhone: string;
+  gstNumber: string;
+  panNumber: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  state: string;
+  country: string;
+  postalCode: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  serviceRates: SubclientCheckDraft[];
+  packageRate: string;
 };
 const emptySubclientDraft = (): SubclientDraft => ({
-  name: '', clientCode: '', industry: '', contactName: '', contactEmail: '', contactPhone: '',
-  supportEmail: '', supportPhone: '',
-  gstNumber: '', panNumber: '', addressLine1: '', addressLine2: '', city: '', state: '',
-  country: '', postalCode: '', status: 'ACTIVE', serviceRates: [], packageRate: '',
+  name: '',
+  clientCode: '',
+  industry: '',
+  contactName: '',
+  contactEmail: '',
+  contactPhone: '',
+  supportEmail: '',
+  supportPhone: '',
+  gstNumber: '',
+  panNumber: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  country: '',
+  postalCode: '',
+  status: 'ACTIVE',
+  serviceRates: [],
+  packageRate: '',
 });
 
 function CandidateFormPreviewFields({ title, fields }: { title: string; fields: string[] }) {
@@ -68,35 +192,104 @@ function CandidateFormPreviewFields({ title, fields }: { title: string; fields: 
             const required = field.endsWith(' *') || field.endsWith(' · required');
             const label = required ? field.replace(/(?: \*| · required)$/, '') : field;
             return (
-              <div key={field} className="rounded-md border border-[var(--border)] bg-white px-3 py-2 text-[10px] text-[var(--muted)]">
-                {label}{required && <><span className="ml-1 font-bold text-red-600">*</span><span className="sr-only"> required</span></>}
+              <div
+                key={field}
+                className="rounded-md border border-[var(--border)] bg-white px-3 py-2 text-[10px] text-[var(--muted)]"
+              >
+                {label}
+                {required && (
+                  <>
+                    <span className="ml-1 font-bold text-red-600">*</span>
+                    <span className="sr-only"> required</span>
+                  </>
+                )}
               </div>
             );
           })}
         </div>
       ) : (
-        <p className="rounded-lg border border-dashed border-[var(--border)] bg-white p-3 text-xs text-[var(--muted)]">No fields or forms are enabled in this section.</p>
+        <p className="rounded-lg border border-dashed border-[var(--border)] bg-white p-3 text-xs text-[var(--muted)]">
+          No fields or forms are enabled in this section.
+        </p>
       )}
     </div>
   );
 }
 
-const PORTAL_PERMISSION_OPTIONS: { key: ClientPortalPermission; label: string; description: string }[] = [
-  { key: 'clientportal.candidates.view', label: 'View candidates', description: 'View candidate names, references and contact details.' },
-  { key: 'clientportal.candidates.pdf.download', label: 'Download candidate PDFs', description: 'Download candidate profiles and their uploaded document register. Also enables candidate viewing.' },
-  { key: 'clientportal.candidates.create', label: 'Create candidates', description: 'Add candidate records. Also enables candidate viewing.' },
-  { key: 'clientportal.candidates.update', label: 'Update candidates', description: 'Edit candidate contact details. Also enables candidate viewing.' },
-  { key: 'clientportal.candidates.invite', label: 'Invite candidates', description: 'Send candidates a secure link to complete their profile. Also enables candidate viewing.' },
-  { key: 'clientportal.candidates.portal.manage', label: 'Manage candidate portal access', description: 'Lock and unlock candidate portal links. Also enables candidate viewing.' },
-  { key: 'clientportal.subclients.view', label: 'View subclients', description: 'View the client’s subclients, configured package checks, and package rates.' },
-  { key: 'clientportal.subclients.manage', label: 'Manage subclients', description: 'Add subclients and configure their package checks and rates. Also enables subclient viewing.' },
-  { key: 'clientportal.cases.view', label: 'View case progress', description: 'View BGV case numbers, statuses and outcomes.' },
-  { key: 'clientportal.invoices.view', label: 'View invoices', description: 'View issued invoices, payment status, amounts, and download invoice PDFs.' },
-  { key: 'clientportal.reports.view', label: 'View completed reports', description: 'View completed report listings.' },
-  { key: 'clientportal.reports.download', label: 'Download reports', description: 'Download completed PDFs. Also enables report listing.' },
+const PORTAL_PERMISSION_OPTIONS: {
+  key: ClientPortalPermission;
+  label: string;
+  description: string;
+}[] = [
+  {
+    key: 'clientportal.candidates.view',
+    label: 'View candidates',
+    description: 'View candidate names, references and contact details.',
+  },
+  {
+    key: 'clientportal.candidates.pdf.download',
+    label: 'Download candidate PDFs',
+    description:
+      'Download candidate profiles and their uploaded document register. Also enables candidate viewing.',
+  },
+  {
+    key: 'clientportal.candidates.create',
+    label: 'Create candidates',
+    description: 'Add candidate records. Also enables candidate viewing.',
+  },
+  {
+    key: 'clientportal.candidates.update',
+    label: 'Update candidates',
+    description: 'Edit candidate contact details. Also enables candidate viewing.',
+  },
+  {
+    key: 'clientportal.candidates.invite',
+    label: 'Invite candidates',
+    description:
+      'Send candidates a secure link to complete their profile. Also enables candidate viewing.',
+  },
+  {
+    key: 'clientportal.candidates.portal.manage',
+    label: 'Manage candidate portal access',
+    description: 'Lock and unlock candidate portal links. Also enables candidate viewing.',
+  },
+  {
+    key: 'clientportal.subclients.view',
+    label: 'View subclients',
+    description: 'View the client’s subclients, configured package checks, and package rates.',
+  },
+  {
+    key: 'clientportal.subclients.manage',
+    label: 'Manage subclients',
+    description:
+      'Add subclients and configure their package checks and rates. Also enables subclient viewing.',
+  },
+  {
+    key: 'clientportal.cases.view',
+    label: 'View case progress',
+    description: 'View BGV case numbers, statuses and outcomes.',
+  },
+  {
+    key: 'clientportal.invoices.view',
+    label: 'View invoices',
+    description: 'View issued invoices, payment status, amounts, and download invoice PDFs.',
+  },
+  {
+    key: 'clientportal.reports.view',
+    label: 'View completed reports',
+    description: 'View completed report listings.',
+  },
+  {
+    key: 'clientportal.reports.download',
+    label: 'Download reports',
+    description: 'Download completed PDFs. Also enables report listing.',
+  },
 ];
 
-function togglePermissionSelection(current: ClientPortalPermission[], permission: ClientPortalPermission) {
+function togglePermissionSelection(
+  current: ClientPortalPermission[],
+  permission: ClientPortalPermission,
+) {
   if (current.includes(permission)) {
     const removed = new Set([permission]);
     if (permission === 'clientportal.candidates.view') {
@@ -107,11 +300,18 @@ function togglePermissionSelection(current: ClientPortalPermission[], permission
       removed.add('clientportal.candidates.pdf.download');
     }
     if (permission === 'clientportal.reports.view') removed.add('clientportal.reports.download');
-    if (permission === 'clientportal.subclients.view') removed.add('clientportal.subclients.manage');
+    if (permission === 'clientportal.subclients.view')
+      removed.add('clientportal.subclients.manage');
     return current.filter((item) => !removed.has(item));
   }
   const next = [...current, permission];
-  if (permission === 'clientportal.candidates.create' || permission === 'clientportal.candidates.update' || permission === 'clientportal.candidates.invite' || permission === 'clientportal.candidates.portal.manage' || permission === 'clientportal.candidates.pdf.download') {
+  if (
+    permission === 'clientportal.candidates.create' ||
+    permission === 'clientportal.candidates.update' ||
+    permission === 'clientportal.candidates.invite' ||
+    permission === 'clientportal.candidates.portal.manage' ||
+    permission === 'clientportal.candidates.pdf.download'
+  ) {
     next.push('clientportal.candidates.view');
   }
   if (permission === 'clientportal.reports.download') next.push('clientportal.reports.view');
@@ -120,19 +320,38 @@ function togglePermissionSelection(current: ClientPortalPermission[], permission
 }
 const RECORD_PAGE_SIZE = 10;
 const currencyLabel = (value: number | string, currency: string) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(value || 0));
-const dateLabel = (value?: string | null) => value ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(
+    Number(value || 0),
+  );
+const dateLabel = (value?: string | null) =>
+  value
+    ? new Date(value).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '—';
 const invoiceDateLabel = (value: string) => {
   const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (dateOnly) return `${dateOnly[3]}/${dateOnly[2]}/${dateOnly[1]}`;
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? '—'
-    : new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+    : new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }).format(date);
 };
 
 function initials(name: string) {
-  return name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
 }
 
 export default function ClientDetailPage() {
@@ -163,7 +382,12 @@ export default function ClientDetailPage() {
   const [togglingStatus, setTogglingStatus] = useState(false);
 
   const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [candidatesMeta, setCandidatesMeta] = useState<PaginationMeta>({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 });
+  const [candidatesMeta, setCandidatesMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
   const [candidatesPage, setCandidatesPage] = useState(1);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
@@ -205,16 +429,25 @@ export default function ClientDetailPage() {
   const [portalUsers, setPortalUsers] = useState<ClientPortalUser[]>([]);
   const [portalUsersLoading, setPortalUsersLoading] = useState(false);
   const [portalUsersError, setPortalUsersError] = useState<string | null>(null);
-  const [portalUserPermissionDrafts, setPortalUserPermissionDrafts] = useState<Record<string, ClientPortalPermission[]>>({});
+  const [portalUserPermissionDrafts, setPortalUserPermissionDrafts] = useState<
+    Record<string, ClientPortalPermission[]>
+  >({});
   const [portalUserEditingId, setPortalUserEditingId] = useState<string | null>(null);
-  const [portalUserEditDraft, setPortalUserEditDraft] = useState({ firstName: '', lastName: '', email: '', password: '', passwordConfirm: '' });
+  const [portalUserEditDraft, setPortalUserEditDraft] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    passwordConfirm: '',
+  });
   const [portalUserEditError, setPortalUserEditError] = useState<string | null>(null);
   const [portalUserEditSaving, setPortalUserEditSaving] = useState(false);
   const [portalInviteSubmitting, setPortalInviteSubmitting] = useState(false);
   const [portalInviteError, setPortalInviteError] = useState<string | null>(null);
   const [portalInviteSuccess, setPortalInviteSuccess] = useState<string | null>(null);
   const [portalInvite, setPortalInvite] = useState({ firstName: '', lastName: '', email: '' });
-  const [portalAccountMethod, setPortalAccountMethod] = useState<ClientPortalAccountMethod>('INVITATION');
+  const [portalAccountMethod, setPortalAccountMethod] =
+    useState<ClientPortalAccountMethod>('INVITATION');
   const [portalPassword, setPortalPassword] = useState('');
   const [portalPasswordConfirm, setPortalPasswordConfirm] = useState('');
   const [portalInvitePermissions, setPortalInvitePermissions] = useState<ClientPortalPermission[]>([
@@ -224,7 +457,9 @@ export default function ClientDetailPage() {
   const [reportBrandingSaving, setReportBrandingSaving] = useState(false);
   const [reportBrandingError, setReportBrandingError] = useState<string | null>(null);
   const [reportBrandingSaved, setReportBrandingSaved] = useState(false);
-  const [candidateFormConfig, setCandidateFormConfig] = useState<CandidateFormConfig>(DEFAULT_CANDIDATE_FORM_CONFIG);
+  const [candidateFormConfig, setCandidateFormConfig] = useState<CandidateFormConfig>(
+    DEFAULT_CANDIDATE_FORM_CONFIG,
+  );
   const [candidateFormTargetId, setCandidateFormTargetId] = useState('');
   const [candidateFormSaving, setCandidateFormSaving] = useState(false);
   const [candidateFormError, setCandidateFormError] = useState<string | null>(null);
@@ -236,11 +471,15 @@ export default function ClientDetailPage() {
   const [candidateTemplateRequired, setCandidateTemplateRequired] = useState(true);
   const [candidateTemplateFile, setCandidateTemplateFile] = useState<File | null>(null);
   const candidateTemplateFileRef = useRef<HTMLInputElement>(null);
-  const [candidateTemplateDownloading, setCandidateTemplateDownloading] = useState<string | null>(null);
+  const [candidateTemplateDownloading, setCandidateTemplateDownloading] = useState<string | null>(
+    null,
+  );
   const [candidateTemplateViewing, setCandidateTemplateViewing] = useState<string | null>(null);
-  const [candidateTemplateEditing, setCandidateTemplateEditing] = useState<CandidateCustomForm | null>(null);
+  const [candidateTemplateEditing, setCandidateTemplateEditing] =
+    useState<CandidateCustomForm | null>(null);
   const [candidateTemplateEditName, setCandidateTemplateEditName] = useState('');
-  const [candidateTemplateEditCategory, setCandidateTemplateEditCategory] = useState<CandidateCustomFormCategory>('BGV');
+  const [candidateTemplateEditCategory, setCandidateTemplateEditCategory] =
+    useState<CandidateCustomFormCategory>('BGV');
   const [candidateTemplateEditFile, setCandidateTemplateEditFile] = useState<File | null>(null);
 
   const loadClient = useCallback(async () => {
@@ -248,7 +487,10 @@ export default function ClientDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loaded, availableTypes] = await Promise.all([getClient(id, accessToken), listVerificationCheckTypes(accessToken)]);
+      const [loaded, availableTypes] = await Promise.all([
+        getClient(id, accessToken),
+        listVerificationCheckTypes(accessToken),
+      ]);
       setClient(loaded);
       setCheckTypes(availableTypes);
       setCandidateFormConfig(loaded.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG);
@@ -260,7 +502,9 @@ export default function ClientDetailPage() {
   }, [id, accessToken]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void loadClient(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadClient();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [loadClient]);
 
@@ -275,7 +519,14 @@ export default function ClientDetailPage() {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [updateTabScrollControls, canManageAccess, candidatesMeta.total, casesTotal, reportsTotal, invoicesTotal]);
+  }, [
+    updateTabScrollControls,
+    canManageAccess,
+    candidatesMeta.total,
+    casesTotal,
+    reportsTotal,
+    invoicesTotal,
+  ]);
 
   const loadPortalUsers = useCallback(async () => {
     if (!id || !canManageAccess) return;
@@ -284,7 +535,9 @@ export default function ClientDetailPage() {
     try {
       setPortalUsers(await listClientPortalUsers(id, accessToken));
     } catch (err) {
-      setPortalUsersError(err instanceof ClientApiError ? err.message : 'Could not load client portal users.');
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not load client portal users.',
+      );
     } finally {
       setPortalUsersLoading(false);
     }
@@ -292,24 +545,37 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (tab !== 'portal-access') return;
-    const timer = window.setTimeout(() => { void loadPortalUsers(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadPortalUsers();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadPortalUsers]);
 
-  const saveReportBranding = async (showCompany: boolean, showClient: boolean) => {
+  const saveReportBranding = async (
+    showCompany: boolean,
+    showClient: boolean,
+    attachmentsPerPage: 1 | 2,
+  ) => {
     if (!client) return;
     setReportBrandingSaving(true);
     setReportBrandingError(null);
     setReportBrandingSaved(false);
     try {
-      const updated = await updateClient(client.id, {
-        reportShowCompanyBranding: showCompany,
-        reportShowClientBranding: showClient,
-      }, accessToken);
+      const updated = await updateClient(
+        client.id,
+        {
+          reportShowCompanyBranding: showCompany,
+          reportShowClientBranding: showClient,
+          reportAttachmentsPerPage: attachmentsPerPage,
+        },
+        accessToken,
+      );
       setClient(updated);
       setReportBrandingSaved(true);
     } catch (err) {
-      setReportBrandingError(err instanceof ClientApiError ? err.message : 'Could not save report branding.');
+      setReportBrandingError(
+        err instanceof ClientApiError ? err.message : 'Could not save report branding.',
+      );
     } finally {
       setReportBrandingSaving(false);
     }
@@ -322,8 +588,15 @@ export default function ClientDetailPage() {
     setCandidateFormSaved(false);
     try {
       if (candidateFormTargetId) {
-        const updated = await updateSubclient(client.id, candidateFormTargetId, { candidateFormConfig }, accessToken);
-        setSubclients((current) => current.map((subclient) => subclient.id === updated.id ? updated : subclient));
+        const updated = await updateSubclient(
+          client.id,
+          candidateFormTargetId,
+          { candidateFormConfig },
+          accessToken,
+        );
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
         setCandidateFormConfig(updated.candidateFormConfig);
       } else {
         const updated = await updateClient(client.id, { candidateFormConfig }, accessToken);
@@ -332,13 +605,21 @@ export default function ClientDetailPage() {
       }
       setCandidateFormSaved(true);
     } catch (saveError) {
-      setCandidateFormError(saveError instanceof ClientApiError ? saveError.message : 'Could not save candidate form settings.');
+      setCandidateFormError(
+        saveError instanceof ClientApiError
+          ? saveError.message
+          : 'Could not save candidate form settings.',
+      );
     } finally {
       setCandidateFormSaving(false);
     }
   };
 
-  const updateCandidateFormField = (key: CandidateIdentityFieldKey, property: 'enabled' | 'required' | 'documentRequired', value: boolean) => {
+  const updateCandidateFormField = (
+    key: CandidateIdentityFieldKey,
+    property: 'enabled' | 'required' | 'documentRequired',
+    value: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => {
       const existing = current[key];
@@ -349,18 +630,54 @@ export default function ClientDetailPage() {
     });
   };
 
-  const updateCandidateFormSection = (key: keyof CandidateFormConfig['sections'], enabled: boolean) => {
+  const updateCandidateFormSection = (
+    key: keyof CandidateFormConfig['sections'],
+    enabled: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
       sections: { ...current.sections, [key]: { enabled } },
       ...(key === 'address' && !enabled
-        ? { address: { ...current.address, showVerificationLocationSelector: false, verificationLocations: [] } }
+        ? {
+            address: {
+              ...current.address,
+              showVerificationLocationSelector: false,
+              verificationLocations: [],
+            },
+          }
         : {}),
     }));
   };
 
-  const updateCandidateFieldRequirement = (key: CandidateFormRequiredFieldKey, required: boolean) => {
+  const updateReferenceField = (
+    key: CandidateReferenceFieldKey,
+    property: 'enabled' | 'required' | 'label',
+    value: boolean | string,
+  ) => {
+    setCandidateFormSaved(false);
+    setCandidateFormConfig((current) => {
+      const field = current.referenceFields[key];
+      if (property === 'enabled' && value === false) {
+        return {
+          ...current,
+          referenceFields: {
+            ...current.referenceFields,
+            [key]: { ...field, enabled: false, required: false },
+          },
+        };
+      }
+      return {
+        ...current,
+        referenceFields: { ...current.referenceFields, [key]: { ...field, [property]: value } },
+      };
+    });
+  };
+
+  const updateCandidateFieldRequirement = (
+    key: CandidateFormRequiredFieldKey,
+    required: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
@@ -368,7 +685,11 @@ export default function ClientDetailPage() {
     }));
   };
 
-  const updateEmploymentFieldRequirement = (employerType: 'current' | 'past', key: CandidateEmploymentFieldKey, required: boolean) => {
+  const updateEmploymentFieldRequirement = (
+    employerType: 'current' | 'past',
+    key: CandidateEmploymentFieldKey,
+    required: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
@@ -379,7 +700,16 @@ export default function ClientDetailPage() {
     }));
   };
 
-  const updateCandidateAddressField = (key: 'showVerificationLocationSelector' | 'currentAddressEnabled' | 'currentAddressRequired' | 'permanentAddressEnabled' | 'permanentAddressRequired' | 'requireAnyDocument', value: boolean) => {
+  const updateCandidateAddressField = (
+    key:
+      | 'showVerificationLocationSelector'
+      | 'currentAddressEnabled'
+      | 'currentAddressRequired'
+      | 'permanentAddressEnabled'
+      | 'permanentAddressRequired'
+      | 'requireAnyDocument',
+    value: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
@@ -388,21 +718,36 @@ export default function ClientDetailPage() {
         [key]: value,
         ...((key === 'currentAddressEnabled' || key === 'permanentAddressEnabled') && !value
           ? {
-            verificationLocations: (current.address.verificationLocations ?? [])
-              .filter((location) => location !== (key === 'currentAddressEnabled' ? 'current' : 'permanent')),
-          }
+              verificationLocations: (current.address.verificationLocations ?? []).filter(
+                (location) =>
+                  location !== (key === 'currentAddressEnabled' ? 'current' : 'permanent'),
+              ),
+            }
           : {}),
-        ...(key === 'requireAnyDocument' && value && !current.address.documents.some((document) => document.enabled)
-          ? { documents: current.address.documents.map((document, index) => index === 0 ? { ...document, enabled: true } : document) }
+        ...(key === 'requireAnyDocument' &&
+        value &&
+        !current.address.documents.some((document) => document.enabled)
+          ? {
+              documents: current.address.documents.map((document, index) =>
+                index === 0 ? { ...document, enabled: true } : document,
+              ),
+            }
           : {}),
         ...((key === 'currentAddressEnabled' || key === 'permanentAddressEnabled') && !value
-          ? { [key === 'currentAddressEnabled' ? 'currentAddressRequired' : 'permanentAddressRequired']: false }
+          ? {
+              [key === 'currentAddressEnabled'
+                ? 'currentAddressRequired'
+                : 'permanentAddressRequired']: false,
+            }
           : {}),
       },
     }));
   };
 
-  const updateAddressVerificationLocation = (location: 'current' | 'permanent', enabled: boolean) => {
+  const updateAddressVerificationLocation = (
+    location: 'current' | 'permanent',
+    enabled: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => {
       const verificationLocations = new Set(current.address.verificationLocations ?? []);
@@ -410,48 +755,77 @@ export default function ClientDetailPage() {
       else verificationLocations.delete(location);
       const documents = current.address.documents.some((document) => document.enabled)
         ? current.address.documents
-        : current.address.documents.map((document, index) => index === 0 ? { ...document, enabled: true } : document);
+        : current.address.documents.map((document, index) =>
+            index === 0 ? { ...document, enabled: true } : document,
+          );
       return {
         ...current,
         address: {
           ...current.address,
           verificationLocations: [...verificationLocations],
-          showVerificationLocationSelector: verificationLocations.size > 0
-            ? false
-            : current.address.showVerificationLocationSelector,
+          showVerificationLocationSelector:
+            verificationLocations.size > 0
+              ? false
+              : current.address.showVerificationLocationSelector,
           documents,
         },
       };
     });
   };
 
-  const updateAddressDocument = (type: string, property: 'enabled' | 'required', value: boolean) => {
+  const updateAddressDocument = (
+    type: string,
+    property: 'enabled' | 'required',
+    value: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
       address: {
         ...current.address,
-        documents: current.address.documents.map((document) => document.type === type
-          ? { ...document, [property]: value, ...(property === 'enabled' && !value ? { required: false } : {}) }
-          : document),
-        ...(property === 'enabled' && !value && current.address.requireAnyDocument
-          && current.address.documents.filter((document) => document.type !== type).every((document) => !document.enabled)
+        documents: current.address.documents.map((document) =>
+          document.type === type
+            ? {
+                ...document,
+                [property]: value,
+                ...(property === 'enabled' && !value ? { required: false } : {}),
+              }
+            : document,
+        ),
+        ...(property === 'enabled' &&
+        !value &&
+        current.address.requireAnyDocument &&
+        current.address.documents
+          .filter((document) => document.type !== type)
+          .every((document) => !document.enabled)
           ? { requireAnyDocument: false }
           : {}),
       },
     }));
   };
 
-  const updateEmploymentDocument = (type: string, property: 'enabled' | 'required', value: boolean) => {
+  const updateEmploymentDocument = (
+    type: string,
+    property: 'enabled' | 'required',
+    value: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => {
-      const employmentDocuments = current.employmentDocuments.map((document) => document.type === type
-        ? { ...document, [property]: value, ...(property === 'enabled' && !value ? { required: false } : {}) }
-        : document);
+      const employmentDocuments = current.employmentDocuments.map((document) =>
+        document.type === type
+          ? {
+              ...document,
+              [property]: value,
+              ...(property === 'enabled' && !value ? { required: false } : {}),
+            }
+          : document,
+      );
       return {
         ...current,
         employmentDocuments,
-        requireEmploymentDocumentPerEmployer: employmentDocuments.some((document) => document.enabled)
+        requireEmploymentDocumentPerEmployer: employmentDocuments.some(
+          (document) => document.enabled,
+        )
           ? current.requireEmploymentDocumentPerEmployer
           : false,
       };
@@ -498,13 +872,23 @@ export default function ClientDetailPage() {
     }));
   };
 
-  const updateEducationDocument = (type: string, property: 'enabled' | 'required', value: boolean) => {
+  const updateEducationDocument = (
+    type: string,
+    property: 'enabled' | 'required',
+    value: boolean,
+  ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
-      educationDocuments: current.educationDocuments.map((document) => document.type === type
-        ? { ...document, [property]: value, ...(property === 'enabled' && !value ? { required: false } : {}) }
-        : document),
+      educationDocuments: current.educationDocuments.map((document) =>
+        document.type === type
+          ? {
+              ...document,
+              [property]: value,
+              ...(property === 'enabled' && !value ? { required: false } : {}),
+            }
+          : document,
+      ),
     }));
   };
 
@@ -512,9 +896,15 @@ export default function ClientDetailPage() {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
-      customForms: current.customForms.map((form) => form.id === formId
-        ? { ...form, [property]: value, ...(property === 'enabled' && !value ? { required: false } : {}) }
-        : form),
+      customForms: current.customForms.map((form) =>
+        form.id === formId
+          ? {
+              ...form,
+              [property]: value,
+              ...(property === 'enabled' && !value ? { required: false } : {}),
+            }
+          : form,
+      ),
     }));
   };
 
@@ -529,14 +919,20 @@ export default function ClientDetailPage() {
     setCandidateFormError(null);
     setCandidateFormSaved(false);
     try {
-      const updated = await uploadCandidateFormTemplate(target.id, {
-        file: candidateTemplateFile,
-        name: candidateTemplateName,
-        category: candidateTemplateCategory,
-        required: candidateTemplateRequired,
-      }, accessToken);
+      const updated = await uploadCandidateFormTemplate(
+        target.id,
+        {
+          file: candidateTemplateFile,
+          name: candidateTemplateName,
+          category: candidateTemplateCategory,
+          required: candidateTemplateRequired,
+        },
+        accessToken,
+      );
       if (candidateFormTargetId) {
-        setSubclients((current) => current.map((subclient) => subclient.id === updated.id ? updated : subclient));
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
       } else {
         setClient(updated);
       }
@@ -546,7 +942,11 @@ export default function ClientDetailPage() {
       if (candidateTemplateFileRef.current) candidateTemplateFileRef.current.value = '';
       setCandidateFormSaved(true);
     } catch (uploadError) {
-      setCandidateFormError(uploadError instanceof ClientApiError ? uploadError.message : 'Could not upload the candidate form template.');
+      setCandidateFormError(
+        uploadError instanceof ClientApiError
+          ? uploadError.message
+          : 'Could not upload the candidate form template.',
+      );
     } finally {
       setCandidateFormSaving(false);
     }
@@ -564,14 +964,20 @@ export default function ClientDetailPage() {
     try {
       const updated = await removeCandidateFormTemplate(target.id, formId, accessToken);
       if (candidateFormTargetId) {
-        setSubclients((current) => current.map((subclient) => subclient.id === updated.id ? updated : subclient));
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
       } else {
         setClient(updated);
       }
       setCandidateFormConfig(updated.candidateFormConfig);
       setCandidateFormSaved(true);
     } catch (deleteError) {
-      setCandidateFormError(deleteError instanceof ClientApiError ? deleteError.message : 'Could not remove the candidate form template.');
+      setCandidateFormError(
+        deleteError instanceof ClientApiError
+          ? deleteError.message
+          : 'Could not remove the candidate form template.',
+      );
     } finally {
       setCandidateFormSaving(false);
     }
@@ -596,7 +1002,11 @@ export default function ClientDetailPage() {
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (downloadError) {
-      setCandidateFormError(downloadError instanceof ClientApiError ? downloadError.message : 'Could not download the form template.');
+      setCandidateFormError(
+        downloadError instanceof ClientApiError
+          ? downloadError.message
+          : 'Could not download the form template.',
+      );
     } finally {
       setCandidateTemplateDownloading(null);
     }
@@ -623,7 +1033,11 @@ export default function ClientDetailPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (viewError) {
       previewWindow.close();
-      setCandidateFormError(viewError instanceof ClientApiError ? viewError.message : 'Could not view the form template.');
+      setCandidateFormError(
+        viewError instanceof ClientApiError
+          ? viewError.message
+          : 'Could not view the form template.',
+      );
     } finally {
       setCandidateTemplateViewing(null);
     }
@@ -648,13 +1062,20 @@ export default function ClientDetailPage() {
     setCandidateFormError(null);
     setCandidateFormSaved(false);
     try {
-      const updated = await updateCandidateFormTemplate(target.id, candidateTemplateEditing.id, {
-        name: candidateTemplateEditName,
-        category: candidateTemplateEditCategory,
-        ...(candidateTemplateEditFile ? { file: candidateTemplateEditFile } : {}),
-      }, accessToken);
+      const updated = await updateCandidateFormTemplate(
+        target.id,
+        candidateTemplateEditing.id,
+        {
+          name: candidateTemplateEditName,
+          category: candidateTemplateEditCategory,
+          ...(candidateTemplateEditFile ? { file: candidateTemplateEditFile } : {}),
+        },
+        accessToken,
+      );
       if (candidateFormTargetId) {
-        setSubclients((current) => current.map((subclient) => subclient.id === updated.id ? updated : subclient));
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
       } else {
         setClient(updated);
       }
@@ -663,7 +1084,11 @@ export default function ClientDetailPage() {
       setCandidateTemplateEditFile(null);
       setCandidateFormSaved(true);
     } catch (saveError) {
-      setCandidateFormError(saveError instanceof ClientApiError ? saveError.message : 'Could not update the candidate form template.');
+      setCandidateFormError(
+        saveError instanceof ClientApiError
+          ? saveError.message
+          : 'Could not update the candidate form template.',
+      );
     } finally {
       setCandidateFormSaving(false);
     }
@@ -684,12 +1109,16 @@ export default function ClientDetailPage() {
     }
     setPortalInviteSubmitting(true);
     try {
-      await inviteClientPortalUser(client.id, {
-        ...portalInvite,
-        permissions: portalInvitePermissions,
-        accountMethod: portalAccountMethod,
-        ...(portalAccountMethod === 'PASSWORD' ? { password: portalPassword } : {}),
-      }, accessToken);
+      await inviteClientPortalUser(
+        client.id,
+        {
+          ...portalInvite,
+          permissions: portalInvitePermissions,
+          accountMethod: portalAccountMethod,
+          ...(portalAccountMethod === 'PASSWORD' ? { password: portalPassword } : {}),
+        },
+        accessToken,
+      );
       setPortalInvite({ firstName: '', lastName: '', email: '' });
       setPortalInvitePermissions(['clientportal.reports.view', 'clientportal.reports.download']);
       setPortalPassword('');
@@ -697,11 +1126,13 @@ export default function ClientDetailPage() {
       setPortalInviteSuccess(
         portalAccountMethod === 'PASSWORD'
           ? 'Portal account created. The user can now sign in with the password you set.'
-          : 'Invitation email sent. The user can set a password using the secure link.'
+          : 'Invitation email sent. The user can set a password using the secure link.',
       );
       await loadPortalUsers();
     } catch (err) {
-      setPortalInviteError(err instanceof ClientApiError ? err.message : 'Could not create the portal account.');
+      setPortalInviteError(
+        err instanceof ClientApiError ? err.message : 'Could not create the portal account.',
+      );
     } finally {
       setPortalInviteSubmitting(false);
     }
@@ -710,18 +1141,26 @@ export default function ClientDetailPage() {
   const togglePortalUserStatus = async (user: ClientPortalUser) => {
     if (!client) return;
     try {
-      const updated = await updateClientPortalUser(client.id, user.id, {
-        status: user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      }, accessToken);
-      setPortalUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
+      const updated = await updateClientPortalUser(
+        client.id,
+        user.id,
+        {
+          status: user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        },
+        accessToken,
+      );
+      setPortalUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
     } catch (err) {
-      setPortalUsersError(err instanceof ClientApiError ? err.message : 'Could not update portal user.');
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not update portal user.',
+      );
     }
   };
 
   const togglePortalUserPermission = (userId: string, permission: ClientPortalPermission) => {
     setPortalUserPermissionDrafts((current) => {
-      const existing = current[userId] ?? portalUsers.find((user) => user.id === userId)?.permissions ?? [];
+      const existing =
+        current[userId] ?? portalUsers.find((user) => user.id === userId)?.permissions ?? [];
       return {
         ...current,
         [userId]: togglePermissionSelection(existing, permission),
@@ -734,45 +1173,74 @@ export default function ClientDetailPage() {
     const permissions = portalUserPermissionDrafts[user.id];
     if (!permissions) return;
     try {
-      const updated = await updateClientPortalUser(client.id, user.id, { permissions }, accessToken);
-      setPortalUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
+      const updated = await updateClientPortalUser(
+        client.id,
+        user.id,
+        { permissions },
+        accessToken,
+      );
+      setPortalUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setPortalUserPermissionDrafts((current) => {
         const next = { ...current };
         delete next[user.id];
         return next;
       });
     } catch (err) {
-      setPortalUsersError(err instanceof ClientApiError ? err.message : 'Could not update portal permissions.');
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not update portal permissions.',
+      );
     }
   };
 
   const openPortalUserEdit = (user: ClientPortalUser) => {
     setPortalUserEditingId(user.id);
-    setPortalUserEditDraft({ firstName: user.firstName, lastName: user.lastName, email: user.email, password: '', passwordConfirm: '' });
+    setPortalUserEditDraft({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      password: '',
+      passwordConfirm: '',
+    });
     setPortalUserEditError(null);
   };
 
   const savePortalUserDetails = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!client || !portalUserEditingId) return;
-    if (portalUserEditDraft.password && portalUserEditDraft.password !== portalUserEditDraft.passwordConfirm) {
+    if (
+      portalUserEditDraft.password &&
+      portalUserEditDraft.password !== portalUserEditDraft.passwordConfirm
+    ) {
       setPortalUserEditError('Passwords do not match.');
       return;
     }
     setPortalUserEditSaving(true);
     setPortalUserEditError(null);
     try {
-      const updated = await updateClientPortalUser(client.id, portalUserEditingId, {
-        firstName: portalUserEditDraft.firstName.trim(),
-        lastName: portalUserEditDraft.lastName.trim(),
-        email: portalUserEditDraft.email.trim(),
-        ...(portalUserEditDraft.password ? { password: portalUserEditDraft.password } : {}),
-      }, accessToken);
-      setPortalUsers((current) => current.map((user) => user.id === updated.id ? updated : user));
+      const updated = await updateClientPortalUser(
+        client.id,
+        portalUserEditingId,
+        {
+          firstName: portalUserEditDraft.firstName.trim(),
+          lastName: portalUserEditDraft.lastName.trim(),
+          email: portalUserEditDraft.email.trim(),
+          ...(portalUserEditDraft.password ? { password: portalUserEditDraft.password } : {}),
+        },
+        accessToken,
+      );
+      setPortalUsers((current) => current.map((user) => (user.id === updated.id ? updated : user)));
       setPortalUserEditingId(null);
-      setPortalUserEditDraft({ firstName: '', lastName: '', email: '', password: '', passwordConfirm: '' });
+      setPortalUserEditDraft({
+        firstName: '',
+        lastName: '',
+        email: '',
+        password: '',
+        passwordConfirm: '',
+      });
     } catch (err) {
-      setPortalUserEditError(err instanceof ClientApiError ? err.message : 'Could not update client portal account.');
+      setPortalUserEditError(
+        err instanceof ClientApiError ? err.message : 'Could not update client portal account.',
+      );
     } finally {
       setPortalUserEditSaving(false);
     }
@@ -785,7 +1253,9 @@ export default function ClientDetailPage() {
       await revokeClientPortalUser(client.id, user.id, accessToken);
       setPortalUsers((current) => current.filter((item) => item.id !== user.id));
     } catch (err) {
-      setPortalUsersError(err instanceof ClientApiError ? err.message : 'Could not revoke portal access.');
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not revoke portal access.',
+      );
     }
   };
 
@@ -796,7 +1266,9 @@ export default function ClientDetailPage() {
     try {
       setSubclients(await listSubclients(id, accessToken));
     } catch (err) {
-      setSubclientsError(err instanceof ClientApiError ? err.message : 'Could not load subclients.');
+      setSubclientsError(
+        err instanceof ClientApiError ? err.message : 'Could not load subclients.',
+      );
     } finally {
       setSubclientsLoading(false);
     }
@@ -820,41 +1292,61 @@ export default function ClientDetailPage() {
           sortBy: 'createdAt',
           sortOrder: 'desc',
         },
-        accessToken
+        accessToken,
       );
       setCandidates(res.items);
       setCandidatesMeta(res.meta);
     } catch (err) {
-      setCandidatesError(err instanceof CandidateApiError ? err.message : 'Failed to load candidates.');
+      setCandidatesError(
+        err instanceof CandidateApiError ? err.message : 'Failed to load candidates.',
+      );
     } finally {
       setCandidatesLoading(false);
     }
-  }, [id, candidatesPage, accessToken, subclientFilter, candidateSearch, candidateStatusFilter, candidateDateFrom, candidateDateTo]);
+  }, [
+    id,
+    candidatesPage,
+    accessToken,
+    subclientFilter,
+    candidateSearch,
+    candidateStatusFilter,
+    candidateDateFrom,
+    candidateDateTo,
+  ]);
 
   useEffect(() => {
     if (tab !== 'candidates') return undefined;
-    const timer = window.setTimeout(() => { void loadCandidates(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadCandidates();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadCandidates]);
 
   const downloadCandidateExport = async () => {
-    if (!id || (candidateDateFrom && candidateDateTo && candidateDateFrom > candidateDateTo)) return;
+    if (!id || (candidateDateFrom && candidateDateTo && candidateDateFrom > candidateDateTo))
+      return;
     setCandidateExporting(true);
     setCandidateExportError(null);
     try {
-      const blob = await exportCandidates({
-        clientId: id,
-        subclientId: subclientFilter || undefined,
-        search: candidateSearch || undefined,
-        status: candidateStatusFilter,
-        dateFrom: candidateDateFrom || undefined,
-        dateTo: candidateDateTo || undefined,
-        sortBy: 'createdAt',
-        sortOrder: 'desc',
-      }, accessToken);
+      const blob = await exportCandidates(
+        {
+          clientId: id,
+          subclientId: subclientFilter || undefined,
+          search: candidateSearch || undefined,
+          status: candidateStatusFilter,
+          dateFrom: candidateDateFrom || undefined,
+          dateTo: candidateDateTo || undefined,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        },
+        accessToken,
+      );
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const safeClientName = (client?.name || 'client').trim().replace(/\s+/g, '-').replace(/[^a-zA-Z0-9_-]/g, '');
+      const safeClientName = (client?.name || 'client')
+        .trim()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-zA-Z0-9_-]/g, '');
       link.href = url;
       link.download = `${safeClientName || 'client'}-candidates-${candidateDateFrom || 'all'}-to-${candidateDateTo || 'all'}.xlsx`;
       document.body.appendChild(link);
@@ -862,7 +1354,9 @@ export default function ClientDetailPage() {
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setCandidateExportError(err instanceof CandidateApiError ? err.message : 'Could not export candidates.');
+      setCandidateExportError(
+        err instanceof CandidateApiError ? err.message : 'Could not export candidates.',
+      );
     } finally {
       setCandidateExporting(false);
     }
@@ -870,7 +1364,9 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (tab !== 'subclients' && tab !== 'candidates' && tab !== 'candidate-form') return undefined;
-    const timer = window.setTimeout(() => { void loadSubclients(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadSubclients();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [loadSubclients, tab]);
 
@@ -878,7 +1374,10 @@ export default function ClientDetailPage() {
     setCasesLoading(true);
     setCasesError(null);
     try {
-      const result = await listBGVCases({ page: casesPage, limit: RECORD_PAGE_SIZE, clientId: id }, accessToken);
+      const result = await listBGVCases(
+        { page: casesPage, limit: RECORD_PAGE_SIZE, clientId: id },
+        accessToken,
+      );
       setCases(result.items);
       setCasesTotal(result.meta.total);
     } catch (err) {
@@ -892,7 +1391,10 @@ export default function ClientDetailPage() {
     setReportsLoading(true);
     setReportsError(null);
     try {
-      const result = await listBGVCases({ page: reportsPage, limit: RECORD_PAGE_SIZE, clientId: id, status: 'COMPLETED' }, accessToken);
+      const result = await listBGVCases(
+        { page: reportsPage, limit: RECORD_PAGE_SIZE, clientId: id, status: 'COMPLETED' },
+        accessToken,
+      );
       setReports(result.items);
       setReportsTotal(result.meta.total);
     } catch (err) {
@@ -906,7 +1408,10 @@ export default function ClientDetailPage() {
     setInvoicesLoading(true);
     setInvoicesError(null);
     try {
-      const result = await listInvoices({ page: invoicesPage, limit: RECORD_PAGE_SIZE, clientId: id }, accessToken);
+      const result = await listInvoices(
+        { page: invoicesPage, limit: RECORD_PAGE_SIZE, clientId: id },
+        accessToken,
+      );
       setInvoices(result.items);
       setInvoicesTotal(result.meta.total);
     } catch (err) {
@@ -918,17 +1423,23 @@ export default function ClientDetailPage() {
 
   useEffect(() => {
     if (tab !== 'cases') return undefined;
-    const timer = window.setTimeout(() => { void loadCases(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadCases();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [loadCases, tab]);
   useEffect(() => {
     if (tab !== 'reports') return undefined;
-    const timer = window.setTimeout(() => { void loadReports(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadReports();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [loadReports, tab]);
   useEffect(() => {
     if (tab !== 'invoices') return undefined;
-    const timer = window.setTimeout(() => { void loadInvoices(); }, 0);
+    const timer = window.setTimeout(() => {
+      void loadInvoices();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [loadInvoices, tab]);
 
@@ -940,7 +1451,11 @@ export default function ClientDetailPage() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${item.caseNumber}_${item.candidate ? `${item.candidate.firstName}_${item.candidate.lastName}` : 'Candidate'}_BGV_FinalReport.pdf`.replace(/\s+/g, '_');
+      anchor.download =
+        `${item.caseNumber}_${item.candidate ? `${item.candidate.firstName}_${item.candidate.lastName}` : 'Candidate'}_BGV_FinalReport.pdf`.replace(
+          /\s+/g,
+          '_',
+        );
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
@@ -962,7 +1477,9 @@ export default function ClientDetailPage() {
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setInvoicesError(err instanceof InvoiceApiError ? err.message : 'Could not download this invoice.');
+      setInvoicesError(
+        err instanceof InvoiceApiError ? err.message : 'Could not download this invoice.',
+      );
     } finally {
       setRecordAction(null);
     }
@@ -972,9 +1489,10 @@ export default function ClientDetailPage() {
     if (!client || !statusTarget) return;
     setTogglingStatus(true);
     try {
-      const updated = statusTarget === 'ACTIVE'
-        ? await activateClient(client.id, accessToken)
-        : await inactivateClient(client.id, accessToken);
+      const updated =
+        statusTarget === 'ACTIVE'
+          ? await activateClient(client.id, accessToken)
+          : await inactivateClient(client.id, accessToken);
       setClient(updated);
     } finally {
       setStatusTarget(null);
@@ -1014,7 +1532,9 @@ export default function ClientDetailPage() {
       setClient(updated);
       setEditOpen(false);
     } catch (err) {
-      setEditError(err instanceof ClientApiError ? err.message : 'Could not update client details.');
+      setEditError(
+        err instanceof ClientApiError ? err.message : 'Could not update client details.',
+      );
     } finally {
       setEditSubmitting(false);
     }
@@ -1045,24 +1565,30 @@ export default function ClientDetailPage() {
           currentAddress: values.currentAddress || undefined,
           permanentAddress: values.permanentAddress || undefined,
         },
-        accessToken
+        accessToken,
       );
       setCandidateModalOpen(false);
       await loadCandidates();
       if (inviteByEmail) {
         try {
           const invitation = await sendCandidatePortalLink(created.id, accessToken);
-          setCandidateCreateMessage(invitation.emailSent
-            ? `Candidate added and portal invitation sent to ${created.email}.`
-            : 'Candidate added, but the invitation email could not be delivered.');
+          setCandidateCreateMessage(
+            invitation.emailSent
+              ? `Candidate added and portal invitation sent to ${created.email}.`
+              : 'Candidate added, but the invitation email could not be delivered.',
+          );
         } catch (inviteError) {
-          setCandidateCreateMessage(`Candidate added, but the invitation failed: ${inviteError instanceof Error ? inviteError.message : 'Please try again from the candidate profile.'}`);
+          setCandidateCreateMessage(
+            `Candidate added, but the invitation failed: ${inviteError instanceof Error ? inviteError.message : 'Please try again from the candidate profile.'}`,
+          );
         }
       } else {
         setCandidateCreateMessage('Candidate added.');
       }
     } catch (err) {
-      setCandidateCreateMessage(err instanceof CandidateApiError ? err.message : 'Could not add candidate.');
+      setCandidateCreateMessage(
+        err instanceof CandidateApiError ? err.message : 'Could not add candidate.',
+      );
     } finally {
       setCandidateSubmitting(false);
     }
@@ -1073,7 +1599,9 @@ export default function ClientDetailPage() {
     setSubclientDraft({
       ...emptySubclientDraft(),
       name: subclient?.name || '',
-      clientCode: subclient?.clientCode || `${client?.clientCode || 'CLIENT'}-SUB-${String(subclients.length + 1).padStart(3, '0')}`,
+      clientCode:
+        subclient?.clientCode ||
+        `${client?.clientCode || 'CLIENT'}-SUB-${String(subclients.length + 1).padStart(3, '0')}`,
       industry: subclient?.industry || '',
       contactName: subclient?.contactName || '',
       contactEmail: subclient?.contactEmail || '',
@@ -1089,8 +1617,13 @@ export default function ClientDetailPage() {
       country: subclient?.country || '',
       postalCode: subclient?.postalCode || '',
       status: subclient?.status || 'ACTIVE',
-      serviceRates: (subclient?.serviceRates || []).map((entry) => ({ checkType: entry.checkType as VerificationType })),
-      packageRate: subclient?.packageRate === null || subclient?.packageRate === undefined ? '' : String(subclient.packageRate),
+      serviceRates: (subclient?.serviceRates || []).map((entry) => ({
+        checkType: entry.checkType as VerificationType,
+      })),
+      packageRate:
+        subclient?.packageRate === null || subclient?.packageRate === undefined
+          ? ''
+          : String(subclient.packageRate),
     });
     setSubclientsError(null);
     setSubclientEditorOpen(true);
@@ -1104,7 +1637,12 @@ export default function ClientDetailPage() {
       return;
     }
     const packageRate = Number(subclientDraft.packageRate);
-    if (subclientDraft.packageRate === '' || !Number.isFinite(packageRate) || packageRate < 0 || packageRate > 100000000) {
+    if (
+      subclientDraft.packageRate === '' ||
+      !Number.isFinite(packageRate) ||
+      packageRate < 0 ||
+      packageRate > 100000000
+    ) {
       setSubclientsError('Enter a valid package rate between ₹0 and ₹100,000,000.');
       return;
     }
@@ -1126,27 +1664,39 @@ export default function ClientDetailPage() {
       country: subclientDraft.country.trim(),
       postalCode: subclientDraft.postalCode.trim(),
       status: subclientDraft.status,
-      serviceRates: subclientDraft.serviceRates.map((entry) => ({ checkType: entry.checkType, rate: 0 })),
+      serviceRates: subclientDraft.serviceRates.map((entry) => ({
+        checkType: entry.checkType,
+        rate: 0,
+      })),
       packageRate,
     };
     setSubclientSaving(true);
     setSubclientsError(null);
     setSubclientsMessage(null);
     try {
-      if (subclientEditingId) await updateSubclient(client.id, subclientEditingId, payload, accessToken);
+      if (subclientEditingId)
+        await updateSubclient(client.id, subclientEditingId, payload, accessToken);
       else await createSubclient(client.id, payload, accessToken);
       await loadSubclients();
       setSubclientEditorOpen(false);
       setSubclientsMessage(subclientEditingId ? 'Subclient updated.' : 'Subclient created.');
     } catch (err) {
-      setSubclientsError(err instanceof ClientApiError ? err.message : 'Could not save the subclient.');
+      setSubclientsError(
+        err instanceof ClientApiError ? err.message : 'Could not save the subclient.',
+      );
     } finally {
       setSubclientSaving(false);
     }
   };
 
   const deactivateSubclient = async (subclient: Client) => {
-    if (!client || !window.confirm(`Deactivate ${subclient.name}? Existing candidate and case records will be preserved.`)) return;
+    if (
+      !client ||
+      !window.confirm(
+        `Deactivate ${subclient.name}? Existing candidate and case records will be preserved.`,
+      )
+    )
+      return;
     setSubclientsError(null);
     setSubclientsMessage(null);
     try {
@@ -1155,17 +1705,27 @@ export default function ClientDetailPage() {
       await loadSubclients();
       setSubclientsMessage(`${subclient.name} deactivated.`);
     } catch (err) {
-      setSubclientsError(err instanceof ClientApiError ? err.message : 'Could not deactivate the subclient.');
+      setSubclientsError(
+        err instanceof ClientApiError ? err.message : 'Could not deactivate the subclient.',
+      );
     }
   };
 
-  if (loading) return <div className="max-w-6xl mx-auto py-16 text-center text-[13px] text-[var(--muted)]">Loading client…</div>;
+  if (loading)
+    return (
+      <div className="max-w-6xl mx-auto py-16 text-center text-[13px] text-[var(--muted)]">
+        Loading client…
+      </div>
+    );
 
   if (error || !client) {
     return (
       <div className="max-w-6xl mx-auto py-16 text-center">
         <p className="text-[13px] text-[#FF6B6B] mb-3">{error || 'Client not found.'}</p>
-        <button onClick={() => router.push('/company/clients')} className="text-[13px] text-[var(--primary)] underline">
+        <button
+          onClick={() => router.push('/company/clients')}
+          className="text-[13px] text-[var(--primary)] underline"
+        >
           Back to clients
         </button>
       </div>
@@ -1174,52 +1734,100 @@ export default function ClientDetailPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <button onClick={() => router.push('/company/clients')} className="inline-flex items-center gap-1.5 text-[13px] text-[var(--muted)] hover:text-[var(--foreground)]">
+      <button
+        onClick={() => router.push('/company/clients')}
+        className="inline-flex items-center gap-1.5 text-[13px] text-[var(--muted)] hover:text-[var(--foreground)]"
+      >
         <ArrowLeft size={14} /> Back to clients
       </button>
 
       <div className="overflow-hidden rounded-2xl border border-l-4 border-[var(--border)] border-l-[var(--primary)] bg-[var(--surface)]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
-        <div className="flex items-center gap-4">
-          {client.logoUrl ? (
-            <img src={client.logoUrl} alt="" className="h-14 w-14 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] object-cover" />
-          ) : (
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[15px] font-semibold text-[var(--primary)]">
-              {initials(client.name)}
+          <div className="flex items-center gap-4">
+            {client.logoUrl ? (
+              <img
+                src={client.logoUrl}
+                alt=""
+                className="h-14 w-14 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[15px] font-semibold text-[var(--primary)]">
+                {initials(client.name)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+                Client profile
+              </p>
+              <h1 className="truncate text-[22px] font-semibold text-[var(--foreground)]">
+                {client.name}
+              </h1>
+              <p className="text-[12.5px] text-[var(--muted)] font-mono">
+                {client.clientCode}
+                {client.industry ? ` · ${client.industry}` : ''}
+              </p>
+              <span
+                className={`inline-flex mt-1.5 items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${client.status === 'ACTIVE' ? 'bg-[var(--primary)]/15 text-[var(--primary)]' : 'bg-[var(--muted)]/20 text-[var(--muted)]'}`}
+              >
+                {client.status}
+              </span>
             </div>
-          )}
-          <div className="min-w-0">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">Client profile</p>
-            <h1 className="truncate text-[22px] font-semibold text-[var(--foreground)]">{client.name}</h1>
-            <p className="text-[12.5px] text-[var(--muted)] font-mono">
-              {client.clientCode}{client.industry ? ` · ${client.industry}` : ''}
-            </p>
-            <span className={`inline-flex mt-1.5 items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${client.status === 'ACTIVE' ? 'bg-[var(--primary)]/15 text-[var(--primary)]' : 'bg-[var(--muted)]/20 text-[var(--muted)]'}`}>
-              {client.status}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+            {client.website && (
+              <a
+                href={client.website}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Open client website"
+                title="Open website"
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+              >
+                <Globe size={15} />
+              </a>
+            )}
+            <button
+              onClick={() => setStatusTarget(client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')}
+              aria-label={client.status === 'ACTIVE' ? 'Deactivate client' : 'Activate client'}
+              title={client.status === 'ACTIVE' ? 'Deactivate client' : 'Activate client'}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)]"
+            >
+              {client.status === 'ACTIVE' ? <PowerOff size={15} /> : <Power size={15} />}
+            </button>
+            <button
+              onClick={() => setEditOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
+            >
+              <Pencil size={13} /> Edit client
+            </button>
+          </div>
+        </div>
+        <div className="grid gap-3 border-t border-[var(--border)] bg-[var(--surface-muted)]/50 px-5 py-3 sm:grid-cols-2 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 text-[12px]">
+            <Users size={14} className="shrink-0 text-[var(--primary)]" />
+            <span className="shrink-0 text-[var(--muted)]">Contact</span>
+            <span className="truncate font-medium">{client.contactName || 'Not provided'}</span>
+          </div>
+          <div className="flex min-w-0 items-center gap-2.5 text-[12px]">
+            <Mail size={14} className="shrink-0 text-[var(--primary)]" />
+            <span className="shrink-0 text-[var(--muted)]">Email</span>
+            <span className="truncate font-medium">{client.contactEmail || 'Not provided'}</span>
+          </div>
+          <div className="flex min-w-0 items-center gap-2.5 text-[12px]">
+            <Phone size={14} className="shrink-0 text-[var(--primary)]" />
+            <span className="shrink-0 text-[var(--muted)]">Phone</span>
+            <span className="truncate font-medium">{client.contactPhone || 'Not provided'}</span>
+          </div>
+          <div className="flex min-w-0 items-center gap-2.5 text-[12px]">
+            <MapPin size={14} className="shrink-0 text-[var(--primary)]" />
+            <span className="shrink-0 text-[var(--muted)]">Location</span>
+            <span className="truncate font-medium">
+              {[client.city, client.state, client.country].filter(Boolean).join(', ') ||
+                'Not provided'}
             </span>
           </div>
         </div>
-
-        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-          {client.website && (
-            <a href={client.website} target="_blank" rel="noreferrer" aria-label="Open client website" title="Open website" className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
-              <Globe size={15} />
-            </a>
-          )}
-          <button onClick={() => setStatusTarget(client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE')} aria-label={client.status === 'ACTIVE' ? 'Deactivate client' : 'Activate client'} title={client.status === 'ACTIVE' ? 'Deactivate client' : 'Activate client'} className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)]">
-            {client.status === 'ACTIVE' ? <PowerOff size={15} /> : <Power size={15} />}
-          </button>
-          <button onClick={() => setEditOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90">
-            <Pencil size={13} /> Edit client
-          </button>
-        </div>
-        </div>
-        <div className="grid gap-3 border-t border-[var(--border)] bg-[var(--surface-muted)]/50 px-5 py-3 sm:grid-cols-2 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 text-[12px]"><Users size={14} className="shrink-0 text-[var(--primary)]" /><span className="shrink-0 text-[var(--muted)]">Contact</span><span className="truncate font-medium">{client.contactName || 'Not provided'}</span></div>
-          <div className="flex min-w-0 items-center gap-2.5 text-[12px]"><Mail size={14} className="shrink-0 text-[var(--primary)]" /><span className="shrink-0 text-[var(--muted)]">Email</span><span className="truncate font-medium">{client.contactEmail || 'Not provided'}</span></div>
-          <div className="flex min-w-0 items-center gap-2.5 text-[12px]"><Phone size={14} className="shrink-0 text-[var(--primary)]" /><span className="shrink-0 text-[var(--muted)]">Phone</span><span className="truncate font-medium">{client.contactPhone || 'Not provided'}</span></div>
-          <div className="flex min-w-0 items-center gap-2.5 text-[12px]"><MapPin size={14} className="shrink-0 text-[var(--primary)]" /><span className="shrink-0 text-[var(--muted)]">Location</span><span className="truncate font-medium">{[client.city, client.state, client.country].filter(Boolean).join(', ') || 'Not provided'}</span></div>
-      </div>
       </div>
 
       <div className="flex min-w-0 items-center border-b border-[var(--border)]">
@@ -1240,9 +1848,14 @@ export default function ClientDetailPage() {
           className="min-w-0 flex-1 overflow-x-auto scroll-smooth [scrollbar-width:thin]"
         >
           <div className="flex w-max min-w-full items-center gap-1">
-            {TABS.filter((t) => t.key === 'client-portal'
-              ? user?.role.isCompanyAdmin === true
-              : canManageAccess || (t.key !== 'portal-access' && t.key !== 'report-branding' && t.key !== 'candidate-form')).map((t) => (
+            {TABS.filter((t) =>
+              t.key === 'client-portal'
+                ? user?.role.isCompanyAdmin === true
+                : canManageAccess ||
+                  (t.key !== 'portal-access' &&
+                    t.key !== 'report-branding' &&
+                    t.key !== 'candidate-form'),
+            ).map((t) => (
               <button
                 key={t.key}
                 type="button"
@@ -1250,18 +1863,40 @@ export default function ClientDetailPage() {
                 aria-selected={tab === t.key}
                 onClick={(event) => {
                   setTab(t.key);
-                  event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                  event.currentTarget.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                    inline: 'nearest',
+                  });
                 }}
                 className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[13px] font-medium transition-colors ${
-                  tab === t.key ? 'border-[var(--primary)] text-[var(--foreground)]' : 'border-transparent text-[var(--muted)] hover:text-[var(--foreground)]'
+                  tab === t.key
+                    ? 'border-[var(--primary)] text-[var(--foreground)]'
+                    : 'border-transparent text-[var(--muted)] hover:text-[var(--foreground)]'
                 }`}
               >
                 <t.icon size={14} />
                 {t.label}
-                {t.key === 'candidates' && candidatesMeta.total > 0 && <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">{candidatesMeta.total}</span>}
-                {t.key === 'cases' && casesTotal > 0 && <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">{casesTotal}</span>}
-                {t.key === 'reports' && reportsTotal > 0 && <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">{reportsTotal}</span>}
-                {t.key === 'invoices' && invoicesTotal > 0 && <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">{invoicesTotal}</span>}
+                {t.key === 'candidates' && candidatesMeta.total > 0 && (
+                  <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">
+                    {candidatesMeta.total}
+                  </span>
+                )}
+                {t.key === 'cases' && casesTotal > 0 && (
+                  <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">
+                    {casesTotal}
+                  </span>
+                )}
+                {t.key === 'reports' && reportsTotal > 0 && (
+                  <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">
+                    {reportsTotal}
+                  </span>
+                )}
+                {t.key === 'invoices' && invoicesTotal > 0 && (
+                  <span className="rounded-full bg-[var(--surface-muted)] px-1.5 py-0.5 text-[10px]">
+                    {invoicesTotal}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -1281,11 +1916,32 @@ export default function ClientDetailPage() {
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <h3 className="text-[13px] font-semibold text-[var(--foreground)]">Client profile</h3>
           <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div><dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Client code</dt><dd className="mt-1 text-[13px]">{client.clientCode}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Industry</dt><dd className="mt-1 text-[13px]">{client.industry || '—'}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Website</dt><dd className="mt-1 truncate text-[13px]">{client.website || '—'}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Status</dt><dd className="mt-1 text-[13px]">{client.status}</dd></div>
-            <div><dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Client since</dt><dd className="mt-1 text-[13px]">{new Date(client.createdAt).toLocaleDateString()}</dd></div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                Client code
+              </dt>
+              <dd className="mt-1 text-[13px]">{client.clientCode}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Industry</dt>
+              <dd className="mt-1 text-[13px]">{client.industry || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Website</dt>
+              <dd className="mt-1 truncate text-[13px]">{client.website || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">Status</dt>
+              <dd className="mt-1 text-[13px]">{client.status}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+                Client since
+              </dt>
+              <dd className="mt-1 text-[13px]">
+                {new Date(client.createdAt).toLocaleDateString()}
+              </dd>
+            </div>
           </dl>
         </section>
       )}
@@ -1297,28 +1953,63 @@ export default function ClientDetailPage() {
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <h3 className="text-[13px] font-semibold text-[var(--foreground)]">Billing contact</h3>
             <dl className="mt-4 space-y-3 text-[13px]">
-              <div><dt className="text-[11px] text-[var(--muted)]">Contact person</dt><dd className="mt-0.5">{client.contactName || 'Not provided'}</dd></div>
-              <div><dt className="text-[11px] text-[var(--muted)]">Billing email</dt><dd className="mt-0.5 break-all">{client.contactEmail || 'Not provided'}</dd></div>
-              <div><dt className="text-[11px] text-[var(--muted)]">Phone</dt><dd className="mt-0.5">{client.contactPhone || 'Not provided'}</dd></div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">Contact person</dt>
+                <dd className="mt-0.5">{client.contactName || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">Billing email</dt>
+                <dd className="mt-0.5 break-all">{client.contactEmail || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">Phone</dt>
+                <dd className="mt-0.5">{client.contactPhone || 'Not provided'}</dd>
+              </div>
             </dl>
           </section>
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <h3 className="text-[13px] font-semibold text-[var(--foreground)]">Billing address</h3>
             <div className="mt-4 flex items-start gap-2 text-[13px] leading-5 text-[var(--muted)]">
               <MapPin size={14} className="mt-0.5 shrink-0" />
-              <address className="not-italic">{[client.addressLine1, client.addressLine2, client.city, client.state, client.postalCode, client.country].filter(Boolean).join(', ') || 'Not provided'}</address>
+              <address className="not-italic">
+                {[
+                  client.addressLine1,
+                  client.addressLine2,
+                  client.city,
+                  client.state,
+                  client.postalCode,
+                  client.country,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'Not provided'}
+              </address>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-3 text-[13px]">
-              <div><dt className="text-[11px] text-[var(--muted)]">State</dt><dd className="mt-0.5">{client.state || 'Not provided'}</dd></div>
-              <div><dt className="text-[11px] text-[var(--muted)]">Postal code</dt><dd className="mt-0.5">{client.postalCode || 'Not provided'}</dd></div>
-              <div><dt className="text-[11px] text-[var(--muted)]">Country</dt><dd className="mt-0.5">{client.country || 'Not provided'}</dd></div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">State</dt>
+                <dd className="mt-0.5">{client.state || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">Postal code</dt>
+                <dd className="mt-0.5">{client.postalCode || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">Country</dt>
+                <dd className="mt-0.5">{client.country || 'Not provided'}</dd>
+              </div>
             </dl>
           </section>
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:col-span-2">
             <h3 className="text-[13px] font-semibold text-[var(--foreground)]">Tax identifiers</h3>
             <dl className="mt-4 grid gap-4 sm:grid-cols-2 text-[13px]">
-              <div><dt className="text-[11px] text-[var(--muted)]">GSTIN</dt><dd className="mt-0.5 font-medium">{client.gstNumber || 'Not provided'}</dd></div>
-              <div><dt className="text-[11px] text-[var(--muted)]">PAN</dt><dd className="mt-0.5 font-medium">{client.panNumber || 'Not provided'}</dd></div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">GSTIN</dt>
+                <dd className="mt-0.5 font-medium">{client.gstNumber || 'Not provided'}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-[var(--muted)]">PAN</dt>
+                <dd className="mt-0.5 font-medium">{client.panNumber || 'Not provided'}</dd>
+              </div>
             </dl>
           </section>
         </div>
@@ -1328,94 +2019,352 @@ export default function ClientDetailPage() {
         <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
           <div className="flex flex-col gap-4 border-b border-[var(--border)] bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-[var(--surface)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]"><Building2 size={19} /></span>
-              <div><h2 className="text-[15px] font-semibold">Subclients</h2><p className="mt-0.5 text-[12px] text-[var(--muted)]">Manage business units, contacts, enabled checks and per-check rates under {client.name}.</p></div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                <Building2 size={19} />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-semibold">Subclients</h2>
+                <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                  Manage business units, contacts, enabled checks and per-check rates under{' '}
+                  {client.name}.
+                </p>
+              </div>
             </div>
-            {canManageAccess && <button type="button" onClick={() => openSubclientEditor()} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)]"><Plus size={15} />Add subclient</button>}
+            {canManageAccess && (
+              <button
+                type="button"
+                onClick={() => openSubclientEditor()}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)]"
+              >
+                <Plus size={15} />
+                Add subclient
+              </button>
+            )}
           </div>
-          {subclientsError && !subclientEditorOpen && <p role="alert" className="border-b border-rose-500/20 bg-rose-500/5 px-5 py-3 text-[12px] text-rose-700">{subclientsError}</p>}
-          {subclientsMessage && <p role="status" className="border-b border-emerald-500/20 bg-emerald-500/5 px-5 py-3 text-[12px] text-emerald-700">{subclientsMessage}</p>}
-          {subclientsLoading ? <div className="px-5 py-14 text-center text-[12px] text-[var(--muted)]">Loading subclients…</div>
-            : subclients.length === 0 ? <div className="px-5 py-16 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]"><Building2 size={21} /></span><p className="mt-3 text-[13px] font-semibold">No subclients yet</p><p className="mt-1 text-[12px] text-[var(--muted)]">Add a subclient to organize candidates and configure package checks and rates.</p></div>
-              : <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
-                {subclients.map((subclient) => (
-                  <article key={subclient.id} className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-                    <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-muted)]/50 p-4">
-                      <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]"><Building2 size={17} /></span><div className="min-w-0"><h3 className="truncate text-[13px] font-semibold">{subclient.name}</h3><p className="mt-0.5 truncate font-mono text-[10px] text-[var(--muted)]">{subclient.clientCode}{subclient.industry ? ` · ${subclient.industry}` : ''}</p></div></div>
-                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${subclient.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-slate-500/10 text-slate-600'}`}>{subclient.status}</span>
+          {subclientsError && !subclientEditorOpen && (
+            <p
+              role="alert"
+              className="border-b border-rose-500/20 bg-rose-500/5 px-5 py-3 text-[12px] text-rose-700"
+            >
+              {subclientsError}
+            </p>
+          )}
+          {subclientsMessage && (
+            <p
+              role="status"
+              className="border-b border-emerald-500/20 bg-emerald-500/5 px-5 py-3 text-[12px] text-emerald-700"
+            >
+              {subclientsMessage}
+            </p>
+          )}
+          {subclientsLoading ? (
+            <div className="px-5 py-14 text-center text-[12px] text-[var(--muted)]">
+              Loading subclients…
+            </div>
+          ) : subclients.length === 0 ? (
+            <div className="px-5 py-16 text-center">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                <Building2 size={21} />
+              </span>
+              <p className="mt-3 text-[13px] font-semibold">No subclients yet</p>
+              <p className="mt-1 text-[12px] text-[var(--muted)]">
+                Add a subclient to organize candidates and configure package checks and rates.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
+              {subclients.map((subclient) => (
+                <article
+                  key={subclient.id}
+                  className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-muted)]/50 p-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                        <Building2 size={17} />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[13px] font-semibold">{subclient.name}</h3>
+                        <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--muted)]">
+                          {subclient.clientCode}
+                          {subclient.industry ? ` · ${subclient.industry}` : ''}
+                        </p>
+                      </div>
                     </div>
-                    <div className="grid gap-x-4 gap-y-2 p-4 text-[11px] sm:grid-cols-2">
-                      <p className="truncate"><span className="text-[var(--muted)]">Contact: </span>{subclient.contactName || 'Not provided'}</p>
-                      <p className="truncate"><span className="text-[var(--muted)]">Email: </span>{subclient.contactEmail || 'Not provided'}</p>
-                      <p className="truncate"><span className="text-[var(--muted)]">Phone: </span>{subclient.contactPhone || 'Not provided'}</p>
-                      <p className="truncate"><span className="text-[var(--muted)]">GSTIN: </span>{subclient.gstNumber || 'Not provided'}</p>
-                      <p className="truncate sm:col-span-2"><span className="text-[var(--muted)]">Address: </span>{[subclient.addressLine1, subclient.addressLine2, subclient.city, subclient.state, subclient.postalCode, subclient.country].filter(Boolean).join(', ') || 'Not provided'}</p>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${subclient.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-slate-500/10 text-slate-600'}`}
+                    >
+                      {subclient.status}
+                    </span>
+                  </div>
+                  <div className="grid gap-x-4 gap-y-2 p-4 text-[11px] sm:grid-cols-2">
+                    <p className="truncate">
+                      <span className="text-[var(--muted)]">Contact: </span>
+                      {subclient.contactName || 'Not provided'}
+                    </p>
+                    <p className="truncate">
+                      <span className="text-[var(--muted)]">Email: </span>
+                      {subclient.contactEmail || 'Not provided'}
+                    </p>
+                    <p className="truncate">
+                      <span className="text-[var(--muted)]">Phone: </span>
+                      {subclient.contactPhone || 'Not provided'}
+                    </p>
+                    <p className="truncate">
+                      <span className="text-[var(--muted)]">GSTIN: </span>
+                      {subclient.gstNumber || 'Not provided'}
+                    </p>
+                    <p className="truncate sm:col-span-2">
+                      <span className="text-[var(--muted)]">Address: </span>
+                      {[
+                        subclient.addressLine1,
+                        subclient.addressLine2,
+                        subclient.city,
+                        subclient.state,
+                        subclient.postalCode,
+                        subclient.country,
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || 'Not provided'}
+                    </p>
+                  </div>
+                  <div className="border-t border-[var(--border)] px-4 py-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h4 className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                        Package checks
+                      </h4>
+                      <span className="text-[10px] text-[var(--muted)]">
+                        {subclient.candidateCount || 0} candidates
+                      </span>
                     </div>
-                    <div className="border-t border-[var(--border)] px-4 py-3">
-                      <div className="mb-2 flex items-center justify-between gap-2"><h4 className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">Package checks</h4><span className="text-[10px] text-[var(--muted)]">{subclient.candidateCount || 0} candidates</span></div>
-                      {(subclient.serviceRates || []).length ? <div className="flex flex-wrap gap-1.5">{(subclient.serviceRates || []).map((rate) => <span key={rate.checkType} className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[10px]"><Check size={11} className="text-emerald-600" />{checkTypes.find((option) => option.type === rate.checkType)?.label || rate.checkType.replaceAll('_', ' ')}</span>)}</div> : <p className="text-[11px] text-amber-700">No checks configured</p>}
-                      <p className="mt-2 text-[11px] font-semibold">Package rate per candidate: {subclient.packageRate == null ? 'Not set' : currencyLabel(subclient.packageRate, 'INR')}</p>
+                    {(subclient.serviceRates || []).length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(subclient.serviceRates || []).map((rate) => (
+                          <span
+                            key={rate.checkType}
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[10px]"
+                          >
+                            <Check size={11} className="text-emerald-600" />
+                            {checkTypes.find((option) => option.type === rate.checkType)?.label ||
+                              rate.checkType.replaceAll('_', ' ')}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-amber-700">No checks configured</p>
+                    )}
+                    <p className="mt-2 text-[11px] font-semibold">
+                      Package rate per candidate:{' '}
+                      {subclient.packageRate == null
+                        ? 'Not set'
+                        : currencyLabel(subclient.packageRate, 'INR')}
+                    </p>
+                  </div>
+                  {canManageAccess && (
+                    <div className="flex justify-end gap-2 border-t border-[var(--border)] p-3">
+                      <button
+                        type="button"
+                        onClick={() => openSubclientEditor(subclient)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold hover:bg-[var(--surface-muted)]"
+                      >
+                        <Pencil size={12} />
+                        Edit
+                      </button>
+                      {subclient.status === 'ACTIVE' && (
+                        <button
+                          type="button"
+                          onClick={() => void deactivateSubclient(subclient)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/20 px-3 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/5"
+                        >
+                          <PowerOff size={12} />
+                          Deactivate
+                        </button>
+                      )}
                     </div>
-                    {canManageAccess && <div className="flex justify-end gap-2 border-t border-[var(--border)] p-3"><button type="button" onClick={() => openSubclientEditor(subclient)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold hover:bg-[var(--surface-muted)]"><Pencil size={12} />Edit</button>{subclient.status === 'ACTIVE' && <button type="button" onClick={() => void deactivateSubclient(subclient)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/20 px-3 py-2 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/5"><PowerOff size={12} />Deactivate</button>}</div>}
-                  </article>
-                ))}
-              </div>}
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {tab === 'report-branding' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="max-w-3xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">PDF report settings</p>
-            <h2 className="mt-1 text-[16px] font-semibold">Choose which identity appears on this client’s BGV reports</h2>
-            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">Company branding is enabled by default. The selected names and logos are applied to newly generated reports; existing PDFs are not changed.</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+              PDF report settings
+            </p>
+            <h2 className="mt-1 text-[16px] font-semibold">
+              Choose which identity appears on this client’s BGV reports
+            </h2>
+            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+              Company branding is enabled by default. The selected names, logos, and attachment
+              layout are applied to newly generated reports; existing PDFs are not changed.
+            </p>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {[
-              { company: true, title: 'Your company', name: user?.company?.name ?? 'Company name and logo', logo: user?.company?.logoUrl ?? null, enabled: client.reportShowCompanyBranding },
-              { company: false, title: client.name, name: 'Client name and logo', logo: client.logoUrl, enabled: client.reportShowClientBranding },
+              {
+                company: true,
+                title: 'Your company',
+                name: user?.company?.name ?? 'Company name and logo',
+                logo: user?.company?.logoUrl ?? null,
+                enabled: client.reportShowCompanyBranding,
+              },
+              {
+                company: false,
+                title: client.name,
+                name: 'Client name and logo',
+                logo: client.logoUrl,
+                enabled: client.reportShowClientBranding,
+              },
             ].map((item) => (
-              <label key={item.company ? 'company' : 'client'} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${item.enabled ? 'border-[var(--primary)]/50 bg-[var(--primary)]/5' : 'border-[var(--border)] hover:bg-[var(--surface-muted)]'}`}>
+              <label
+                key={item.company ? 'company' : 'client'}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${item.enabled ? 'border-[var(--primary)]/50 bg-[var(--primary)]/5' : 'border-[var(--border)] hover:bg-[var(--surface-muted)]'}`}
+              >
                 <input
                   type="checkbox"
                   checked={item.enabled}
-                  disabled={!canManageAccess || reportBrandingSaving || (item.enabled && !(item.company ? client.reportShowClientBranding : client.reportShowCompanyBranding))}
-                  onChange={(event) => void saveReportBranding(
-                    item.company ? event.target.checked : client.reportShowCompanyBranding,
-                    item.company ? client.reportShowClientBranding : event.target.checked,
-                  )}
+                  disabled={
+                    !canManageAccess ||
+                    reportBrandingSaving ||
+                    (item.enabled &&
+                      !(item.company
+                        ? client.reportShowClientBranding
+                        : client.reportShowCompanyBranding))
+                  }
+                  onChange={(event) =>
+                    void saveReportBranding(
+                      item.company ? event.target.checked : client.reportShowCompanyBranding,
+                      item.company ? client.reportShowClientBranding : event.target.checked,
+                      client.reportAttachmentsPerPage,
+                    )
+                  }
                   className="mt-1 accent-[var(--primary)]"
                 />
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   {item.logo ? (
-                    <Image src={item.logo} alt="" width={40} height={40} unoptimized className="h-10 w-10 shrink-0 rounded-lg border border-[var(--border)] object-cover" />
+                    <Image
+                      src={item.logo}
+                      alt=""
+                      width={40}
+                      height={40}
+                      unoptimized
+                      className="h-10 w-10 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                    />
                   ) : item.company ? (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-[var(--primary)]"><Building2 size={19} /></span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-muted)] text-[var(--primary)]">
+                      <Building2 size={19} />
+                    </span>
                   ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-xs font-semibold text-[var(--primary)]">{initials(client.name)}</span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-xs font-semibold text-[var(--primary)]">
+                      {initials(client.name)}
+                    </span>
                   )}
-                  <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{item.name}</span><span className="mt-0.5 block text-[11px] text-[var(--muted)]">{item.title}</span></span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-semibold">{item.name}</span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
+                      {item.title}
+                    </span>
+                  </span>
                 </span>
               </label>
             ))}
           </div>
-          {!client.logoUrl && <p className="mt-3 text-[11px] text-[var(--muted)]">No client logo is set. Add one when editing the client profile to include it in reports.</p>}
-          {reportBrandingError && <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">{reportBrandingError}</p>}
-          {reportBrandingSaved && <p role="status" className="mt-3 text-[12px] text-emerald-700">Report branding saved.</p>}
-          {reportBrandingSaving && <p role="status" className="mt-3 text-[12px] text-[var(--muted)]">Saving report branding…</p>}
-          <p className="mt-5 border-t border-[var(--border)] pt-4 text-[11px] leading-5 text-[var(--muted)]">At least one identity must remain enabled. If both are selected, the report shows both identities.</p>
+          <fieldset className="mt-5">
+            <legend className="text-[13px] font-semibold">Attachments per page</legend>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              For checks with multiple uploaded files, choose whether report attachments appear one
+              or two files per page. This setting applies to newly generated reports for this
+              client.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {([1, 2] as const).map((attachmentsPerPage) => (
+                <label
+                  key={attachmentsPerPage}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${client.reportAttachmentsPerPage === attachmentsPerPage ? 'border-[var(--primary)]/50 bg-[var(--primary)]/5' : 'border-[var(--border)] hover:bg-[var(--surface-muted)]'}`}
+                >
+                  <input
+                    type="radio"
+                    name="attachments-per-page"
+                    value={attachmentsPerPage}
+                    checked={client.reportAttachmentsPerPage === attachmentsPerPage}
+                    disabled={!canManageAccess || reportBrandingSaving}
+                    onChange={() =>
+                      void saveReportBranding(
+                        client.reportShowCompanyBranding,
+                        client.reportShowClientBranding,
+                        attachmentsPerPage,
+                      )
+                    }
+                    className="mt-1 accent-[var(--primary)]"
+                  />
+                  <span>
+                    <span className="block text-[13px] font-semibold">
+                      {attachmentsPerPage} {attachmentsPerPage === 1 ? 'file' : 'files'} per page
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
+                      {attachmentsPerPage === 1
+                        ? 'Show each attachment preview on its own page'
+                        : 'Show up to two attachment previews on each page'}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {!client.logoUrl && (
+            <p className="mt-3 text-[11px] text-[var(--muted)]">
+              No client logo is set. Add one when editing the client profile to include it in
+              reports.
+            </p>
+          )}
+          {reportBrandingError && (
+            <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+              {reportBrandingError}
+            </p>
+          )}
+          {reportBrandingSaved && (
+            <p role="status" className="mt-3 text-[12px] text-emerald-700">
+              Report branding saved.
+            </p>
+          )}
+          {reportBrandingSaving && (
+            <p role="status" className="mt-3 text-[12px] text-[var(--muted)]">
+              Saving report branding…
+            </p>
+          )}
+          <p className="mt-5 border-t border-[var(--border)] pt-4 text-[11px] leading-5 text-[var(--muted)]">
+            At least one identity must remain enabled. If both are selected, the report shows both
+            identities.
+          </p>
         </section>
       )}
 
       {tab === 'candidate-form' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="max-w-3xl">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">Candidate intake</p>
-            <h2 className="mt-1 text-[16px] font-semibold">Configure candidate portal for {candidateFormTargetId ? subclients.find((item) => item.id === candidateFormTargetId)?.name || client.name : client.name}</h2>
-            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">Choose which sections and identity fields candidates see. Settings can be managed separately for each subclient. Upload PDF forms and decide whether candidates must return them.</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+              Candidate intake
+            </p>
+            <h2 className="mt-1 text-[16px] font-semibold">
+              Configure candidate portal for{' '}
+              {candidateFormTargetId
+                ? subclients.find((item) => item.id === candidateFormTargetId)?.name || client.name
+                : client.name}
+            </h2>
+            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+              Choose which sections and identity fields candidates see. Settings can be managed
+              separately for each subclient. Upload PDF forms and decide whether candidates must
+              return them.
+            </p>
           </div>
           <div className="mt-4 rounded-xl border border-[var(--border)] p-4">
-            <label htmlFor="candidate-form-target" className="block text-[13px] font-semibold">Settings apply to</label>
+            <label htmlFor="candidate-form-target" className="block text-[13px] font-semibold">
+              Settings apply to
+            </label>
             <select
               id="candidate-form-target"
               value={candidateFormTargetId}
@@ -1423,7 +2372,9 @@ export default function ClientDetailPage() {
                 const targetId = event.target.value;
                 setCandidateFormTargetId(targetId);
                 const target = targetId ? subclients.find((item) => item.id === targetId) : client;
-                setCandidateFormConfig(target?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG);
+                setCandidateFormConfig(
+                  target?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG,
+                );
                 setCandidateFormSaved(false);
                 setCandidateFormError(null);
               }}
@@ -1431,29 +2382,48 @@ export default function ClientDetailPage() {
               className="mt-2 w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
             >
               <option value="">Parent client: {client.name}</option>
-              {subclients.map((subclient) => <option key={subclient.id} value={subclient.id}>Subclient: {subclient.name}</option>)}
+              {subclients.map((subclient) => (
+                <option key={subclient.id} value={subclient.id}>
+                  Subclient: {subclient.name}
+                </option>
+              ))}
             </select>
-            {subclientsLoading && <p className="mt-2 text-[11px] text-[var(--muted)]">Loading subclient settings…</p>}
+            {subclientsLoading && (
+              <p className="mt-2 text-[11px] text-[var(--muted)]">Loading subclient settings…</p>
+            )}
           </div>
           <div className="mt-4 rounded-xl border border-[var(--border)] p-4">
-            <label htmlFor="candidate-link-validity" className="block text-[13px] font-semibold">Candidate portal link validity</label>
-            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">New links for this client expire after the selected number of days. Default: 2 days. Choose between 1 and 30 days.</p>
+            <label htmlFor="candidate-link-validity" className="block text-[13px] font-semibold">
+              Candidate portal link validity
+            </label>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              New links for this client expire after the selected number of days. Default: 2 days.
+              Choose between 1 and 30 days.
+            </p>
             <select
               id="candidate-link-validity"
               value={candidateFormConfig.invitationExpiryDays}
               onChange={(event) => {
                 setCandidateFormSaved(false);
-                setCandidateFormConfig((current) => ({ ...current, invitationExpiryDays: Number(event.target.value) }));
+                setCandidateFormConfig((current) => ({
+                  ...current,
+                  invitationExpiryDays: Number(event.target.value),
+                }));
               }}
               disabled={!canManageAccess || candidateFormSaving}
               className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
             >
               {Array.from({ length: 30 }, (_, index) => index + 1).map((days) => (
-                <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>
+                <option key={days} value={days}>
+                  {days} {days === 1 ? 'day' : 'days'}
+                </option>
               ))}
             </select>
           </div>
-          <nav aria-label="Candidate form settings" className="sticky top-2 z-20 mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 p-2 shadow-sm backdrop-blur">
+          <nav
+            aria-label="Candidate form settings"
+            className="sticky top-2 z-20 mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 p-2 shadow-sm backdrop-blur"
+          >
             <div className="flex items-center gap-2 overflow-x-auto">
               {[
                 ['candidate-section-settings', 'Sections'],
@@ -1465,185 +2435,604 @@ export default function ClientDetailPage() {
                 ['candidate-custom-form-settings', 'Templates'],
                 ['candidate-live-preview', 'Preview'],
               ].map(([target, label]) => (
-                <button key={target} type="button" onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="shrink-0 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold text-[var(--foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]">
+                <button
+                  key={target}
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById(target)
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="shrink-0 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold text-[var(--foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                >
                   {label}
                 </button>
               ))}
-              <button type="button" onClick={() => void saveCandidateForm()} disabled={!canManageAccess || candidateFormSaving} className="ml-auto shrink-0 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50">
+              <button
+                type="button"
+                onClick={() => void saveCandidateForm()}
+                disabled={!canManageAccess || candidateFormSaving}
+                className="ml-auto shrink-0 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+              >
                 {candidateFormSaving ? 'Saving…' : 'Save form'}
               </button>
             </div>
           </nav>
-          <div id="candidate-live-preview" className="mt-4 scroll-mt-24 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+          <div
+            id="candidate-live-preview"
+            className="mt-4 scroll-mt-24 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3"
+          >
             <div>
               <p className="text-[12px] font-semibold">Candidate portal preview</p>
-              <p className="mt-0.5 text-[11px] text-[var(--muted)]">Preview updates immediately as you change the client-specific form settings.</p>
+              <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                Preview updates immediately as you change the client-specific form settings.
+              </p>
             </div>
-            <button type="button" onClick={() => setCandidateFormPreview((open) => !open)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] font-semibold text-[var(--primary)]">
+            <button
+              type="button"
+              onClick={() => setCandidateFormPreview((open) => !open)}
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] font-semibold text-[var(--primary)]"
+            >
               {candidateFormPreview ? 'Hide preview' : 'Preview candidate form'}
             </button>
           </div>
-          {candidateFormPreview && (() => {
-            const previewTabs = [
-              { key: 'overview', label: 'Overview', enabled: true },
-              { key: 'details', label: 'Details', enabled: true },
-              { key: 'family', label: 'Family', enabled: candidateFormConfig.sections.family.enabled },
-              { key: 'identity', label: 'Identity', enabled: candidateFormConfig.sections.identity.enabled },
-              { key: 'address', label: 'Address', enabled: candidateFormConfig.sections.address.enabled },
-              { key: 'bgv', label: 'BGV forms', enabled: candidateFormConfig.sections.bgv.enabled },
-              { key: 'reference', label: 'Reference check', enabled: candidateFormConfig.sections.reference.enabled },
-              { key: 'court', label: 'Court check', enabled: candidateFormConfig.sections.court.enabled },
-              { key: 'cibil', label: 'CIBIL', enabled: candidateFormConfig.sections.cibil.enabled },
-              { key: 'world', label: 'World check', enabled: candidateFormConfig.sections.world.enabled },
-              { key: 'socialMedia', label: 'Social media', enabled: candidateFormConfig.sections.socialMedia.enabled },
-              { key: 'education', label: 'Education', enabled: candidateFormConfig.sections.education.enabled },
-              { key: 'employment', label: 'Employment', enabled: candidateFormConfig.sections.employment.enabled },
-              { key: 'police', label: 'Police verification', enabled: candidateFormConfig.sections.policeVerification.enabled },
-              { key: 'otherChecks', label: 'Other checks', enabled: candidateFormConfig.sections.otherChecks.enabled },
-              { key: 'documents', label: 'Documents', enabled: true },
-              { key: 'consent', label: 'Consent', enabled: true },
-            ].filter((item) => item.enabled);
-            const selectedPreviewTab = previewTabs.some((item) => item.key === candidatePreviewTab) ? candidatePreviewTab : 'overview';
-            const previewForms = candidateFormConfig.customForms.filter((form) => form.enabled && (
-              (selectedPreviewTab === 'bgv' && form.category === 'BGV')
-              || (selectedPreviewTab === 'reference' && form.category === 'REFERENCE')
-              || (selectedPreviewTab === 'court' && form.category === 'COURT')
-              || (selectedPreviewTab === 'cibil' && form.category === 'CIBIL')
-              || (selectedPreviewTab === 'world' && form.category === 'WORLD')
-              || (selectedPreviewTab === 'socialMedia' && form.category === 'SOCIAL_MEDIA')
-              || (selectedPreviewTab === 'otherChecks' && form.category === 'OTHER_CHECKS')
-              || (selectedPreviewTab === 'police' && form.category === 'POLICE_VERIFICATION')
-              || (selectedPreviewTab === 'education' && form.category === 'EDUCATION')
-              || (selectedPreviewTab === 'employment' && form.category === 'EMPLOYMENT')
-              || (selectedPreviewTab === 'identity' && form.category === 'IDENTITY')
-            ));
-            const employmentDocs = candidateFormConfig.employmentDocuments.filter((document) => document.enabled);
-            const addressDocs = candidateFormConfig.address.documents.filter((document) => document.enabled);
-            return (
-              <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--border)] bg-[#f5f7f6]">
-                <div className="border-b border-[var(--border)] bg-white px-4 py-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">Candidate verification portal</p>
-                  <p className="mt-1 text-sm font-semibold">{client.name}</p>
-                  <p className="mt-1 text-[10px] text-[var(--muted)]"><span className="font-bold text-red-600">*</span> Required fields, uploads and forms</p>
-                </div>
-                <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)] bg-white p-2">
-                  {previewTabs.map((item) => (
-                    <button key={item.key} type="button" onClick={() => setCandidatePreviewTab(item.key)} className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10px] font-medium ${selectedPreviewTab === item.key ? 'bg-[var(--primary)] text-white' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)]'}`}>
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="min-h-36 space-y-3 p-4">
-                  {selectedPreviewTab === 'overview' && (
-                    <div className="space-y-3">
-                      <div>
-                        <p className="text-sm font-semibold">Hello, let&apos;s complete your verification</p>
-                        <p className="mt-1 text-xs text-[var(--muted)]">The candidate sees only enabled sections and forms configured for this client.</p>
-                        <p className="mt-3 rounded-lg border border-[var(--border)] bg-white p-3 text-xs">Profile details · Documents · Consent as the final step</p>
-                      </div>
-                      <div className="rounded-lg border border-[var(--border)] bg-white p-3">
-                        <p className="text-xs font-semibold">Questions or corrections?</p>
-                        <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">Please check that the information and documents in your preview are correct. Contact your client representative if you have a query or need to correct anything.</p>
-                        {client.contactName && <p className="mt-2 text-[10px] font-medium">{client.contactName}</p>}
-                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[10px]">
-                          {client.contactEmail
-                            ? <a href={`mailto:${client.contactEmail}`} className="text-[var(--primary)] hover:underline">{client.contactEmail}</a>
-                            : <span className="text-amber-700">Contact email not provided</span>}
-                          {client.contactPhone
-                            ? <a href={`tel:${client.contactPhone.replace(/[^\d+]/g, '')}`} className="text-[var(--primary)] hover:underline">{client.contactPhone}</a>
-                            : <span className="text-amber-700">Contact phone not provided</span>}
+          {candidateFormPreview &&
+            (() => {
+              const previewTabs = [
+                { key: 'overview', label: 'Overview', enabled: true },
+                { key: 'details', label: 'Details', enabled: true },
+                {
+                  key: 'family',
+                  label: 'Family',
+                  enabled: candidateFormConfig.sections.family.enabled,
+                },
+                {
+                  key: 'identity',
+                  label: 'Identity',
+                  enabled: candidateFormConfig.sections.identity.enabled,
+                },
+                {
+                  key: 'address',
+                  label: 'Address',
+                  enabled: candidateFormConfig.sections.address.enabled,
+                },
+                {
+                  key: 'bgv',
+                  label: 'BGV forms',
+                  enabled: candidateFormConfig.sections.bgv.enabled,
+                },
+                {
+                  key: 'reference',
+                  label: 'Reference check',
+                  enabled: candidateFormConfig.sections.reference.enabled,
+                },
+                {
+                  key: 'court',
+                  label: 'Court check',
+                  enabled: candidateFormConfig.sections.court.enabled,
+                },
+                {
+                  key: 'cibil',
+                  label: 'CIBIL',
+                  enabled: candidateFormConfig.sections.cibil.enabled,
+                },
+                {
+                  key: 'world',
+                  label: 'World check',
+                  enabled: candidateFormConfig.sections.world.enabled,
+                },
+                {
+                  key: 'socialMedia',
+                  label: 'Social media',
+                  enabled: candidateFormConfig.sections.socialMedia.enabled,
+                },
+                {
+                  key: 'education',
+                  label: 'Education',
+                  enabled: candidateFormConfig.sections.education.enabled,
+                },
+                {
+                  key: 'employment',
+                  label: 'Employment',
+                  enabled: candidateFormConfig.sections.employment.enabled,
+                },
+                {
+                  key: 'police',
+                  label: 'Police verification',
+                  enabled: candidateFormConfig.sections.policeVerification.enabled,
+                },
+                {
+                  key: 'otherChecks',
+                  label: 'Other checks',
+                  enabled: candidateFormConfig.sections.otherChecks.enabled,
+                },
+                { key: 'documents', label: 'Documents', enabled: true },
+                { key: 'consent', label: 'Consent', enabled: true },
+              ].filter((item) => item.enabled);
+              const selectedPreviewTab = previewTabs.some(
+                (item) => item.key === candidatePreviewTab,
+              )
+                ? candidatePreviewTab
+                : 'overview';
+              const previewForms = candidateFormConfig.customForms.filter(
+                (form) =>
+                  form.enabled &&
+                  ((selectedPreviewTab === 'bgv' && form.category === 'BGV') ||
+                    (selectedPreviewTab === 'reference' && form.category === 'REFERENCE') ||
+                    (selectedPreviewTab === 'court' && form.category === 'COURT') ||
+                    (selectedPreviewTab === 'cibil' && form.category === 'CIBIL') ||
+                    (selectedPreviewTab === 'world' && form.category === 'WORLD') ||
+                    (selectedPreviewTab === 'socialMedia' && form.category === 'SOCIAL_MEDIA') ||
+                    (selectedPreviewTab === 'otherChecks' && form.category === 'OTHER_CHECKS') ||
+                    (selectedPreviewTab === 'police' && form.category === 'POLICE_VERIFICATION') ||
+                    (selectedPreviewTab === 'education' && form.category === 'EDUCATION') ||
+                    (selectedPreviewTab === 'employment' && form.category === 'EMPLOYMENT') ||
+                    (selectedPreviewTab === 'identity' && form.category === 'IDENTITY')),
+              );
+              const employmentDocs = candidateFormConfig.employmentDocuments.filter(
+                (document) => document.enabled,
+              );
+              const addressDocs = candidateFormConfig.address.documents.filter(
+                (document) => document.enabled,
+              );
+              return (
+                <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--border)] bg-[#f5f7f6]">
+                  <div className="border-b border-[var(--border)] bg-white px-4 py-3">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
+                      Candidate verification portal
+                    </p>
+                    <p className="mt-1 text-sm font-semibold">{client.name}</p>
+                    <p className="mt-1 text-[10px] text-[var(--muted)]">
+                      <span className="font-bold text-red-600">*</span> Required fields, uploads and
+                      forms
+                    </p>
+                  </div>
+                  <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)] bg-white p-2">
+                    {previewTabs.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setCandidatePreviewTab(item.key)}
+                        className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10px] font-medium ${selectedPreviewTab === item.key ? 'bg-[var(--primary)] text-white' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)]'}`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="min-h-36 space-y-3 p-4">
+                    {selectedPreviewTab === 'overview' && (
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm font-semibold">
+                            Hello, let&apos;s complete your verification
+                          </p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">
+                            The candidate sees only enabled sections and forms configured for this
+                            client.
+                          </p>
+                          <p className="mt-3 rounded-lg border border-[var(--border)] bg-white p-3 text-xs">
+                            Profile details · Documents · Consent as the final step
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[var(--border)] bg-white p-3">
+                          <p className="text-xs font-semibold">Questions or corrections?</p>
+                          <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
+                            Please check that the information and documents in your preview are
+                            correct. Contact your client representative if you have a query or need
+                            to correct anything.
+                          </p>
+                          {client.contactName && (
+                            <p className="mt-2 text-[10px] font-medium">{client.contactName}</p>
+                          )}
+                          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[10px]">
+                            {client.contactEmail ? (
+                              <a
+                                href={`mailto:${client.contactEmail}`}
+                                className="text-[var(--primary)] hover:underline"
+                              >
+                                {client.contactEmail}
+                              </a>
+                            ) : (
+                              <span className="text-amber-700">Contact email not provided</span>
+                            )}
+                            {client.contactPhone ? (
+                              <a
+                                href={`tel:${client.contactPhone.replace(/[^\d+]/g, '')}`}
+                                className="text-[var(--primary)] hover:underline"
+                              >
+                                {client.contactPhone}
+                              </a>
+                            ) : (
+                              <span className="text-amber-700">Contact phone not provided</span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
-                  {selectedPreviewTab === 'details' && <CandidateFormPreviewFields title="Your details" fields={[
-                    'Full name *',
-                    'Email address *',
-                    ...candidateRequiredFieldsFor('details').map((field) => `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`),
-                  ]} />}
-                  {selectedPreviewTab === 'family' && <CandidateFormPreviewFields title="Family details" fields={[
-                    ...candidateRequiredFieldsFor('family').map((field) => `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`),
-                  ]} />}
-                  {selectedPreviewTab === 'identity' && <CandidateFormPreviewFields title="Identity fields" fields={CANDIDATE_IDENTITY_FIELDS.filter((field) => candidateFormConfig[field.key].enabled).flatMap((field) => [
-                    `${field.label}${candidateFormConfig[field.key].required ? ' *' : ''}`,
-                    ...(candidateFormConfig[field.key].documentRequired ? [`${field.label} document copy *`] : []),
-                  ])} />}
-                  {selectedPreviewTab === 'address' && <CandidateFormPreviewFields title="Address details and requested documents" fields={[
-                    ...(candidateFormConfig.address.verificationLocations ?? []).map((location) => `Upload at least one address proof for ${location} address *`),
-                    ...(!(candidateFormConfig.address.verificationLocations ?? []).length && candidateFormConfig.address.showVerificationLocationSelector && (candidateFormConfig.address.currentAddressEnabled || candidateFormConfig.address.permanentAddressEnabled) ? ['Which address should be verified?'] : []),
-                    ...(candidateFormConfig.address.currentAddressEnabled ? [`Current address${candidateFormConfig.address.currentAddressRequired ? ' *' : ''}`] : []),
-                    ...(candidateFormConfig.address.permanentAddressEnabled ? [`Permanent address${candidateFormConfig.address.permanentAddressRequired ? ' *' : ''}`] : []),
-                    ...addressDocs.map((document) => `${CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ' *' : ''}`),
-                    ...(candidateFormConfig.address.requireAnyDocument ? ['At least one enabled address document is required'] : []),
-                  ]} />}
-                  {selectedPreviewTab === 'education' && <CandidateFormPreviewFields title="Education details and requested forms" fields={[
-                    ...candidateRequiredFieldsFor('education').map((field) => `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`),
-                    ...candidateFormConfig.educationDocuments.filter((document) => document.enabled).map((document) => `${CANDIDATE_EDUCATION_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ' *' : ''}`),
-                    ...previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`),
-                  ]} />}
-                  {selectedPreviewTab === 'employment' && <CandidateFormPreviewFields title="Employment details and upload types" fields={[
-                    `Maximum of ${candidateFormConfig.maxPastEmploymentRecords} past employer records`,
-                    'Current employer:',
-                    ...candidateRequiredFieldsFor('employment').filter((field) => field.key !== 'endDate').map((field) => `${field.label}${candidateFormConfig.employmentFieldRequirements.current[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`),
-                    'Past employers:',
-                    ...candidateRequiredFieldsFor('employment').map((field) => `${field.label}${candidateFormConfig.employmentFieldRequirements.past[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`),
-                    ...employmentDocs.map((document) =>
-                      `${CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ` · required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}` : ''}`,
-                    ),
-                    ...(candidateFormConfig.requireEmploymentDocumentPerEmployer
-                      ? [`At least one enabled employment document required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}`]
-                      : []),
-                    ...previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`),
-                  ]} />}
-                  {selectedPreviewTab === 'police' && <CandidateFormPreviewFields title="Police verification forms" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'bgv' && <CandidateFormPreviewFields title="BGV forms" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'reference' && <CandidateFormPreviewFields title="Reference check" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'court' && <CandidateFormPreviewFields title="Court check" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'cibil' && <CandidateFormPreviewFields title="CIBIL forms" fields={previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`)} />}
-                  {selectedPreviewTab === 'world' && <CandidateFormPreviewFields title="World check" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'socialMedia' && <CandidateFormPreviewFields title="Social media check" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'otherChecks' && <CandidateFormPreviewFields title="Other checks" fields={previewForms.map((form) => `${form.name}${form.required ? ' · required' : ''}`)} />}
-                  {selectedPreviewTab === 'documents' && <CandidateFormPreviewFields title="Documents" fields={['Other documents', ...candidateFormConfig.customForms.filter((form) => form.enabled && form.category === 'OTHER').map((form) => form.name)]} />}
-                  {selectedPreviewTab === 'consent' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Consent appears after required profile details, documents, and forms are complete.</p>}
+                    )}
+                    {selectedPreviewTab === 'details' && (
+                      <CandidateFormPreviewFields
+                        title="Your details"
+                        fields={[
+                          'Full name *',
+                          'Email address *',
+                          ...candidateRequiredFieldsFor('details').map(
+                            (field) =>
+                              `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`,
+                          ),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'family' && (
+                      <CandidateFormPreviewFields
+                        title="Family details"
+                        fields={[
+                          ...candidateRequiredFieldsFor('family').map(
+                            (field) =>
+                              `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`,
+                          ),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'identity' && (
+                      <CandidateFormPreviewFields
+                        title="Identity fields"
+                        fields={CANDIDATE_IDENTITY_FIELDS.filter(
+                          (field) => candidateFormConfig[field.key].enabled,
+                        ).flatMap((field) => [
+                          `${field.label}${candidateFormConfig[field.key].required ? ' *' : ''}`,
+                          ...(candidateFormConfig[field.key].documentRequired
+                            ? [`${field.label} document copy *`]
+                            : []),
+                        ])}
+                      />
+                    )}
+                    {selectedPreviewTab === 'address' && (
+                      <CandidateFormPreviewFields
+                        title="Address details and requested documents"
+                        fields={[
+                          ...(candidateFormConfig.address.verificationLocations ?? []).map(
+                            (location) =>
+                              `Upload at least one address proof for ${location} address *`,
+                          ),
+                          ...(!(candidateFormConfig.address.verificationLocations ?? []).length &&
+                          candidateFormConfig.address.showVerificationLocationSelector &&
+                          (candidateFormConfig.address.currentAddressEnabled ||
+                            candidateFormConfig.address.permanentAddressEnabled)
+                            ? ['Which address should be verified?']
+                            : []),
+                          ...(candidateFormConfig.address.currentAddressEnabled
+                            ? [
+                                `Current address${candidateFormConfig.address.currentAddressRequired ? ' *' : ''}`,
+                              ]
+                            : []),
+                          ...(candidateFormConfig.address.permanentAddressEnabled
+                            ? [
+                                `Permanent address${candidateFormConfig.address.permanentAddressRequired ? ' *' : ''}`,
+                              ]
+                            : []),
+                          ...addressDocs.map(
+                            (document) =>
+                              `${CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ' *' : ''}`,
+                          ),
+                          ...(candidateFormConfig.address.requireAnyDocument
+                            ? ['At least one enabled address document is required']
+                            : []),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'education' && (
+                      <CandidateFormPreviewFields
+                        title="Education details and requested forms"
+                        fields={[
+                          ...candidateRequiredFieldsFor('education').map(
+                            (field) =>
+                              `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`,
+                          ),
+                          ...candidateFormConfig.educationDocuments
+                            .filter((document) => document.enabled)
+                            .map(
+                              (document) =>
+                                `${CANDIDATE_EDUCATION_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ' *' : ''}`,
+                            ),
+                          ...previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'employment' && (
+                      <CandidateFormPreviewFields
+                        title="Employment details and upload types"
+                        fields={[
+                          `Maximum of ${candidateFormConfig.maxPastEmploymentRecords} past employer records`,
+                          'Current employer:',
+                          ...candidateRequiredFieldsFor('employment')
+                            .filter((field) => field.key !== 'endDate')
+                            .map(
+                              (field) =>
+                                `${field.label}${candidateFormConfig.employmentFieldRequirements.current[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`,
+                            ),
+                          'Past employers:',
+                          ...candidateRequiredFieldsFor('employment').map(
+                            (field) =>
+                              `${field.label}${candidateFormConfig.employmentFieldRequirements.past[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`,
+                          ),
+                          ...employmentDocs.map(
+                            (document) =>
+                              `${CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ` · required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}` : ''}`,
+                          ),
+                          ...(candidateFormConfig.requireEmploymentDocumentPerEmployer
+                            ? [
+                                `At least one enabled employment document required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}`,
+                              ]
+                            : []),
+                          ...previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'police' && (
+                      <CandidateFormPreviewFields
+                        title="Police verification forms"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'bgv' && (
+                      <CandidateFormPreviewFields
+                        title="BGV forms"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'reference' && (
+                      <div className="space-y-3">
+                        <p className="whitespace-pre-wrap rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-xs leading-5 text-[var(--muted)]">
+                          {candidateFormConfig.referenceDescription ||
+                            'No reference check instructions configured.'}
+                        </p>
+                        <CandidateFormPreviewFields
+                          title="Reference check"
+                          fields={[
+                            ...CANDIDATE_REFERENCE_FIELDS.filter(
+                              ({ key }) => candidateFormConfig.referenceFields[key].enabled,
+                            ).map(
+                              ({ key }) =>
+                                `${candidateFormConfig.referenceFields[key].label}${candidateFormConfig.referenceFields[key].required ? ' · required' : ''}`,
+                            ),
+                            ...previewForms.map(
+                              (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                            ),
+                          ]}
+                        />
+                      </div>
+                    )}
+                    {selectedPreviewTab === 'court' && (
+                      <CandidateFormPreviewFields
+                        title="Court check"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'cibil' && (
+                      <CandidateFormPreviewFields
+                        title="CIBIL forms"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' *' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'world' && (
+                      <CandidateFormPreviewFields
+                        title="World check"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'socialMedia' && (
+                      <CandidateFormPreviewFields
+                        title="Social media check"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'otherChecks' && (
+                      <CandidateFormPreviewFields
+                        title="Other checks"
+                        fields={previewForms.map(
+                          (form) => `${form.name}${form.required ? ' · required' : ''}`,
+                        )}
+                      />
+                    )}
+                    {selectedPreviewTab === 'documents' && (
+                      <CandidateFormPreviewFields
+                        title="Documents"
+                        fields={[
+                          'Other documents',
+                          ...candidateFormConfig.customForms
+                            .filter((form) => form.enabled && form.category === 'OTHER')
+                            .map((form) => form.name),
+                        ]}
+                      />
+                    )}
+                    {selectedPreviewTab === 'consent' && (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        Consent appears after required profile details, documents, and forms are
+                        complete.
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })()}
-          <div id="candidate-section-settings" className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+              );
+            })()}
+          <div
+            id="candidate-section-settings"
+            className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <h3 className="text-[13px] font-semibold">Portal sections</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {CANDIDATE_FORM_SECTION_OPTIONS.map(({ key, label }) => (
                 <label key={key} className="flex items-center gap-2 text-[12px]">
-                  <input type="checkbox" checked={candidateFormConfig.sections[key].enabled} onChange={(event) => updateCandidateFormSection(key, event.target.checked)} disabled={!canManageAccess || candidateFormSaving} className="accent-[var(--primary)]" />
+                  <input
+                    type="checkbox"
+                    checked={candidateFormConfig.sections[key].enabled}
+                    onChange={(event) => updateCandidateFormSection(key, event.target.checked)}
+                    disabled={!canManageAccess || candidateFormSaving}
+                    className="accent-[var(--primary)]"
+                  />
                   {label}
                 </label>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-[var(--muted)]">Disabled sections and their configured forms are hidden from candidates for this client. Overview, details, documents and consent remain available when needed.</p>
+            <p className="mt-2 text-[11px] text-[var(--muted)]">
+              Disabled sections and their configured forms are hidden from candidates for this
+              client. Overview, details, documents and consent remain available when needed.
+            </p>
+            {candidateFormConfig.sections.reference.enabled && (
+              <label className="mt-4 block text-[11px] font-medium">
+                Reference check instructions shown to candidates
+                <textarea
+                  value={candidateFormConfig.referenceDescription}
+                  maxLength={2000}
+                  rows={8}
+                  onChange={(event) => {
+                    setCandidateFormSaved(false);
+                    setCandidateFormConfig((current) => ({
+                      ...current,
+                      referenceDescription: event.target.value,
+                    }));
+                  }}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[12px] leading-5 disabled:opacity-60"
+                />
+                <span className="mt-1 block text-right text-[10px] text-[var(--muted)]">
+                  {candidateFormConfig.referenceDescription.length}/2000
+                </span>
+              </label>
+            )}
+            {candidateFormConfig.sections.reference.enabled && (
+              <section className="mt-4 rounded-lg border border-[var(--border)] p-3">
+                <h4 className="text-[12px] font-semibold">Professional reference fields</h4>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  Choose which fields candidates see, customize their labels, and select which
+                  visible fields are required.
+                </p>
+                <div className="mt-3 space-y-2">
+                  {CANDIDATE_REFERENCE_FIELDS.map(({ key, label }) => {
+                    const field = candidateFormConfig.referenceFields[key];
+                    return (
+                      <div
+                        key={key}
+                        className="grid gap-2 rounded-lg border border-[var(--border)] p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                      >
+                        <input
+                          value={field.label}
+                          maxLength={100}
+                          onChange={(event) =>
+                            updateReferenceField(key, 'label', event.target.value)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving || !field.enabled}
+                          aria-label={`${label} label`}
+                          className="w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                        />
+                        <label className="flex items-center gap-2 text-[11px]">
+                          <input
+                            type="checkbox"
+                            checked={field.enabled}
+                            onChange={(event) =>
+                              updateReferenceField(key, 'enabled', event.target.checked)
+                            }
+                            disabled={!canManageAccess || candidateFormSaving}
+                            className="accent-[var(--primary)]"
+                          />
+                          Visible
+                        </label>
+                        <label
+                          className={`flex items-center gap-2 text-[11px] ${!field.enabled ? 'opacity-50' : ''}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={field.required}
+                            onChange={(event) =>
+                              updateReferenceField(key, 'required', event.target.checked)
+                            }
+                            disabled={!canManageAccess || candidateFormSaving || !field.enabled}
+                            className="accent-[var(--primary)]"
+                          />
+                          Required
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
-          <section id="candidate-required-fields" className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+          <section
+            id="candidate-required-fields"
+            className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-[13px] font-semibold">Required candidate fields</h3>
-                <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">Choose which profile fields candidates must complete. Required fields are marked with a red asterisk and must be complete before consent. Name and email are always required and cannot be changed by candidates.</p>
+                <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                  Choose which profile fields candidates must complete. Required fields are marked
+                  with a red asterisk and must be complete before consent. Name and email are always
+                  required and cannot be changed by candidates.
+                </p>
               </div>
-              <span className="shrink-0 text-[11px] font-medium text-[var(--muted)]"><span className="font-bold text-red-600">*</span> Required</span>
+              <span className="shrink-0 text-[11px] font-medium text-[var(--muted)]">
+                <span className="font-bold text-red-600">*</span> Required
+              </span>
             </div>
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
-              {CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.filter((group) => group.key !== 'employment').map((group) => {
-                const enabled = group.key === 'details' || candidateFormConfig.sections[group.key as keyof CandidateFormConfig['sections']].enabled;
+              {CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.filter(
+                (group) => group.key !== 'employment',
+              ).map((group) => {
+                const enabled =
+                  group.key === 'details' ||
+                  candidateFormConfig.sections[group.key as keyof CandidateFormConfig['sections']]
+                    .enabled;
                 return (
-                  <section key={group.key} className={`rounded-xl border border-[var(--border)] p-3 ${enabled ? 'bg-[var(--surface)]' : 'bg-[var(--surface-muted)] opacity-60'}`}>
+                  <section
+                    key={group.key}
+                    className={`rounded-xl border border-[var(--border)] p-3 ${enabled ? 'bg-[var(--surface)]' : 'bg-[var(--surface-muted)] opacity-60'}`}
+                  >
                     <h4 className="text-[12px] font-semibold">{group.label}</h4>
                     <div className="mt-2 space-y-1.5">
                       {group.fields.map((field) => {
-                        const required = candidateFormConfig.fields?.[field.key]?.required ?? field.defaultRequired;
+                        const required =
+                          candidateFormConfig.fields?.[field.key]?.required ??
+                          field.defaultRequired;
                         return (
-                          <label key={field.key} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-[11px] hover:bg-[var(--surface-muted)]">
-                            <span className="font-medium">{field.label}{required && <span className="ml-1 font-bold text-red-600" aria-hidden="true">*</span>}</span>
+                          <label
+                            key={field.key}
+                            className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-[11px] hover:bg-[var(--surface-muted)]"
+                          >
+                            <span className="font-medium">
+                              {field.label}
+                              {required && (
+                                <span className="ml-1 font-bold text-red-600" aria-hidden="true">
+                                  *
+                                </span>
+                              )}
+                            </span>
                             <span className="flex shrink-0 items-center gap-2">
-                              <span className="text-[var(--muted)]">{required ? 'Required' : 'Optional'}</span>
-                              <input type="checkbox" aria-label={`${field.label} required`} checked={required} onChange={(event) => updateCandidateFieldRequirement(field.key, event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !enabled} className="h-4 w-4 accent-[var(--primary)]" />
+                              <span className="text-[var(--muted)]">
+                                {required ? 'Required' : 'Optional'}
+                              </span>
+                              <input
+                                type="checkbox"
+                                aria-label={`${field.label} required`}
+                                checked={required}
+                                onChange={(event) =>
+                                  updateCandidateFieldRequirement(field.key, event.target.checked)
+                                }
+                                disabled={!canManageAccess || candidateFormSaving || !enabled}
+                                className="h-4 w-4 accent-[var(--primary)]"
+                              />
                             </span>
                           </label>
                         );
@@ -1655,50 +3044,121 @@ export default function ClientDetailPage() {
             </div>
             <section className="mt-4 rounded-xl border border-[var(--border)] p-3">
               <h4 className="text-[12px] font-semibold">Employment field requirements</h4>
-              <p className="mt-1 text-[11px] text-[var(--muted)]">Set required fields independently for current and past employers.</p>
+              <p className="mt-1 text-[11px] text-[var(--muted)]">
+                Set required fields independently for current and past employers.
+              </p>
               <div className="mt-3 grid gap-3 lg:grid-cols-2">
                 {(['current', 'past'] as const).map((employerType) => (
-                  <fieldset key={employerType} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled}
-                    className="rounded-lg border border-[var(--border)] p-3 disabled:opacity-60">
-                    <legend className="px-1 text-[11px] font-semibold">{employerType === 'current' ? 'Current employer' : 'Past employer'}</legend>
+                  <fieldset
+                    key={employerType}
+                    disabled={
+                      !canManageAccess ||
+                      candidateFormSaving ||
+                      !candidateFormConfig.sections.employment.enabled
+                    }
+                    className="rounded-lg border border-[var(--border)] p-3 disabled:opacity-60"
+                  >
+                    <legend className="px-1 text-[11px] font-semibold">
+                      {employerType === 'current' ? 'Current employer' : 'Past employer'}
+                    </legend>
                     <div className="space-y-1">
-                      {candidateRequiredFieldsFor('employment').filter((field) => employerType !== 'current' || field.key !== 'endDate').map((field) => {
-                        const required = candidateFormConfig.employmentFieldRequirements[employerType][field.key as CandidateEmploymentFieldKey];
-                        return (
-                          <label key={field.key} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-[11px] hover:bg-[var(--surface-muted)]">
-                            <span className="font-medium">{field.label}{required && <span className="ml-1 font-bold text-red-600" aria-hidden="true">*</span>}</span>
-                            <span className="flex shrink-0 items-center gap-2">
-                              <span className="text-[var(--muted)]">{required ? 'Required' : 'Optional'}</span>
-                              <input type="checkbox" aria-label={`${employerType} ${field.label} required`} checked={required}
-                                onChange={(event) => updateEmploymentFieldRequirement(employerType, field.key as CandidateEmploymentFieldKey, event.target.checked)}
-                                className="h-4 w-4 accent-[var(--primary)]" />
-                            </span>
-                          </label>
-                        );
-                      })}
+                      {candidateRequiredFieldsFor('employment')
+                        .filter((field) => employerType !== 'current' || field.key !== 'endDate')
+                        .map((field) => {
+                          const required =
+                            candidateFormConfig.employmentFieldRequirements[employerType][
+                              field.key as CandidateEmploymentFieldKey
+                            ];
+                          return (
+                            <label
+                              key={field.key}
+                              className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-[11px] hover:bg-[var(--surface-muted)]"
+                            >
+                              <span className="font-medium">
+                                {field.label}
+                                {required && (
+                                  <span className="ml-1 font-bold text-red-600" aria-hidden="true">
+                                    *
+                                  </span>
+                                )}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-2">
+                                <span className="text-[var(--muted)]">
+                                  {required ? 'Required' : 'Optional'}
+                                </span>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${employerType} ${field.label} required`}
+                                  checked={required}
+                                  onChange={(event) =>
+                                    updateEmploymentFieldRequirement(
+                                      employerType,
+                                      field.key as CandidateEmploymentFieldKey,
+                                      event.target.checked,
+                                    )
+                                  }
+                                  className="h-4 w-4 accent-[var(--primary)]"
+                                />
+                              </span>
+                            </label>
+                          );
+                        })}
                     </div>
                   </fieldset>
                 ))}
               </div>
             </section>
           </section>
-          <div id="candidate-address-settings" className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+          <div
+            id="candidate-address-settings"
+            className="mt-5 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <h3 className="text-[13px] font-semibold">Address details and verification</h3>
-            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">Choose which address fields and address documents this client requests. Required items block consent until completed.</p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              Choose which address fields and address documents this client requests. Required items
+              block consent until completed.
+            </p>
             <fieldset className="mt-3 rounded-lg border border-[var(--border)] p-3">
-              <legend className="px-1 text-[12px] font-semibold">Address verification locations</legend>
-              <p className="mb-2 text-[11px] text-[var(--muted)]">Select each address that must be verified. The candidate will be asked to upload at least one enabled address proof for every selected location.</p>
+              <legend className="px-1 text-[12px] font-semibold">
+                Address verification locations
+              </legend>
+              <p className="mb-2 text-[11px] text-[var(--muted)]">
+                Select each address that must be verified. The candidate will be asked to upload at
+                least one enabled address proof for every selected location.
+              </p>
               <div className="flex flex-wrap gap-x-6 gap-y-2">
-                {([
-                  ['current', 'Current address', candidateFormConfig.address.currentAddressEnabled],
-                  ['permanent', 'Permanent address', candidateFormConfig.address.permanentAddressEnabled],
-                ] as const).map(([location, label, addressEnabled]) => (
-                  <label key={location} className={`flex items-center gap-2 text-[12px] ${!addressEnabled ? 'opacity-50' : ''}`}>
+                {(
+                  [
+                    [
+                      'current',
+                      'Current address',
+                      candidateFormConfig.address.currentAddressEnabled,
+                    ],
+                    [
+                      'permanent',
+                      'Permanent address',
+                      candidateFormConfig.address.permanentAddressEnabled,
+                    ],
+                  ] as const
+                ).map(([location, label, addressEnabled]) => (
+                  <label
+                    key={location}
+                    className={`flex items-center gap-2 text-[12px] ${!addressEnabled ? 'opacity-50' : ''}`}
+                  >
                     <input
                       type="checkbox"
-                      checked={(candidateFormConfig.address.verificationLocations ?? []).includes(location)}
-                      onChange={(event) => updateAddressVerificationLocation(location, event.target.checked)}
-                      disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled || !addressEnabled}
+                      checked={(candidateFormConfig.address.verificationLocations ?? []).includes(
+                        location,
+                      )}
+                      onChange={(event) =>
+                        updateAddressVerificationLocation(location, event.target.checked)
+                      }
+                      disabled={
+                        !canManageAccess ||
+                        candidateFormSaving ||
+                        !candidateFormConfig.sections.address.enabled ||
+                        !addressEnabled
+                      }
                       className="accent-[var(--primary)]"
                     />
                     Verify {label.toLowerCase()}
@@ -1711,69 +3171,178 @@ export default function ClientDetailPage() {
                 type="checkbox"
                 aria-label="Show address verification location question in candidate portal"
                 checked={candidateFormConfig.address.showVerificationLocationSelector}
-                onChange={(event) => updateCandidateAddressField('showVerificationLocationSelector', event.target.checked)}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled}
+                onChange={(event) =>
+                  updateCandidateAddressField(
+                    'showVerificationLocationSelector',
+                    event.target.checked,
+                  )
+                }
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.address.enabled
+                }
                 className="mt-0.5 accent-[var(--primary)]"
               />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 font-medium">
                   Show “Which address should be verified?” in candidate portal
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${candidateFormConfig.address.showVerificationLocationSelector && !(candidateFormConfig.address.verificationLocations ?? []).length ? 'bg-emerald-100 text-emerald-800' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}>
-                    {candidateFormConfig.address.showVerificationLocationSelector && !(candidateFormConfig.address.verificationLocations ?? []).length ? 'On' : 'Off'}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${candidateFormConfig.address.showVerificationLocationSelector && !(candidateFormConfig.address.verificationLocations ?? []).length ? 'bg-emerald-100 text-emerald-800' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}
+                  >
+                    {candidateFormConfig.address.showVerificationLocationSelector &&
+                    !(candidateFormConfig.address.verificationLocations ?? []).length
+                      ? 'On'
+                      : 'Off'}
                   </span>
                 </span>
-                <span className="mt-0.5 block text-[11px] text-[var(--muted)]">Use this only when no verification location is selected above; it lets candidates choose their address locations. Save the candidate form to apply changes.</span>
+                <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
+                  Use this only when no verification location is selected above; it lets candidates
+                  choose their address locations. Save the candidate form to apply changes.
+                </span>
               </span>
             </label>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {([
-                ['currentAddressEnabled', 'Current address'],
-                ['permanentAddressEnabled', 'Permanent address'],
-              ] as const).map(([key, label]) => {
-                const requiredKey = key === 'currentAddressEnabled' ? 'currentAddressRequired' : 'permanentAddressRequired';
+              {(
+                [
+                  ['currentAddressEnabled', 'Current address'],
+                  ['permanentAddressEnabled', 'Permanent address'],
+                ] as const
+              ).map(([key, label]) => {
+                const requiredKey =
+                  key === 'currentAddressEnabled'
+                    ? 'currentAddressRequired'
+                    : 'permanentAddressRequired';
                 return (
-                  <div key={key} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] p-3">
+                  <div
+                    key={key}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border)] p-3"
+                  >
                     <label className="flex items-center gap-2 text-[12px] font-medium">
-                      <input type="checkbox" checked={candidateFormConfig.address[key]} onChange={(event) => updateCandidateAddressField(key, event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled} className="accent-[var(--primary)]" />
-                      {label}{candidateFormConfig.address[requiredKey] && <span className="font-bold text-red-600" aria-hidden="true">*</span>}
+                      <input
+                        type="checkbox"
+                        checked={candidateFormConfig.address[key]}
+                        onChange={(event) => updateCandidateAddressField(key, event.target.checked)}
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.address.enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {label}
+                      {candidateFormConfig.address[requiredKey] && (
+                        <span className="font-bold text-red-600" aria-hidden="true">
+                          *
+                        </span>
+                      )}
                     </label>
-                    <label className={`flex items-center gap-2 text-[11px] ${!candidateFormConfig.address[key] ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" checked={candidateFormConfig.address[requiredKey]} onChange={(event) => updateCandidateAddressField(requiredKey, event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled || !candidateFormConfig.address[key]} className="accent-[var(--primary)]" />
+                    <label
+                      className={`flex items-center gap-2 text-[11px] ${!candidateFormConfig.address[key] ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={candidateFormConfig.address[requiredKey]}
+                        onChange={(event) =>
+                          updateCandidateAddressField(requiredKey, event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.address.enabled ||
+                          !candidateFormConfig.address[key]
+                        }
+                        className="accent-[var(--primary)]"
+                      />
                       Required
                     </label>
                   </div>
                 );
               })}
             </div>
-            <label className={`mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px] ${!candidateFormConfig.address.documents.some((document) => document.enabled) ? 'opacity-50' : ''}`}>
+            <label
+              className={`mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px] ${!candidateFormConfig.address.documents.some((document) => document.enabled) ? 'opacity-50' : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={candidateFormConfig.address.requireAnyDocument}
-                onChange={(event) => updateCandidateAddressField('requireAnyDocument', event.target.checked)}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled || !candidateFormConfig.address.documents.some((document) => document.enabled)}
+                onChange={(event) =>
+                  updateCandidateAddressField('requireAnyDocument', event.target.checked)
+                }
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.address.enabled ||
+                  !candidateFormConfig.address.documents.some((document) => document.enabled)
+                }
                 className="mt-0.5 accent-[var(--primary)]"
               />
               <span>
-                <span className="block font-semibold">Candidate must upload at least one enabled address document</span>
-                <span className="mt-0.5 block text-[var(--muted)]">Any one enabled address proof satisfies this requirement. Individual “Candidate must upload” selections below are still required too.</span>
+                <span className="block font-semibold">
+                  Candidate must upload at least one enabled address document
+                </span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  Any one enabled address proof satisfies this requirement. Individual “Candidate
+                  must upload” selections below are still required too.
+                </span>
               </span>
             </label>
             <div className="mt-3 space-y-2">
               {CANDIDATE_ADDRESS_DOCUMENT_TYPES.map(({ type, label }) => {
-                const document = candidateFormConfig.address.documents.find((item) => item.type === type);
+                const document = candidateFormConfig.address.documents.find(
+                  (item) => item.type === type,
+                );
                 const enabled = document?.enabled ?? false;
                 const required = document?.required ?? false;
-                const onlyEnabledAddressDocument = enabled
-                  && candidateFormConfig.address.documents.filter((item) => item.enabled).length === 1
-                  && (candidateFormConfig.address.verificationLocations ?? []).length > 0;
+                const onlyEnabledAddressDocument =
+                  enabled &&
+                  candidateFormConfig.address.documents.filter((item) => item.enabled).length ===
+                    1 &&
+                  (candidateFormConfig.address.verificationLocations ?? []).length > 0;
                 return (
-                  <div key={type} className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                  <div
+                    key={type}
+                    className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                  >
                     <label className="flex items-center gap-2 text-[12px] font-medium">
-                      <input type="checkbox" checked={enabled} onChange={(event) => updateAddressDocument(type, 'enabled', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled || onlyEnabledAddressDocument} className="accent-[var(--primary)]" />
-                      {label}{required && <span className="font-bold text-red-600" aria-hidden="true">*</span>}
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(event) =>
+                          updateAddressDocument(type, 'enabled', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.address.enabled ||
+                          onlyEnabledAddressDocument
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {label}
+                      {required && (
+                        <span className="font-bold text-red-600" aria-hidden="true">
+                          *
+                        </span>
+                      )}
                     </label>
-                    <label className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" checked={required} onChange={(event) => updateAddressDocument(type, 'required', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.address.enabled || !enabled} className="accent-[var(--primary)]" />
+                    <label
+                      className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={required}
+                        onChange={(event) =>
+                          updateAddressDocument(type, 'required', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.address.enabled ||
+                          !enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
                       Candidate must upload
                     </label>
                   </div>
@@ -1785,33 +3354,130 @@ export default function ClientDetailPage() {
             {CANDIDATE_IDENTITY_FIELDS.map((field) => {
               const config = candidateFormConfig[field.key];
               return (
-                <div key={field.key} className="grid gap-3 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                <div
+                  key={field.key}
+                  className="grid gap-3 rounded-xl border border-[var(--border)] p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                >
                   <label className="flex items-start gap-3">
-                    <input type="checkbox" checked={config.enabled} onChange={(event) => updateCandidateFormField(field.key, 'enabled', event.target.checked)} disabled={!canManageAccess || candidateFormSaving} className="mt-1 accent-[var(--primary)]" />
-                    <span><span className="block text-[13px] font-semibold">{field.label}{(config.required || config.documentRequired) && <span className="ml-1 text-red-600" aria-hidden="true">*</span>}</span><span className="mt-0.5 block text-[11px] text-[var(--muted)]">Candidate number field and {field.documentType.replaceAll('_', ' ').toLowerCase()} upload</span></span>
+                    <input
+                      type="checkbox"
+                      checked={config.enabled}
+                      onChange={(event) =>
+                        updateCandidateFormField(field.key, 'enabled', event.target.checked)
+                      }
+                      disabled={!canManageAccess || candidateFormSaving}
+                      className="mt-1 accent-[var(--primary)]"
+                    />
+                    <span>
+                      <span className="block text-[13px] font-semibold">
+                        {field.label}
+                        {(config.required || config.documentRequired) && (
+                          <span className="ml-1 text-red-600" aria-hidden="true">
+                            *
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[var(--muted)]">
+                        Candidate number field and{' '}
+                        {field.documentType.replaceAll('_', ' ').toLowerCase()} upload
+                      </span>
+                    </span>
                   </label>
-                  <label className={`flex items-center gap-2 text-[12px] ${!config.enabled ? 'opacity-50' : ''}`}><input type="checkbox" checked={config.required} onChange={(event) => updateCandidateFormField(field.key, 'required', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !config.enabled} className="accent-[var(--primary)]" />Number required</label>
-                  <label className={`flex items-center gap-2 text-[12px] ${!config.enabled ? 'opacity-50' : ''}`}><input type="checkbox" checked={config.documentRequired} onChange={(event) => updateCandidateFormField(field.key, 'documentRequired', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !config.enabled} className="accent-[var(--primary)]" />Document required</label>
+                  <label
+                    className={`flex items-center gap-2 text-[12px] ${!config.enabled ? 'opacity-50' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={config.required}
+                      onChange={(event) =>
+                        updateCandidateFormField(field.key, 'required', event.target.checked)
+                      }
+                      disabled={!canManageAccess || candidateFormSaving || !config.enabled}
+                      className="accent-[var(--primary)]"
+                    />
+                    Number required
+                  </label>
+                  <label
+                    className={`flex items-center gap-2 text-[12px] ${!config.enabled ? 'opacity-50' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={config.documentRequired}
+                      onChange={(event) =>
+                        updateCandidateFormField(
+                          field.key,
+                          'documentRequired',
+                          event.target.checked,
+                        )
+                      }
+                      disabled={!canManageAccess || candidateFormSaving || !config.enabled}
+                      className="accent-[var(--primary)]"
+                    />
+                    Document required
+                  </label>
                 </div>
               );
             })}
           </div>
-          <div id="candidate-education-document-settings" className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+          <div
+            id="candidate-education-document-settings"
+            className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <h3 className="text-[13px] font-semibold">Education document uploads</h3>
-            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">Choose whether candidates can attach education certificates or marksheets to each education record, and whether each record must include one before consent.</p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              Choose whether candidates can attach education certificates or marksheets to each
+              education record, and whether each record must include one before consent.
+            </p>
             <div className="mt-3 space-y-2">
               {CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type, label }) => {
-                const document = candidateFormConfig.educationDocuments.find((item) => item.type === type);
+                const document = candidateFormConfig.educationDocuments.find(
+                  (item) => item.type === type,
+                );
                 const enabled = document?.enabled ?? false;
                 const required = document?.required ?? false;
                 return (
-                  <div key={type} className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                  <div
+                    key={type}
+                    className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                  >
                     <label className="flex items-center gap-2 text-[12px] font-medium">
-                      <input type="checkbox" checked={enabled} onChange={(event) => updateEducationDocument(type, 'enabled', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.education.enabled} className="accent-[var(--primary)]" />
-                      {label}{required && <span className="font-bold text-red-600" aria-hidden="true">*</span>}
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(event) =>
+                          updateEducationDocument(type, 'enabled', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.education.enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {label}
+                      {required && (
+                        <span className="font-bold text-red-600" aria-hidden="true">
+                          *
+                        </span>
+                      )}
                     </label>
-                    <label className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" checked={required} onChange={(event) => updateEducationDocument(type, 'required', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.education.enabled || !enabled} className="accent-[var(--primary)]" />
+                    <label
+                      className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={required}
+                        onChange={(event) =>
+                          updateEducationDocument(type, 'required', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.education.enabled ||
+                          !enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
                       Candidate must upload
                     </label>
                   </div>
@@ -1819,24 +3485,39 @@ export default function ClientDetailPage() {
               })}
             </div>
           </div>
-          <div id="candidate-employment-document-settings" className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+          <div
+            id="candidate-employment-document-settings"
+            className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <h3 className="text-[13px] font-semibold">Employment document uploads</h3>
-            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">Choose whether current employment appears in the candidate form, which document types this client accepts, and how many employers need documents.</p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              Choose whether current employment appears in the candidate form, which document types
+              this client accepts, and how many employers need documents.
+            </p>
             <label className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
               <input
                 type="checkbox"
                 checked={candidateFormConfig.currentEmploymentEnabled}
                 onChange={(event) => updateCurrentEmploymentVisibility(event.target.checked)}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled}
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled
+                }
                 className="mt-0.5 accent-[var(--primary)]"
               />
               <span>
                 <span className="block font-semibold">Show current employment to candidates</span>
-                <span className="mt-0.5 block text-[var(--muted)]">When unchecked, current employer details and its document uploads are hidden. Past employment remains available.</span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  When unchecked, current employer details and its document uploads are hidden. Past
+                  employment remains available.
+                </span>
               </span>
             </label>
             <label className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
-              <span className="font-medium">Maximum past employment records candidates can add</span>
+              <span className="font-medium">
+                Maximum past employment records candidates can add
+              </span>
               <input
                 type="number"
                 min={1}
@@ -1845,67 +3526,153 @@ export default function ClientDetailPage() {
                 value={candidateFormConfig.maxPastEmploymentRecords}
                 onChange={(event) => {
                   const count = Number(event.target.value);
-                  if (Number.isInteger(count) && count >= 1 && count <= 50) updateMaxPastEmploymentRecords(count);
+                  if (Number.isInteger(count) && count >= 1 && count <= 50)
+                    updateMaxPastEmploymentRecords(count);
                 }}
                 aria-label="Maximum past employment records"
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled}
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled
+                }
                 className="w-20 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[11px]"
               />
               <span className="text-[var(--muted)]">records (1-50)</span>
             </label>
             <label className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
-              <span className="font-medium">Apply employment document requirements to the first</span>
+              <span className="font-medium">
+                Apply employment document requirements to the first
+              </span>
               <select
                 value={candidateFormConfig.requiredEmploymentEmployerCount}
-                onChange={(event) => updateRequiredEmploymentEmployerCount(Number(event.target.value))}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled}
+                onChange={(event) =>
+                  updateRequiredEmploymentEmployerCount(Number(event.target.value))
+                }
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled
+                }
                 className="rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[11px]"
               >
                 {Array.from({ length: 10 }, (_, index) => index + 1).map((count) => (
-                  <option key={count} value={count}>{count}</option>
+                  <option key={count} value={count}>
+                    {count}
+                  </option>
                 ))}
               </select>
-              <span className="font-medium">{candidateFormConfig.currentEmploymentEnabled && candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including the current employer)' : 'past employers (current employer excluded)'}</span>
+              <span className="font-medium">
+                {candidateFormConfig.currentEmploymentEnabled &&
+                candidateFormConfig.includeCurrentEmployerInDocumentRequirements
+                  ? 'employers (including the current employer)'
+                  : 'past employers (current employer excluded)'}
+              </span>
             </label>
             <label className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
               <input
                 type="checkbox"
-                checked={candidateFormConfig.currentEmploymentEnabled && candidateFormConfig.includeCurrentEmployerInDocumentRequirements}
-                onChange={(event) => updateIncludeCurrentEmployerInDocumentRequirements(event.target.checked)}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled || !candidateFormConfig.currentEmploymentEnabled}
+                checked={
+                  candidateFormConfig.currentEmploymentEnabled &&
+                  candidateFormConfig.includeCurrentEmployerInDocumentRequirements
+                }
+                onChange={(event) =>
+                  updateIncludeCurrentEmployerInDocumentRequirements(event.target.checked)
+                }
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled ||
+                  !candidateFormConfig.currentEmploymentEnabled
+                }
                 className="mt-0.5 accent-[var(--primary)]"
               />
               <span>
-                <span className="block font-semibold">Include current employer in required document count</span>
-                <span className="mt-0.5 block text-[var(--muted)]">When unchecked, the selected count applies to past employers only.</span>
+                <span className="block font-semibold">
+                  Include current employer in required document count
+                </span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  When unchecked, the selected count applies to past employers only.
+                </span>
               </span>
             </label>
-            <label className={`mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px] ${!candidateFormConfig.employmentDocuments.some((document) => document.enabled) ? 'opacity-50' : ''}`}>
+            <label
+              className={`mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px] ${!candidateFormConfig.employmentDocuments.some((document) => document.enabled) ? 'opacity-50' : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={candidateFormConfig.requireEmploymentDocumentPerEmployer}
-                onChange={(event) => updateEmploymentDocumentPerEmployerRequirement(event.target.checked)}
-                disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled || !candidateFormConfig.employmentDocuments.some((document) => document.enabled)}
+                onChange={(event) =>
+                  updateEmploymentDocumentPerEmployerRequirement(event.target.checked)
+                }
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled ||
+                  !candidateFormConfig.employmentDocuments.some((document) => document.enabled)
+                }
                 className="mt-0.5 accent-[var(--primary)]"
               />
               <span>
-                <span className="block font-semibold">Candidate must upload at least one enabled employment document</span>
-                <span className="mt-0.5 block text-[var(--muted)]">Any one enabled type satisfies this requirement for each of the selected employers. Individual “Candidate must upload” selections below are still required for those employers.</span>
+                <span className="block font-semibold">
+                  Candidate must upload at least one enabled employment document
+                </span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  Any one enabled type satisfies this requirement for each of the selected
+                  employers. Individual “Candidate must upload” selections below are still required
+                  for those employers.
+                </span>
               </span>
             </label>
             <div className="mt-3 space-y-2">
               {CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.map(({ type, label }) => {
-                const document = candidateFormConfig.employmentDocuments.find((item) => item.type === type);
+                const document = candidateFormConfig.employmentDocuments.find(
+                  (item) => item.type === type,
+                );
                 const enabled = document?.enabled ?? false;
                 const required = document?.required ?? false;
                 return (
-                  <div key={type} className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div
+                    key={type}
+                    className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+                  >
                     <label className="flex items-center gap-2 text-[12px] font-medium">
-                      <input type="checkbox" checked={enabled} onChange={(event) => updateEmploymentDocument(type, 'enabled', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !candidateFormConfig.sections.employment.enabled} className="accent-[var(--primary)]" />
-                      {label}{required && <span className="font-bold text-red-600" aria-hidden="true">*</span>}
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={(event) =>
+                          updateEmploymentDocument(type, 'enabled', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !candidateFormConfig.sections.employment.enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      {label}
+                      {required && (
+                        <span className="font-bold text-red-600" aria-hidden="true">
+                          *
+                        </span>
+                      )}
                     </label>
-                    <label className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" checked={required} onChange={(event) => updateEmploymentDocument(type, 'required', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !enabled || !candidateFormConfig.sections.employment.enabled} className="accent-[var(--primary)]" />
+                    <label
+                      className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={required}
+                        onChange={(event) =>
+                          updateEmploymentDocument(type, 'required', event.target.checked)
+                        }
+                        disabled={
+                          !canManageAccess ||
+                          candidateFormSaving ||
+                          !enabled ||
+                          !candidateFormConfig.sections.employment.enabled
+                        }
+                        className="accent-[var(--primary)]"
+                      />
                       Candidate must upload
                     </label>
                   </div>
@@ -1913,43 +3680,126 @@ export default function ClientDetailPage() {
               })}
             </div>
           </div>
-          <div id="candidate-custom-form-settings" className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4">
+          <div
+            id="candidate-custom-form-settings"
+            className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
+          >
             <h3 className="text-[13px] font-semibold">Client-specific candidate forms</h3>
-            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">Upload a PDF or Microsoft Word (DOC/DOCX) template for candidates to download, complete and upload back. Mark BGV or PCC forms required to show them in the candidate’s pending documents and prevent consent until they are uploaded. Templates are scoped to this client and limited to 10 MB each.</p>
+            <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+              Upload a PDF or Microsoft Word (DOC/DOCX) template for candidates to download,
+              complete and upload back. Mark BGV or PCC forms required to show them in the
+              candidate’s pending documents and prevent consent until they are uploaded. Templates
+              are scoped to this client and limited to 10 MB each.
+            </p>
             {candidateFormConfig.customForms.length > 0 && (
               <div className="mt-3 space-y-2">
                 {candidateFormConfig.customForms.map((form) => (
-                  <div key={form.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3">
+                  <div
+                    key={form.id}
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3"
+                  >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-semibold">{form.name}{form.required && <span className="ml-1 text-red-600" aria-hidden="true">*</span>}</span>
-                      <span className="block text-[10px] text-[var(--muted)]">{form.category.replaceAll('_', ' ').toLowerCase()} · {form.fileName}</span>
+                      <span className="block truncate text-[12px] font-semibold">
+                        {form.name}
+                        {form.required && (
+                          <span className="ml-1 text-red-600" aria-hidden="true">
+                            *
+                          </span>
+                        )}
+                      </span>
+                      <span className="block text-[10px] text-[var(--muted)]">
+                        {form.category.replaceAll('_', ' ').toLowerCase()} · {form.fileName}
+                      </span>
                     </span>
-                    <button type="button" onClick={() => void viewCandidateTemplate(form.id)} disabled={!canManageAccess || candidateTemplateViewing === form.id} className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50">
-                      <Eye size={14} />{candidateTemplateViewing === form.id ? 'Opening…' : 'View'}
+                    <button
+                      type="button"
+                      onClick={() => void viewCandidateTemplate(form.id)}
+                      disabled={!canManageAccess || candidateTemplateViewing === form.id}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                    >
+                      <Eye size={14} />
+                      {candidateTemplateViewing === form.id ? 'Opening…' : 'View'}
                     </button>
-                    <button type="button" onClick={() => void downloadCandidateTemplate(form.id, form.fileName)} disabled={!canManageAccess || candidateTemplateDownloading === form.id} className="text-[11px] font-medium text-[var(--primary)] disabled:opacity-50">{candidateTemplateDownloading === form.id ? 'Downloading…' : 'Download template'}</button>
-                    <button type="button" onClick={() => startCandidateTemplateEdit(form)} disabled={!canManageAccess || candidateFormSaving} aria-label={`Edit ${form.name}`} className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50">
-                      <Pencil size={13} />Edit
+                    <button
+                      type="button"
+                      onClick={() => void downloadCandidateTemplate(form.id, form.fileName)}
+                      disabled={!canManageAccess || candidateTemplateDownloading === form.id}
+                      className="text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                    >
+                      {candidateTemplateDownloading === form.id
+                        ? 'Downloading…'
+                        : 'Download template'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startCandidateTemplateEdit(form)}
+                      disabled={!canManageAccess || candidateFormSaving}
+                      aria-label={`Edit ${form.name}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50"
+                    >
+                      <Pencil size={13} />
+                      Edit
                     </button>
                     <label className="flex items-center gap-1.5 text-[11px]">
-                      <input type="checkbox" checked={form.enabled} onChange={(event) => updateCustomForm(form.id, 'enabled', event.target.checked)} disabled={!canManageAccess || candidateFormSaving} className="accent-[var(--primary)]" />
+                      <input
+                        type="checkbox"
+                        checked={form.enabled}
+                        onChange={(event) =>
+                          updateCustomForm(form.id, 'enabled', event.target.checked)
+                        }
+                        disabled={!canManageAccess || candidateFormSaving}
+                        className="accent-[var(--primary)]"
+                      />
                       Send
                     </label>
-                    <label className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" checked={form.required} onChange={(event) => updateCustomForm(form.id, 'required', event.target.checked)} disabled={!canManageAccess || candidateFormSaving || !form.enabled} className="accent-[var(--primary)]" />
+                    <label
+                      className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.required}
+                        onChange={(event) =>
+                          updateCustomForm(form.id, 'required', event.target.checked)
+                        }
+                        disabled={!canManageAccess || candidateFormSaving || !form.enabled}
+                        className="accent-[var(--primary)]"
+                      />
                       Required before consent
                     </label>
-                    <button type="button" onClick={() => void deleteCandidateTemplate(form.id)} disabled={!canManageAccess || candidateFormSaving} aria-label={`Remove ${form.name}`} className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={15} /></button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteCandidateTemplate(form.id)}
+                      disabled={!canManageAccess || candidateFormSaving}
+                      aria-label={`Remove ${form.name}`}
+                      className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <Trash2 size={15} />
+                    </button>
                   </div>
                 ))}
               </div>
             )}
             <form onSubmit={uploadCandidateTemplate} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="text-[11px] font-medium">Form name
-                <input required maxLength={100} value={candidateTemplateName} onChange={(event) => setCandidateTemplateName(event.target.value)} placeholder="Background verification form" disabled={!canManageAccess || candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]" />
+              <label className="text-[11px] font-medium">
+                Form name
+                <input
+                  required
+                  maxLength={100}
+                  value={candidateTemplateName}
+                  onChange={(event) => setCandidateTemplateName(event.target.value)}
+                  placeholder="Background verification form"
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                />
               </label>
-              <label className="text-[11px] font-medium">Portal section
-                <select value={candidateTemplateCategory} onChange={(event) => setCandidateTemplateCategory(event.target.value)} disabled={!canManageAccess || candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]">
+              <label className="text-[11px] font-medium">
+                Portal section
+                <select
+                  value={candidateTemplateCategory}
+                  onChange={(event) => setCandidateTemplateCategory(event.target.value)}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                >
                   <option value="BGV">BGV form</option>
                   <option value="CIBIL">CIBIL</option>
                   <option value="POLICE_VERIFICATION">Police verification</option>
@@ -1964,31 +3814,89 @@ export default function ClientDetailPage() {
                   <option value="OTHER">Other documents</option>
                 </select>
               </label>
-              <label className="text-[11px] font-medium">Form template (PDF, DOC, DOCX)
-                <input ref={candidateTemplateFileRef} required type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => setCandidateTemplateFile(event.target.files?.[0] ?? null)} disabled={!canManageAccess || candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]" />
+              <label className="text-[11px] font-medium">
+                Form template (PDF, DOC, DOCX)
+                <input
+                  ref={candidateTemplateFileRef}
+                  required
+                  type="file"
+                  accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={(event) => setCandidateTemplateFile(event.target.files?.[0] ?? null)}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                />
               </label>
               <label className="flex items-center gap-2 self-end pb-2 text-[11px]">
-                <input type="checkbox" checked={candidateTemplateRequired} onChange={(event) => setCandidateTemplateRequired(event.target.checked)} disabled={!canManageAccess || candidateFormSaving} className="accent-[var(--primary)]" />
+                <input
+                  type="checkbox"
+                  checked={candidateTemplateRequired}
+                  onChange={(event) => setCandidateTemplateRequired(event.target.checked)}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="accent-[var(--primary)]"
+                />
                 Candidate must upload completed form
               </label>
-              <button type="submit" disabled={!canManageAccess || candidateFormSaving || !candidateTemplateFile} className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50 sm:col-span-2">{candidateFormSaving ? 'Saving…' : 'Upload form template'}</button>
+              <button
+                type="submit"
+                disabled={!canManageAccess || candidateFormSaving || !candidateTemplateFile}
+                className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50 sm:col-span-2"
+              >
+                {candidateFormSaving ? 'Saving…' : 'Upload form template'}
+              </button>
             </form>
             {candidateTemplateEditing && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation">
-                <section role="dialog" aria-modal="true" aria-labelledby="edit-candidate-template-title" className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl">
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+                role="presentation"
+              >
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="edit-candidate-template-title"
+                  className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl"
+                >
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <h3 id="edit-candidate-template-title" className="text-[15px] font-semibold">Edit candidate form</h3>
-                      <p className="mt-1 text-[11px] text-[var(--muted)]">Change its details or replace the uploaded template file.</p>
+                      <h3 id="edit-candidate-template-title" className="text-[15px] font-semibold">
+                        Edit candidate form
+                      </h3>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">
+                        Change its details or replace the uploaded template file.
+                      </p>
                     </div>
-                    <button type="button" onClick={() => setCandidateTemplateEditing(null)} aria-label="Close edit form" className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--surface-muted)]"><X size={18} /></button>
+                    <button
+                      type="button"
+                      onClick={() => setCandidateTemplateEditing(null)}
+                      aria-label="Close edit form"
+                      className="rounded-md p-1 text-[var(--muted)] hover:bg-[var(--surface-muted)]"
+                    >
+                      <X size={18} />
+                    </button>
                   </div>
                   <form onSubmit={saveCandidateTemplateEdit} className="mt-4 space-y-3">
-                    <label className="block text-[11px] font-medium">Form name
-                      <input required maxLength={100} value={candidateTemplateEditName} onChange={(event) => setCandidateTemplateEditName(event.target.value)} disabled={candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]" />
+                    <label className="block text-[11px] font-medium">
+                      Form name
+                      <input
+                        required
+                        maxLength={100}
+                        value={candidateTemplateEditName}
+                        onChange={(event) => setCandidateTemplateEditName(event.target.value)}
+                        disabled={candidateFormSaving}
+                        className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                      />
                     </label>
-                    <label className="block text-[11px] font-medium">Portal section
-                      <select value={candidateTemplateEditCategory} onChange={(event) => setCandidateTemplateEditCategory(event.target.value as CandidateCustomFormCategory)} disabled={candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]">
+                    <label className="block text-[11px] font-medium">
+                      Portal section
+                      <select
+                        value={candidateTemplateEditCategory}
+                        onChange={(event) =>
+                          setCandidateTemplateEditCategory(
+                            event.target.value as CandidateCustomFormCategory,
+                          )
+                        }
+                        disabled={candidateFormSaving}
+                        className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                      >
                         <option value="BGV">BGV form</option>
                         <option value="CIBIL">CIBIL</option>
                         <option value="POLICE_VERIFICATION">Police verification</option>
@@ -2003,22 +3911,61 @@ export default function ClientDetailPage() {
                         <option value="OTHER">Other documents</option>
                       </select>
                     </label>
-                    <label className="block text-[11px] font-medium">Replace template (optional)
-                      <input type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => setCandidateTemplateEditFile(event.target.files?.[0] ?? null)} disabled={candidateFormSaving} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]" />
-                      <span className="mt-1 block font-normal text-[var(--muted)]">Leave empty to keep the current file. Maximum size: 10 MB.</span>
+                    <label className="block text-[11px] font-medium">
+                      Replace template (optional)
+                      <input
+                        type="file"
+                        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        onChange={(event) =>
+                          setCandidateTemplateEditFile(event.target.files?.[0] ?? null)
+                        }
+                        disabled={candidateFormSaving}
+                        className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                      />
+                      <span className="mt-1 block font-normal text-[var(--muted)]">
+                        Leave empty to keep the current file. Maximum size: 10 MB.
+                      </span>
                     </label>
                     <div className="flex justify-end gap-2 pt-2">
-                      <button type="button" onClick={() => setCandidateTemplateEditing(null)} disabled={candidateFormSaving} className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50">Cancel</button>
-                      <button type="submit" disabled={candidateFormSaving} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50">{candidateFormSaving ? 'Saving…' : 'Save changes'}</button>
+                      <button
+                        type="button"
+                        onClick={() => setCandidateTemplateEditing(null)}
+                        disabled={candidateFormSaving}
+                        className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={candidateFormSaving}
+                        className="rounded-lg bg-[var(--primary)] px-4 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                      >
+                        {candidateFormSaving ? 'Saving…' : 'Save changes'}
+                      </button>
                     </div>
                   </form>
                 </section>
               </div>
             )}
           </div>
-          {candidateFormError && <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">{candidateFormError}</p>}
-          {candidateFormSaved && <p role="status" className="mt-3 text-[12px] text-emerald-700">Candidate form settings saved.</p>}
-          <button type="button" onClick={() => void saveCandidateForm()} disabled={!canManageAccess || candidateFormSaving} className="mt-5 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50">{candidateFormSaving ? 'Saving…' : 'Save candidate form'}</button>
+          {candidateFormError && (
+            <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+              {candidateFormError}
+            </p>
+          )}
+          {candidateFormSaved && (
+            <p role="status" className="mt-3 text-[12px] text-emerald-700">
+              Candidate form settings saved.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void saveCandidateForm()}
+            disabled={!canManageAccess || candidateFormSaving}
+            className="mt-5 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+          >
+            {candidateFormSaving ? 'Saving…' : 'Save candidate form'}
+          </button>
         </section>
       )}
 
@@ -2026,14 +3973,26 @@ export default function ClientDetailPage() {
         <div className="space-y-5">
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]"><UserPlus size={18} /></span>
-              <div><h2 className="text-[15px] font-semibold">Create client portal access</h2><p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">Choose how the user will receive login access. Access is limited to this client and the permissions you select.</p></div>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                <UserPlus size={18} />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-semibold">Create client portal access</h2>
+                <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+                  Choose how the user will receive login access. Access is limited to this client
+                  and the permissions you select.
+                </p>
+              </div>
             </div>
             <form onSubmit={submitPortalInvite} className="mt-5 space-y-4">
               <fieldset>
-                <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Account setup</legend>
+                <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Account setup
+                </legend>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${portalAccountMethod === 'INVITATION' ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-[var(--border)]'}`}>
+                  <label
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${portalAccountMethod === 'INVITATION' ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-[var(--border)]'}`}
+                  >
                     <input
                       type="radio"
                       name="portal-account-method"
@@ -2048,9 +4007,16 @@ export default function ClientDetailPage() {
                       }}
                       className="mt-0.5 accent-[var(--primary)]"
                     />
-                    <span><span className="block text-[12px] font-semibold">Send invitation link</span><span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">Email a secure link so the user can set their own password.</span></span>
+                    <span>
+                      <span className="block text-[12px] font-semibold">Send invitation link</span>
+                      <span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">
+                        Email a secure link so the user can set their own password.
+                      </span>
+                    </span>
                   </label>
-                  <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${portalAccountMethod === 'PASSWORD' ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-[var(--border)]'}`}>
+                  <label
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 ${portalAccountMethod === 'PASSWORD' ? 'border-[var(--primary)] bg-[var(--primary)]/5' : 'border-[var(--border)]'}`}
+                  >
                     <input
                       type="radio"
                       name="portal-account-method"
@@ -2063,14 +4029,52 @@ export default function ClientDetailPage() {
                       }}
                       className="mt-0.5 accent-[var(--primary)]"
                     />
-                    <span><span className="block text-[12px] font-semibold">Set a temporary password</span><span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">Create the account now and securely share the password with the user.</span></span>
+                    <span>
+                      <span className="block text-[12px] font-semibold">
+                        Set a temporary password
+                      </span>
+                      <span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">
+                        Create the account now and securely share the password with the user.
+                      </span>
+                    </span>
                   </label>
                 </div>
               </fieldset>
               <div className="grid gap-3 sm:grid-cols-3">
-                <label className="text-[11px] font-medium text-[var(--muted)]">First name<input required value={portalInvite.firstName} onChange={(event) => setPortalInvite((current) => ({ ...current, firstName: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                <label className="text-[11px] font-medium text-[var(--muted)]">Last name<input required value={portalInvite.lastName} onChange={(event) => setPortalInvite((current) => ({ ...current, lastName: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                <label className="text-[11px] font-medium text-[var(--muted)]">Email address<input required type="email" value={portalInvite.email} onChange={(event) => setPortalInvite((current) => ({ ...current, email: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
+                <label className="text-[11px] font-medium text-[var(--muted)]">
+                  First name
+                  <input
+                    required
+                    value={portalInvite.firstName}
+                    onChange={(event) =>
+                      setPortalInvite((current) => ({ ...current, firstName: event.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                  />
+                </label>
+                <label className="text-[11px] font-medium text-[var(--muted)]">
+                  Last name
+                  <input
+                    required
+                    value={portalInvite.lastName}
+                    onChange={(event) =>
+                      setPortalInvite((current) => ({ ...current, lastName: event.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                  />
+                </label>
+                <label className="text-[11px] font-medium text-[var(--muted)]">
+                  Email address
+                  <input
+                    required
+                    type="email"
+                    value={portalInvite.email}
+                    onChange={(event) =>
+                      setPortalInvite((current) => ({ ...current, email: event.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                  />
+                </label>
               </div>
               {portalAccountMethod === 'PASSWORD' && (
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -2102,91 +4106,308 @@ export default function ClientDetailPage() {
                       className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
                     />
                   </label>
-                  <p className="text-[11px] leading-4 text-[var(--muted)] sm:col-span-2">The password is stored securely and can be used to sign in immediately. Share it with the user through a secure channel, not email.</p>
+                  <p className="text-[11px] leading-4 text-[var(--muted)] sm:col-span-2">
+                    The password is stored securely and can be used to sign in immediately. Share it
+                    with the user through a secure channel, not email.
+                  </p>
                 </div>
               )}
 
               <fieldset>
-                <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Portal permissions</legend>
+                <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Portal permissions
+                </legend>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {PORTAL_PERMISSION_OPTIONS.map((option) => (
-                    <label key={option.key} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--border)] p-3 hover:bg-[var(--surface-muted)]">
-                      <input type="checkbox" checked={portalInvitePermissions.includes(option.key)} onChange={() => togglePortalInvitePermission(option.key)} className="mt-0.5 accent-[var(--primary)]" />
-                      <span><span className="block text-[12px] font-medium text-[var(--foreground)]">{option.label}</span><span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">{option.description}</span></span>
+                    <label
+                      key={option.key}
+                      className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--border)] p-3 hover:bg-[var(--surface-muted)]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={portalInvitePermissions.includes(option.key)}
+                        onChange={() => togglePortalInvitePermission(option.key)}
+                        className="mt-0.5 accent-[var(--primary)]"
+                      />
+                      <span>
+                        <span className="block text-[12px] font-medium text-[var(--foreground)]">
+                          {option.label}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] leading-4 text-[var(--muted)]">
+                          {option.description}
+                        </span>
+                      </span>
                     </label>
                   ))}
                 </div>
               </fieldset>
-              {portalInviteError && <p role="alert" className="text-[12px] text-[#FF6B6B]">{portalInviteError}</p>}
-              {portalInviteSuccess && <p role="status" className="text-[12px] text-emerald-700">{portalInviteSuccess}</p>}
-              <button type="submit" disabled={portalInviteSubmitting || portalInvitePermissions.length === 0 || (portalAccountMethod === 'PASSWORD' && portalPassword !== portalPasswordConfirm)} className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50">
-                {portalAccountMethod === 'INVITATION' ? <Mail size={14} /> : <ShieldCheck size={14} />}
+              {portalInviteError && (
+                <p role="alert" className="text-[12px] text-[#FF6B6B]">
+                  {portalInviteError}
+                </p>
+              )}
+              {portalInviteSuccess && (
+                <p role="status" className="text-[12px] text-emerald-700">
+                  {portalInviteSuccess}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={
+                  portalInviteSubmitting ||
+                  portalInvitePermissions.length === 0 ||
+                  (portalAccountMethod === 'PASSWORD' && portalPassword !== portalPasswordConfirm)
+                }
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {portalAccountMethod === 'INVITATION' ? (
+                  <Mail size={14} />
+                ) : (
+                  <ShieldCheck size={14} />
+                )}
                 {portalInviteSubmitting
-                  ? portalAccountMethod === 'INVITATION' ? 'Sending invitation…' : 'Creating account…'
-                  : portalAccountMethod === 'INVITATION' ? 'Send invitation link' : 'Create login account'}
+                  ? portalAccountMethod === 'INVITATION'
+                    ? 'Sending invitation…'
+                    : 'Creating account…'
+                  : portalAccountMethod === 'INVITATION'
+                    ? 'Send invitation link'
+                    : 'Create login account'}
               </button>
             </form>
           </section>
 
           <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            <div className="border-b border-[var(--border)] px-5 py-4"><h2 className="text-[14px] font-semibold">Client portal accounts</h2><p className="mt-1 text-[11px] text-[var(--muted)]">Manage each person’s access to {client.name}.</p></div>
-            {portalUsersLoading ? <p className="px-5 py-10 text-center text-[12px] text-[var(--muted)]">Loading portal users…</p>
-              : portalUsersError ? <p role="alert" className="px-5 py-8 text-center text-[12px] text-[#FF6B6B]">{portalUsersError}</p>
-                : portalUsers.length === 0 ? <p className="px-5 py-10 text-center text-[12px] text-[var(--muted)]">No portal accounts have been invited yet.</p>
-                  : <div className="divide-y divide-[var(--border)]">
-                    {portalUsers.map((user) => {
-                      const draft = portalUserPermissionDrafts[user.id] ?? user.permissions;
-                      const dirty = portalUserPermissionDrafts[user.id] !== undefined;
-                      return (
-                        <article key={user.id} className="px-5 py-4">
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="min-w-0"><p className="truncate text-[13px] font-semibold">{user.firstName} {user.lastName}</p><p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">{user.email}</p><span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${user.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}>{user.status}</span></div>
-                            <div className="flex shrink-0 gap-2">
-                              <button type="button" onClick={() => openPortalUserEdit(user)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-medium hover:bg-[var(--surface-muted)]">
-                                <Pencil size={12} />Edit account
-                              </button>
-                              <button type="button" onClick={() => void togglePortalUserStatus(user)} className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-medium hover:bg-[var(--surface-muted)]">{user.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button>
-                              <button type="button" onClick={() => void revokePortalUser(user)} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 px-3 py-2 text-[11px] font-medium text-rose-700 hover:bg-rose-500/5"><Trash2 size={12} />Revoke</button>
-                            </div>
+            <div className="border-b border-[var(--border)] px-5 py-4">
+              <h2 className="text-[14px] font-semibold">Client portal accounts</h2>
+              <p className="mt-1 text-[11px] text-[var(--muted)]">
+                Manage each person’s access to {client.name}.
+              </p>
+            </div>
+            {portalUsersLoading ? (
+              <p className="px-5 py-10 text-center text-[12px] text-[var(--muted)]">
+                Loading portal users…
+              </p>
+            ) : portalUsersError ? (
+              <p role="alert" className="px-5 py-8 text-center text-[12px] text-[#FF6B6B]">
+                {portalUsersError}
+              </p>
+            ) : portalUsers.length === 0 ? (
+              <p className="px-5 py-10 text-center text-[12px] text-[var(--muted)]">
+                No portal accounts have been invited yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border)]">
+                {portalUsers.map((user) => {
+                  const draft = portalUserPermissionDrafts[user.id] ?? user.permissions;
+                  const dirty = portalUserPermissionDrafts[user.id] !== undefined;
+                  return (
+                    <article key={user.id} className="px-5 py-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-semibold">
+                            {user.firstName} {user.lastName}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
+                            {user.email}
+                          </p>
+                          <span
+                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${user.status === 'ACTIVE' ? 'bg-emerald-500/10 text-emerald-700' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}
+                          >
+                            {user.status}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openPortalUserEdit(user)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-medium hover:bg-[var(--surface-muted)]"
+                          >
+                            <Pencil size={12} />
+                            Edit account
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void togglePortalUserStatus(user)}
+                            className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-medium hover:bg-[var(--surface-muted)]"
+                          >
+                            {user.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void revokePortalUser(user)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 px-3 py-2 text-[11px] font-medium text-rose-700 hover:bg-rose-500/5"
+                          >
+                            <Trash2 size={12} />
+                            Revoke
+                          </button>
+                        </div>
+                      </div>
+                      {portalUserEditingId === user.id && (
+                        <form
+                          onSubmit={savePortalUserDetails}
+                          className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4"
+                        >
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="text-[11px] font-medium text-[var(--muted)]">
+                              First name
+                              <input
+                                required
+                                maxLength={100}
+                                value={portalUserEditDraft.firstName}
+                                onChange={(event) =>
+                                  setPortalUserEditDraft((draft) => ({
+                                    ...draft,
+                                    firstName: event.target.value,
+                                  }))
+                                }
+                                disabled={portalUserEditSaving}
+                                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                              />
+                            </label>
+                            <label className="text-[11px] font-medium text-[var(--muted)]">
+                              Last name
+                              <input
+                                required
+                                maxLength={100}
+                                value={portalUserEditDraft.lastName}
+                                onChange={(event) =>
+                                  setPortalUserEditDraft((draft) => ({
+                                    ...draft,
+                                    lastName: event.target.value,
+                                  }))
+                                }
+                                disabled={portalUserEditSaving}
+                                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                              />
+                            </label>
+                            <label className="text-[11px] font-medium text-[var(--muted)] sm:col-span-2">
+                              Email address
+                              <input
+                                required
+                                type="email"
+                                maxLength={255}
+                                autoComplete="email"
+                                value={portalUserEditDraft.email}
+                                onChange={(event) =>
+                                  setPortalUserEditDraft((draft) => ({
+                                    ...draft,
+                                    email: event.target.value,
+                                  }))
+                                }
+                                disabled={portalUserEditSaving}
+                                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                              />
+                            </label>
+                            <label className="text-[11px] font-medium text-[var(--muted)]">
+                              New password (optional)
+                              <input
+                                type="password"
+                                minLength={8}
+                                maxLength={128}
+                                autoComplete="new-password"
+                                value={portalUserEditDraft.password}
+                                onChange={(event) =>
+                                  setPortalUserEditDraft((draft) => ({
+                                    ...draft,
+                                    password: event.target.value,
+                                  }))
+                                }
+                                disabled={portalUserEditSaving}
+                                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                              />
+                            </label>
+                            <label className="text-[11px] font-medium text-[var(--muted)]">
+                              Confirm new password
+                              <input
+                                type="password"
+                                minLength={8}
+                                maxLength={128}
+                                autoComplete="new-password"
+                                value={portalUserEditDraft.passwordConfirm}
+                                onChange={(event) =>
+                                  setPortalUserEditDraft((draft) => ({
+                                    ...draft,
+                                    passwordConfirm: event.target.value,
+                                  }))
+                                }
+                                disabled={portalUserEditSaving || !portalUserEditDraft.password}
+                                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)] disabled:opacity-50"
+                              />
+                            </label>
                           </div>
-                          {portalUserEditingId === user.id && (
-                            <form onSubmit={savePortalUserDetails} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4">
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <label className="text-[11px] font-medium text-[var(--muted)]">First name
-                                  <input required maxLength={100} value={portalUserEditDraft.firstName} onChange={(event) => setPortalUserEditDraft((draft) => ({ ...draft, firstName: event.target.value }))} disabled={portalUserEditSaving} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
-                                </label>
-                                <label className="text-[11px] font-medium text-[var(--muted)]">Last name
-                                  <input required maxLength={100} value={portalUserEditDraft.lastName} onChange={(event) => setPortalUserEditDraft((draft) => ({ ...draft, lastName: event.target.value }))} disabled={portalUserEditSaving} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
-                                </label>
-                                <label className="text-[11px] font-medium text-[var(--muted)] sm:col-span-2">Email address
-                                  <input required type="email" maxLength={255} autoComplete="email" value={portalUserEditDraft.email} onChange={(event) => setPortalUserEditDraft((draft) => ({ ...draft, email: event.target.value }))} disabled={portalUserEditSaving} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
-                                </label>
-                                <label className="text-[11px] font-medium text-[var(--muted)]">New password (optional)
-                                  <input type="password" minLength={8} maxLength={128} autoComplete="new-password" value={portalUserEditDraft.password} onChange={(event) => setPortalUserEditDraft((draft) => ({ ...draft, password: event.target.value }))} disabled={portalUserEditSaving} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
-                                </label>
-                                <label className="text-[11px] font-medium text-[var(--muted)]">Confirm new password
-                                  <input type="password" minLength={8} maxLength={128} autoComplete="new-password" value={portalUserEditDraft.passwordConfirm} onChange={(event) => setPortalUserEditDraft((draft) => ({ ...draft, passwordConfirm: event.target.value }))} disabled={portalUserEditSaving || !portalUserEditDraft.password} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)] disabled:opacity-50" />
-                                </label>
-                              </div>
-                              <p className="mt-2 text-[10px] text-[var(--muted)]">Leave both password fields empty to keep the current password. A new password is stored securely and is never displayed.</p>
-                              {portalUserEditError && <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">{portalUserEditError}</p>}
-                              <div className="mt-3 flex justify-end gap-2">
-                                <button type="button" onClick={() => { setPortalUserEditingId(null); setPortalUserEditError(null); }} disabled={portalUserEditSaving} className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50">Cancel</button>
-                                <button type="submit" disabled={portalUserEditSaving || Boolean(portalUserEditDraft.password && portalUserEditDraft.password !== portalUserEditDraft.passwordConfirm)} className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50">{portalUserEditSaving ? 'Saving…' : 'Save account'}</button>
-                              </div>
-                            </form>
+                          <p className="mt-2 text-[10px] text-[var(--muted)]">
+                            Leave both password fields empty to keep the current password. A new
+                            password is stored securely and is never displayed.
+                          </p>
+                          {portalUserEditError && (
+                            <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+                              {portalUserEditError}
+                            </p>
                           )}
-                          <details className="mt-3">
-                            <summary className="cursor-pointer text-[11px] font-medium text-[var(--primary)]">Edit permissions ({user.permissions.length})</summary>
-                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                              {PORTAL_PERMISSION_OPTIONS.map((option) => <label key={option.key} className="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--foreground)]"><input type="checkbox" checked={draft.includes(option.key)} onChange={() => togglePortalUserPermission(user.id, option.key)} className="accent-[var(--primary)]" />{option.label}</label>)}
-                            </div>
-                            {dirty && <button type="button" onClick={() => void savePortalUserPermissions(user)} className="mt-3 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)]">Save permissions</button>}
-                          </details>
-                        </article>
-                      );
-                    })}
-                  </div>}
+                          <div className="mt-3 flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPortalUserEditingId(null);
+                                setPortalUserEditError(null);
+                              }}
+                              disabled={portalUserEditSaving}
+                              className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={
+                                portalUserEditSaving ||
+                                Boolean(
+                                  portalUserEditDraft.password &&
+                                  portalUserEditDraft.password !==
+                                    portalUserEditDraft.passwordConfirm,
+                                )
+                              }
+                              className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                            >
+                              {portalUserEditSaving ? 'Saving…' : 'Save account'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                      <details className="mt-3">
+                        <summary className="cursor-pointer text-[11px] font-medium text-[var(--primary)]">
+                          Edit permissions ({user.permissions.length})
+                        </summary>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          {PORTAL_PERMISSION_OPTIONS.map((option) => (
+                            <label
+                              key={option.key}
+                              className="flex cursor-pointer items-center gap-2 text-[11px] text-[var(--foreground)]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={draft.includes(option.key)}
+                                onChange={() => togglePortalUserPermission(user.id, option.key)}
+                                className="accent-[var(--primary)]"
+                              />
+                              {option.label}
+                            </label>
+                          ))}
+                        </div>
+                        {dirty && (
+                          <button
+                            type="button"
+                            onClick={() => void savePortalUserPermissions(user)}
+                            className="mt-3 rounded-lg bg-[var(--primary)] px-3 py-2 text-[11px] font-semibold text-[var(--primary-foreground)]"
+                          >
+                            Save permissions
+                          </button>
+                        )}
+                      </details>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
         </div>
       )}
@@ -2195,10 +4416,17 @@ export default function ClientDetailPage() {
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]"><Building2 size={18} /></span>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                <Building2 size={18} />
+              </span>
               <div>
-                <h2 className="text-[15px] font-semibold">Open {client.name}&apos;s client portal</h2>
-                <p className="mt-1 max-w-xl text-[12px] leading-5 text-[var(--muted)]">View and manage the client workspace using this client&apos;s portal context. Company-admin access is available for active clients in your company.</p>
+                <h2 className="text-[15px] font-semibold">
+                  Open {client.name}&apos;s client portal
+                </h2>
+                <p className="mt-1 max-w-xl text-[12px] leading-5 text-[var(--muted)]">
+                  View and manage the client workspace using this client&apos;s portal context.
+                  Company-admin access is available for active clients in your company.
+                </p>
               </div>
             </div>
             <button
@@ -2210,7 +4438,8 @@ export default function ClientDetailPage() {
               }}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Building2 size={15} />{client.status === 'ACTIVE' ? 'Open client portal' : 'Client is inactive'}
+              <Building2 size={15} />
+              {client.status === 'ACTIVE' ? 'Open client portal' : 'Client is inactive'}
             </button>
           </div>
         </section>
@@ -2221,169 +4450,659 @@ export default function ClientDetailPage() {
           <div className="space-y-4 border-b border-[var(--border)] px-4 py-4 sm:px-5 sm:py-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">People</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+                  People
+                </p>
                 <h2 className="mt-0.5 text-[15px] font-semibold">Candidate directory</h2>
-                <p className="mt-0.5 text-[12px] text-[var(--muted)]">{candidatesMeta.total} candidates linked to {client.name}</p>
-                {candidateCreateMessage && <p role="status" className="mt-1 text-[11px] text-[var(--primary)]">{candidateCreateMessage}</p>}
-                {candidateExportError && <p role="alert" className="mt-1 text-[11px] text-[#FF6B6B]">{candidateExportError}</p>}
+                <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                  {candidatesMeta.total} candidates linked to {client.name}
+                </p>
+                {candidateCreateMessage && (
+                  <p role="status" className="mt-1 text-[11px] text-[var(--primary)]">
+                    {candidateCreateMessage}
+                  </p>
+                )}
+                {candidateExportError && (
+                  <p role="alert" className="mt-1 text-[11px] text-[#FF6B6B]">
+                    {candidateExportError}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                {Boolean(user?.role.isSuperAdmin || permissions.includes('candidate.export')) && <button type="button" onClick={() => void downloadCandidateExport()} disabled={candidateExporting || Boolean(candidateDateFrom && candidateDateTo && candidateDateFrom > candidateDateTo)} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50">
-                  <Download size={14} />{candidateExporting ? 'Preparing…' : 'Download Excel'}
-                </button>}
-                <button type="button" onClick={() => setCandidateModalOpen(true)} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90">
+                {Boolean(user?.role.isSuperAdmin || permissions.includes('candidate.export')) && (
+                  <button
+                    type="button"
+                    onClick={() => void downloadCandidateExport()}
+                    disabled={
+                      candidateExporting ||
+                      Boolean(
+                        candidateDateFrom && candidateDateTo && candidateDateFrom > candidateDateTo,
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Download size={14} />
+                    {candidateExporting ? 'Preparing…' : 'Download Excel'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCandidateModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
+                >
                   <Users size={14} /> Add candidate
                 </button>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-              <label className="relative min-w-0 text-[10px] font-medium text-[var(--muted)] xl:col-span-2">Search candidates
+              <label className="relative min-w-0 text-[10px] font-medium text-[var(--muted)] xl:col-span-2">
+                Search candidates
                 <Search size={13} className="absolute left-2.5 top-[31px] text-[var(--muted)]" />
-                <input value={candidateSearch} onChange={(event) => { setCandidateSearch(event.target.value); setCandidatesPage(1); }} placeholder="Name, reference, email or mobile" className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-8 pr-3 text-[12px] text-[var(--foreground)]" />
+                <input
+                  value={candidateSearch}
+                  onChange={(event) => {
+                    setCandidateSearch(event.target.value);
+                    setCandidatesPage(1);
+                  }}
+                  placeholder="Name, reference, email or mobile"
+                  className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-8 pr-3 text-[12px] text-[var(--foreground)]"
+                />
               </label>
-              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">Subclient
-                <select value={subclientFilter} onChange={(event) => { setSubclientFilter(event.target.value); setCandidatesPage(1); }} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]">
+              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">
+                Subclient
+                <select
+                  value={subclientFilter}
+                  onChange={(event) => {
+                    setSubclientFilter(event.target.value);
+                    setCandidatesPage(1);
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                >
                   <option value="">All candidates</option>
                   <option value="none">Client only (no subclient)</option>
-                  {subclients.map((subclient) => <option key={subclient.id} value={subclient.id}>{subclient.name}</option>)}
+                  {subclients.map((subclient) => (
+                    <option key={subclient.id} value={subclient.id}>
+                      {subclient.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">Status
-                <select value={candidateStatusFilter} onChange={(event) => { setCandidateStatusFilter(event.target.value as CandidateStatus | ''); setCandidatesPage(1); }} className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]">
+              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">
+                Status
+                <select
+                  value={candidateStatusFilter}
+                  onChange={(event) => {
+                    setCandidateStatusFilter(event.target.value as CandidateStatus | '');
+                    setCandidatesPage(1);
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                >
                   <option value="">All statuses</option>
-                  {CANDIDATE_STATUSES.map((status) => <option key={status} value={status}>{candidateStatusLabel(status)}</option>)}
+                  {CANDIDATE_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {candidateStatusLabel(status)}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">Added from
-                <input type="date" value={candidateDateFrom} onChange={(event) => { const value = event.target.value; setCandidateDateFrom(value); if (candidateDateTo && value > candidateDateTo) setCandidateDateTo(''); setCandidatesPage(1); }} className="mt-1 block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
+              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">
+                Added from
+                <input
+                  type="date"
+                  value={candidateDateFrom}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setCandidateDateFrom(value);
+                    if (candidateDateTo && value > candidateDateTo) setCandidateDateTo('');
+                    setCandidatesPage(1);
+                  }}
+                  className="mt-1 block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                />
               </label>
-              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">Added to
-                <input type="date" value={candidateDateTo} min={candidateDateFrom || undefined} onChange={(event) => { setCandidateDateTo(event.target.value); setCandidatesPage(1); }} className="mt-1 block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]" />
+              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">
+                Added to
+                <input
+                  type="date"
+                  value={candidateDateTo}
+                  min={candidateDateFrom || undefined}
+                  onChange={(event) => {
+                    setCandidateDateTo(event.target.value);
+                    setCandidatesPage(1);
+                  }}
+                  className="mt-1 block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                />
               </label>
             </div>
-            <p className="text-[11px] text-[var(--muted)]">Showing {candidatesMeta.total} matching candidate{candidatesMeta.total === 1 ? '' : 's'}{candidateDateFrom || candidateDateTo ? ` · Added ${candidateDateFrom || 'any time'} to ${candidateDateTo || 'present'}` : ''}</p>
+            <p className="text-[11px] text-[var(--muted)]">
+              Showing {candidatesMeta.total} matching candidate
+              {candidatesMeta.total === 1 ? '' : 's'}
+              {candidateDateFrom || candidateDateTo
+                ? ` · Added ${candidateDateFrom || 'any time'} to ${candidateDateTo || 'present'}`
+                : ''}
+            </p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[740px] text-left text-[13px]">
               <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-                <tr><th className="px-5 py-3">Reference</th><th className="px-5 py-3">Candidate</th><th className="px-5 py-3">Subclient</th><th className="px-5 py-3">Cases</th><th className="px-5 py-3">Status</th><th className="px-5 py-3"></th></tr>
+                <tr>
+                  <th className="px-5 py-3">Reference</th>
+                  <th className="px-5 py-3">Candidate</th>
+                  <th className="px-5 py-3">Subclient</th>
+                  <th className="px-5 py-3">Cases</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3"></th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {candidatesLoading ? (
-                  <tr><td colSpan={6} className="px-5 py-12 text-center text-[var(--muted)]">Loading candidates…</td></tr>
-                ) : candidatesError ? (
-                  <tr><td colSpan={6} className="px-5 py-12 text-center text-[#FF6B6B]">{candidatesError}</td></tr>
-                ) : candidates.length === 0 ? (
-                  <tr><td colSpan={6} className="px-5 py-14 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]"><Users size={19} /></div><p className="mt-3 text-[13px] font-medium">No candidates yet</p><p className="mt-1 text-[12px] text-[var(--muted)]">Add a candidate to start a verification case for this client.</p></td></tr>
-                ) : candidates.map((c) => (
-                  <tr key={c.id} role="link" tabIndex={0} aria-label={`Open ${formatCandidateName(c)}`} onClick={() => router.push(`/company/candidate/${c.id}`)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); router.push(`/company/candidate/${c.id}`); } }} className="group cursor-pointer outline-none transition-colors hover:bg-[var(--surface-muted)]/70 focus-visible:bg-[var(--surface-muted)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-[11px] text-[var(--muted)]">{c.candidateCode}</td>
-                    <td className="min-w-[220px] px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[11px] font-semibold text-[var(--primary)]">{initials(formatCandidateName(c))}</span>
-                        <span className="min-w-0"><span className="block truncate font-medium text-[var(--foreground)] group-hover:text-[var(--primary)]">{formatCandidateName(c)}</span><span className="block truncate text-[11px] text-[var(--muted)]">{c.email || 'No email provided'}</span></span>
-                      </div>
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center text-[var(--muted)]">
+                      Loading candidates…
                     </td>
-                    <td className="px-5 py-3.5 text-[11px] text-[var(--muted)]">{c.subclient?.name || 'Client'}</td>
-                    <td className="px-5 py-3.5"><span className="inline-flex min-w-8 justify-center rounded-md bg-[var(--surface-muted)] px-2 py-1 font-mono text-[11px] tabular-nums">{c.bgvCaseCount ?? 0}</span></td>
-                    <td className="whitespace-nowrap px-5 py-3.5">
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${c.status === 'COMPLETED' || c.status === 'DETAILS_SUBMITTED' ? 'bg-[#159A7A]/10 text-[#147A68]' : c.status === 'WITHDRAWN' || c.status === 'CANCELLED' ? 'bg-[#C94C4C]/10 text-[#B53D3D]' : c.status === 'ON_HOLD' || c.status.includes('PENDING') || c.status.includes('PROGRESS') || c.status === 'INVITED' ? 'bg-[#D88A22]/10 text-[#9B6414]' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}>{candidateStatusLabel(c.status)}</span>
-                    </td>
-                    <td className="px-4 py-3.5 text-right"><ChevronRight size={16} className="ml-auto text-[var(--muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]" /></td>
                   </tr>
-                ))}
+                ) : candidatesError ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center text-[#FF6B6B]">
+                      {candidatesError}
+                    </td>
+                  </tr>
+                ) : candidates.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-14 text-center">
+                      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                        <Users size={19} />
+                      </div>
+                      <p className="mt-3 text-[13px] font-medium">No candidates yet</p>
+                      <p className="mt-1 text-[12px] text-[var(--muted)]">
+                        Add a candidate to start a verification case for this client.
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  candidates.map((c) => (
+                    <tr
+                      key={c.id}
+                      role="link"
+                      tabIndex={0}
+                      aria-label={`Open ${formatCandidateName(c)} in a new tab`}
+                      onClick={() =>
+                        window.open(`/company/candidate/${c.id}`, '_blank', 'noopener,noreferrer')
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          window.open(
+                            `/company/candidate/${c.id}`,
+                            '_blank',
+                            'noopener,noreferrer',
+                          );
+                        }
+                      }}
+                      className="group cursor-pointer outline-none transition-colors hover:bg-[var(--surface-muted)]/70 focus-visible:bg-[var(--surface-muted)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--primary)]"
+                    >
+                      <td className="whitespace-nowrap px-5 py-3.5 font-mono text-[11px] text-[var(--muted)]">
+                        {c.candidateCode}
+                      </td>
+                      <td className="min-w-[220px] px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[11px] font-semibold text-[var(--primary)]">
+                            {initials(formatCandidateName(c))}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium text-[var(--foreground)] group-hover:text-[var(--primary)]">
+                              {formatCandidateName(c)}
+                            </span>
+                            <span className="block truncate text-[11px] text-[var(--muted)]">
+                              {c.email || 'No email provided'}
+                            </span>
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-[11px] text-[var(--muted)]">
+                        {c.subclient?.name || 'Client'}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="inline-flex min-w-8 justify-center rounded-md bg-[var(--surface-muted)] px-2 py-1 font-mono text-[11px] tabular-nums">
+                          {c.bgvCaseCount ?? 0}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${c.status === 'COMPLETED' || c.status === 'DETAILS_SUBMITTED' ? 'bg-[#159A7A]/10 text-[#147A68]' : c.status === 'WITHDRAWN' || c.status === 'CANCELLED' ? 'bg-[#C94C4C]/10 text-[#B53D3D]' : c.status === 'ON_HOLD' || c.status.includes('PENDING') || c.status.includes('PROGRESS') || c.status === 'INVITED' ? 'bg-[#D88A22]/10 text-[#9B6414]' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}
+                        >
+                          {candidateStatusLabel(c.status)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <ChevronRight
+                          size={16}
+                          className="ml-auto text-[var(--muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--primary)]"
+                        />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
           <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-[12px] text-[var(--muted)]">
-            <span>Showing {candidatesMeta.total === 0 ? 0 : (candidatesPage - 1) * PAGE_SIZE + 1}–{Math.min(candidatesPage * PAGE_SIZE, candidatesMeta.total)} of {candidatesMeta.total}</span>
+            <span>
+              Showing {candidatesMeta.total === 0 ? 0 : (candidatesPage - 1) * PAGE_SIZE + 1}–
+              {Math.min(candidatesPage * PAGE_SIZE, candidatesMeta.total)} of {candidatesMeta.total}
+            </span>
             <div className="flex gap-2">
-              <button disabled={candidatesPage <= 1} onClick={() => setCandidatesPage((p) => p - 1)} className="rounded-md border border-[var(--border)] px-3 py-1.5 transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
-              <button disabled={candidatesPage >= candidatesMeta.totalPages} onClick={() => setCandidatesPage((p) => p + 1)} className="rounded-md border border-[var(--border)] px-3 py-1.5 transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+              <button
+                disabled={candidatesPage <= 1}
+                onClick={() => setCandidatesPage((p) => p - 1)}
+                className="rounded-md border border-[var(--border)] px-3 py-1.5 transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                disabled={candidatesPage >= candidatesMeta.totalPages}
+                onClick={() => setCandidatesPage((p) => p + 1)}
+                className="rounded-md border border-[var(--border)] px-3 py-1.5 transition-colors hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {(tab === 'cases' || tab === 'reports') && (() => {
-        const isReports = tab === 'reports';
-        const rows = isReports ? reports : cases;
-        const loadingRows = isReports ? reportsLoading : casesLoading;
-        const loadError = isReports ? reportsError : casesError;
-        const total = isReports ? reportsTotal : casesTotal;
-        const currentPage = isReports ? reportsPage : casesPage;
-        const setCurrentPage = isReports ? setReportsPage : setCasesPage;
-        const title = isReports ? 'Completed verification reports' : 'Background verification cases';
-        return (
-          <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-[var(--border)] bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-[var(--surface)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[var(--primary)]">{isReports ? <FileText size={19} /> : <FileCheck2 size={19} />}</span>
-                <div><h2 className="text-[15px] font-semibold">{title}</h2><p className="mt-0.5 text-[12px] text-[var(--muted)]">{total} record{total === 1 ? '' : 's'} for {client.name}</p></div>
+      {(tab === 'cases' || tab === 'reports') &&
+        (() => {
+          const isReports = tab === 'reports';
+          const rows = isReports ? reports : cases;
+          const loadingRows = isReports ? reportsLoading : casesLoading;
+          const loadError = isReports ? reportsError : casesError;
+          const total = isReports ? reportsTotal : casesTotal;
+          const currentPage = isReports ? reportsPage : casesPage;
+          const setCurrentPage = isReports ? setReportsPage : setCasesPage;
+          const title = isReports
+            ? 'Completed verification reports'
+            : 'Background verification cases';
+          return (
+            <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
+              <div className="flex flex-col gap-3 border-b border-[var(--border)] bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-[var(--surface)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[var(--primary)]">
+                    {isReports ? <FileText size={19} /> : <FileCheck2 size={19} />}
+                  </span>
+                  <div>
+                    <h2 className="text-[15px] font-semibold">{title}</h2>
+                    <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                      {total} record{total === 1 ? '' : 's'} for {client.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(
+                      isReports
+                        ? '/company/reports'
+                        : `/company/bgv-cases?clientId=${encodeURIComponent(client.id)}`,
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:self-auto"
+                >
+                  Open {isReports ? 'reports' : 'all cases'} <ChevronRight size={14} />
+                </button>
               </div>
-              <button type="button" onClick={() => router.push(isReports ? '/company/reports' : `/company/bgv-cases?clientId=${encodeURIComponent(client.id)}`)} className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:self-auto">
-                Open {isReports ? 'reports' : 'all cases'} <ChevronRight size={14} />
-              </button>
-            </div>
-            {loadError && <p role="alert" className="border-b border-[#FF6B6B]/20 bg-[#FF6B6B]/10 px-5 py-3 text-[12px] text-[#FF6B6B]">{loadError}</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left text-[13px]">
-                <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-                  <tr><th className="px-5 py-3">Case</th><th className="px-5 py-3">Candidate</th><th className="px-5 py-3">Subclient</th><th className="px-5 py-3">{isReports ? 'Completed' : 'Created'}</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Verification status</th><th className="px-5 py-3 text-right">Action</th></tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {loadingRows ? <tr><td colSpan={7} className="px-5 py-14 text-center text-[var(--muted)]">Loading {isReports ? 'reports' : 'cases'}…</td></tr>
-                    : rows.length === 0 ? <tr><td colSpan={7} className="px-5 py-16 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">{isReports ? <FileText size={21} /> : <FileCheck2 size={21} />}</span><p className="mt-3 text-[13px] font-semibold">{isReports ? 'No completed reports yet' : 'No BGV cases yet'}</p><p className="mt-1 text-[12px] text-[var(--muted)]">{isReports ? 'Reports appear here when a case is completed.' : 'Cases created for this client will appear here.'}</p></td></tr>
-                      : rows.map((item) => (
-                        <tr key={item.id} className="transition-colors hover:bg-[var(--surface-muted)]/60">
-                          <td className="px-5 py-3.5"><button type="button" onClick={() => router.push(`/company/bgv-cases/${item.id}`)} className="font-mono text-[12px] font-semibold text-[var(--primary)] hover:underline">{item.caseNumber}</button>{item.packageName && <p className="mt-0.5 text-[11px] text-[var(--muted)]">{item.packageName}</p>}</td>
-                          <td className="px-5 py-3.5"><p className="font-medium">{item.candidate ? formatCandidateName(item.candidate) : 'Candidate'}</p><p className="text-[11px] text-[var(--muted)]">{item.candidate?.candidateCode || '—'}</p></td>
-                          <td className="px-5 py-3.5 text-[11px] text-[var(--muted)]">{item.subclient?.name || 'Client'}</td>
-                          <td className="px-5 py-3.5 text-[12px] text-[var(--muted)]">{dateLabel(isReports ? item.completedAt : item.createdAt)}</td>
-                          <td className="px-5 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700' : item.status === 'CANCELLED' || item.status === 'ON_HOLD' ? 'bg-amber-500/10 text-amber-700' : 'bg-sky-500/10 text-sky-700'}`}>{item.status.replaceAll('_', ' ')}</span></td>
-                          <td className="px-5 py-3.5">{(() => { const verification = isReports ? getReportVerificationStatus(item.reportVerificationStatus) : getVerificationStatus(item.verificationStatuses); return <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${verification.className}`}>{verification.label}</span>; })()}</td>
-                          <td className="px-5 py-3.5 text-right">{isReports && <button type="button" onClick={() => void downloadReport(item)} disabled={recordAction === `report-${item.id}`} title="Download report" aria-label={`Download report for ${item.caseNumber}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[var(--surface-muted)] disabled:opacity-50"><Download size={13} />{recordAction === `report-${item.id}` ? 'Preparing…' : 'PDF'}</button>}</td>
+              {loadError && (
+                <p
+                  role="alert"
+                  className="border-b border-[#FF6B6B]/20 bg-[#FF6B6B]/10 px-5 py-3 text-[12px] text-[#FF6B6B]"
+                >
+                  {loadError}
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[800px] text-left text-[13px]">
+                  <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                    <tr>
+                      <th className="px-5 py-3">Case</th>
+                      <th className="px-5 py-3">Candidate</th>
+                      <th className="px-5 py-3">Subclient</th>
+                      <th className="px-5 py-3">{isReports ? 'Completed' : 'Created'}</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Verification status</th>
+                      <th className="px-5 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {loadingRows ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-14 text-center text-[var(--muted)]">
+                          Loading {isReports ? 'reports' : 'cases'}…
+                        </td>
+                      </tr>
+                    ) : rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-16 text-center">
+                          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">
+                            {isReports ? <FileText size={21} /> : <FileCheck2 size={21} />}
+                          </span>
+                          <p className="mt-3 text-[13px] font-semibold">
+                            {isReports ? 'No completed reports yet' : 'No BGV cases yet'}
+                          </p>
+                          <p className="mt-1 text-[12px] text-[var(--muted)]">
+                            {isReports
+                              ? 'Reports appear here when a case is completed.'
+                              : 'Cases created for this client will appear here.'}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      rows.map((item) => (
+                        <tr
+                          key={item.id}
+                          role={!isReports ? 'link' : undefined}
+                          tabIndex={!isReports ? 0 : undefined}
+                          aria-label={
+                            !isReports ? `Open BGV case ${item.caseNumber} in a new tab` : undefined
+                          }
+                          onClick={
+                            !isReports
+                              ? () =>
+                                  window.open(
+                                    `/company/bgv-cases/${item.id}`,
+                                    '_blank',
+                                    'noopener,noreferrer',
+                                  )
+                              : undefined
+                          }
+                          onKeyDown={
+                            !isReports
+                              ? (event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    window.open(
+                                      `/company/bgv-cases/${item.id}`,
+                                      '_blank',
+                                      'noopener,noreferrer',
+                                    );
+                                  }
+                                }
+                              : undefined
+                          }
+                          className={`transition-colors hover:bg-[var(--surface-muted)]/60 ${!isReports ? 'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--primary)]' : ''}`}
+                        >
+                          <td className="px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                window.open(
+                                  `/company/bgv-cases/${item.id}`,
+                                  '_blank',
+                                  'noopener,noreferrer',
+                                );
+                              }}
+                              className="font-mono text-[12px] font-semibold text-[var(--primary)] hover:underline"
+                            >
+                              {item.caseNumber}
+                            </button>
+                            {item.packageName && (
+                              <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                                {item.packageName}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <p className="font-medium">
+                              {item.candidate ? formatCandidateName(item.candidate) : 'Candidate'}
+                            </p>
+                            <p className="text-[11px] text-[var(--muted)]">
+                              {item.candidate?.candidateCode || '—'}
+                            </p>
+                          </td>
+                          <td className="px-5 py-3.5 text-[11px] text-[var(--muted)]">
+                            {item.subclient?.name || 'Client'}
+                          </td>
+                          <td className="px-5 py-3.5 text-[12px] text-[var(--muted)]">
+                            {dateLabel(isReports ? item.completedAt : item.createdAt)}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${item.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-700' : item.status === 'CANCELLED' || item.status === 'ON_HOLD' ? 'bg-amber-500/10 text-amber-700' : 'bg-sky-500/10 text-sky-700'}`}
+                            >
+                              {item.status.replaceAll('_', ' ')}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {(() => {
+                              const verification = isReports
+                                ? getReportVerificationStatus(item.reportVerificationStatus)
+                                : getVerificationStatus(item.verificationStatuses);
+                              return (
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${verification.className}`}
+                                >
+                                  {verification.label}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            {isReports && (
+                              <button
+                                type="button"
+                                onClick={() => void downloadReport(item)}
+                                disabled={recordAction === `report-${item.id}`}
+                                title="Download report"
+                                aria-label={`Download report for ${item.caseNumber}`}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[var(--surface-muted)] disabled:opacity-50"
+                              >
+                                <Download size={13} />
+                                {recordAction === `report-${item.id}` ? 'Preparing…' : 'PDF'}
+                              </button>
+                            )}
+                          </td>
                         </tr>
-                      ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-[11px] text-[var(--muted)]"><span>{total ? `${(currentPage - 1) * RECORD_PAGE_SIZE + 1}–${Math.min(currentPage * RECORD_PAGE_SIZE, total)} of ${total}` : '0 records'}</span><div className="flex justify-center gap-2"><button type="button" disabled={currentPage <= 1 || loadingRows} onClick={() => setCurrentPage((value) => Math.max(1, value - 1))} className="rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={14} /><span className="ml-1">Previous</span></button><button type="button" disabled={currentPage >= Math.ceil(total / RECORD_PAGE_SIZE) || loadingRows} onClick={() => setCurrentPage((value) => value + 1)} className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40" aria-label="Next page">Next<span className="ml-1"><ChevronRight size={14} /></span></button></div></div>
-          </section>
-        );
-      })()}
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-[11px] text-[var(--muted)]">
+                <span>
+                  {total
+                    ? `${(currentPage - 1) * RECORD_PAGE_SIZE + 1}–${Math.min(currentPage * RECORD_PAGE_SIZE, total)} of ${total}`
+                    : '0 records'}
+                </span>
+                <div className="flex justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loadingRows}
+                    onClick={() => setCurrentPage((value) => Math.max(1, value - 1))}
+                    className="rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft size={14} />
+                    <span className="ml-1">Previous</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= Math.ceil(total / RECORD_PAGE_SIZE) || loadingRows}
+                    onClick={() => setCurrentPage((value) => value + 1)}
+                    className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40"
+                    aria-label="Next page"
+                  >
+                    Next
+                    <span className="ml-1">
+                      <ChevronRight size={14} />
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
       {tab === 'invoices' && (
         <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
           <div className="flex flex-col gap-3 border-b border-[var(--border)] bg-gradient-to-r from-[#E7A83E]/15 via-[var(--surface)] to-[var(--surface)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7A83E]/15 text-[#B87512]"><Receipt size={19} /></span><div><h2 className="text-[15px] font-semibold">Client invoices</h2><p className="mt-0.5 text-[12px] text-[var(--muted)]">{invoicesTotal} invoice{invoicesTotal === 1 ? '' : 's'} for {client.name}</p></div></div>
-            <button type="button" onClick={() => router.push('/company/invoices')} className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold hover:bg-[var(--surface-muted)] sm:self-auto">Open invoices <ChevronRight size={14} /></button>
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E7A83E]/15 text-[#B87512]">
+                <Receipt size={19} />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-semibold">Client invoices</h2>
+                <p className="mt-0.5 text-[12px] text-[var(--muted)]">
+                  {invoicesTotal} invoice{invoicesTotal === 1 ? '' : 's'} for {client.name}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push('/company/invoices')}
+              className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold hover:bg-[var(--surface-muted)] sm:self-auto"
+            >
+              Open invoices <ChevronRight size={14} />
+            </button>
           </div>
-          {invoicesError && <p role="alert" className="border-b border-[#FF6B6B]/20 bg-[#FF6B6B]/10 px-5 py-3 text-[12px] text-[#FF6B6B]">{invoicesError}</p>}
+          {invoicesError && (
+            <p
+              role="alert"
+              className="border-b border-[#FF6B6B]/20 bg-[#FF6B6B]/10 px-5 py-3 text-[12px] text-[#FF6B6B]"
+            >
+              {invoicesError}
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
-              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]"><tr><th className="px-5 py-3">Invoice</th><th className="px-5 py-3">Issued / due</th><th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Action</th></tr></thead>
+              <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                <tr>
+                  <th className="px-5 py-3">Invoice</th>
+                  <th className="px-5 py-3">Issued / due</th>
+                  <th className="px-5 py-3 text-right">Total</th>
+                  <th className="px-5 py-3 text-right">Balance</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Action</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {invoicesLoading ? <tr><td colSpan={6} className="px-5 py-14 text-center text-[var(--muted)]">Loading invoices…</td></tr>
-                  : invoices.length === 0 ? <tr><td colSpan={6} className="px-5 py-16 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7A83E]/15 text-[#B87512]"><Receipt size={21} /></span><p className="mt-3 text-[13px] font-semibold">No invoices yet</p><p className="mt-1 text-[12px] text-[var(--muted)]">Invoices issued to this client will appear here.</p></td></tr>
-                    : invoices.map((invoice) => <tr key={invoice.id} className="transition-colors hover:bg-[var(--surface-muted)]/60">
-                      <td className="px-5 py-3.5"><p className="font-mono text-[12px] font-semibold text-[var(--foreground)]">{invoice.invoiceNumber}</p>{invoice.purchaseOrderNumber && <p className="mt-0.5 text-[11px] text-[var(--muted)]">PO {invoice.purchaseOrderNumber}</p>}</td>
-                      <td className="px-5 py-3.5 text-[12px]"><p className="font-medium tabular-nums">{invoiceDateLabel(invoice.invoiceDate)}</p><p className="mt-1 text-[11px] text-[var(--muted)]">Due <span className="tabular-nums">{invoiceDateLabel(invoice.dueDate)}</span></p></td>
-                      <td className="px-5 py-3.5 text-right font-medium">{currencyLabel(invoice.total, invoice.currency)}</td><td className="px-5 py-3.5 text-right text-[var(--muted)]">{currencyLabel(invoice.balanceDue, invoice.currency)}</td>
-                      <td className="px-5 py-3.5"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${invoice.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-700' : invoice.status === 'OVERDUE' || invoice.status === 'VOID' ? 'bg-rose-500/10 text-rose-700' : invoice.status === 'DRAFT' ? 'bg-slate-500/10 text-slate-600' : 'bg-sky-500/10 text-sky-700'}`}>{invoice.status.replaceAll('_', ' ')}</span></td>
-                      <td className="px-5 py-3.5 text-right"><button type="button" onClick={() => void downloadInvoice(invoice)} disabled={recordAction === `invoice-${invoice.id}`} title="Download invoice PDF" aria-label={`Download ${invoice.invoiceNumber}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[var(--surface-muted)] disabled:opacity-50"><Download size={13} />PDF</button></td>
-                    </tr>)}
+                {invoicesLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-14 text-center text-[var(--muted)]">
+                      Loading invoices…
+                    </td>
+                  </tr>
+                ) : invoices.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-16 text-center">
+                      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E7A83E]/15 text-[#B87512]">
+                        <Receipt size={21} />
+                      </span>
+                      <p className="mt-3 text-[13px] font-semibold">No invoices yet</p>
+                      <p className="mt-1 text-[12px] text-[var(--muted)]">
+                        Invoices issued to this client will appear here.
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  invoices.map((invoice) => (
+                    <tr
+                      key={invoice.id}
+                      className="transition-colors hover:bg-[var(--surface-muted)]/60"
+                    >
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono text-[12px] font-semibold text-[var(--foreground)]">
+                          {invoice.invoiceNumber}
+                        </p>
+                        {invoice.purchaseOrderNumber && (
+                          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                            PO {invoice.purchaseOrderNumber}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-[12px]">
+                        <p className="font-medium tabular-nums">
+                          {invoiceDateLabel(invoice.invoiceDate)}
+                        </p>
+                        <p className="mt-1 text-[11px] text-[var(--muted)]">
+                          Due{' '}
+                          <span className="tabular-nums">{invoiceDateLabel(invoice.dueDate)}</span>
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-medium">
+                        {currencyLabel(invoice.total, invoice.currency)}
+                      </td>
+                      <td className="px-5 py-3.5 text-right text-[var(--muted)]">
+                        {currencyLabel(invoice.balanceDue, invoice.currency)}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${invoice.status === 'PAID' ? 'bg-emerald-500/10 text-emerald-700' : invoice.status === 'OVERDUE' || invoice.status === 'VOID' ? 'bg-rose-500/10 text-rose-700' : invoice.status === 'DRAFT' ? 'bg-slate-500/10 text-slate-600' : 'bg-sky-500/10 text-sky-700'}`}
+                        >
+                          {invoice.status.replaceAll('_', ' ')}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void downloadInvoice(invoice)}
+                          disabled={recordAction === `invoice-${invoice.id}`}
+                          title="Download invoice PDF"
+                          aria-label={`Download ${invoice.invoiceNumber}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold hover:bg-[var(--surface-muted)] disabled:opacity-50"
+                        >
+                          <Download size={13} />
+                          PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
-          <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-[11px] text-[var(--muted)]"><span>{invoicesTotal ? `${(invoicesPage - 1) * RECORD_PAGE_SIZE + 1}–${Math.min(invoicesPage * RECORD_PAGE_SIZE, invoicesTotal)} of ${invoicesTotal}` : '0 invoices'}</span><div className="flex justify-center gap-2"><button type="button" disabled={invoicesPage <= 1 || invoicesLoading} onClick={() => setInvoicesPage((value) => Math.max(1, value - 1))} className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={14} /><span className="ml-1">Previous</span></button><button type="button" disabled={invoicesPage >= Math.ceil(invoicesTotal / RECORD_PAGE_SIZE) || invoicesLoading} onClick={() => setInvoicesPage((value) => value + 1)} className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40" aria-label="Next page">Next<span className="ml-1"><ChevronRight size={14} /></span></button></div></div>
+          <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3 text-[11px] text-[var(--muted)]">
+            <span>
+              {invoicesTotal
+                ? `${(invoicesPage - 1) * RECORD_PAGE_SIZE + 1}–${Math.min(invoicesPage * RECORD_PAGE_SIZE, invoicesTotal)} of ${invoicesTotal}`
+                : '0 invoices'}
+            </span>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                disabled={invoicesPage <= 1 || invoicesLoading}
+                onClick={() => setInvoicesPage((value) => Math.max(1, value - 1))}
+                className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40"
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={14} />
+                <span className="ml-1">Previous</span>
+              </button>
+              <button
+                type="button"
+                disabled={
+                  invoicesPage >= Math.ceil(invoicesTotal / RECORD_PAGE_SIZE) || invoicesLoading
+                }
+                onClick={() => setInvoicesPage((value) => value + 1)}
+                className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--surface-muted)] disabled:opacity-40"
+                aria-label="Next page"
+              >
+                Next
+                <span className="ml-1">
+                  <ChevronRight size={14} />
+                </span>
+              </button>
+            </div>
+          </div>
         </section>
       )}
 
       {statusTarget && (
         <ClientConfirmDialog
           title={statusTarget === 'ACTIVE' ? 'Activate client?' : 'Deactivate client?'}
-          description={statusTarget === 'ACTIVE' ? `"${client.name}" will be marked active again.` : `"${client.name}" will be marked inactive.`}
+          description={
+            statusTarget === 'ACTIVE'
+              ? `"${client.name}" will be marked active again.`
+              : `"${client.name}" will be marked inactive.`
+          }
           confirmLabel={statusTarget === 'ACTIVE' ? 'Activate' : 'Deactivate'}
           tone={statusTarget === 'ACTIVE' ? 'default' : 'danger'}
           submitting={togglingStatus}
@@ -2406,60 +5125,377 @@ export default function ClientDetailPage() {
       )}
 
       {subclientEditorOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && !subclientSaving && setSubclientEditorOpen(false)}>
-          <form onSubmit={(event) => void saveSubclient(event)} className="my-3 w-full max-w-4xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:my-8">
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-3 sm:p-6"
+          onMouseDown={(event) =>
+            event.target === event.currentTarget &&
+            !subclientSaving &&
+            setSubclientEditorOpen(false)
+          }
+        >
+          <form
+            onSubmit={(event) => void saveSubclient(event)}
+            className="my-3 w-full max-w-4xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:my-8"
+          >
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
-              <div><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">{client.name}</p><h2 className="mt-1 text-[17px] font-semibold">{subclientEditingId ? 'Edit subclient' : 'Add subclient'}</h2><p className="mt-1 text-[11px] text-[var(--muted)]">Subclients are kept under this client and use its billing account.</p></div>
-              <button type="button" onClick={() => setSubclientEditorOpen(false)} disabled={subclientSaving} className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--surface-muted)]" aria-label="Close subclient editor"><X size={17} /></button>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+                  {client.name}
+                </p>
+                <h2 className="mt-1 text-[17px] font-semibold">
+                  {subclientEditingId ? 'Edit subclient' : 'Add subclient'}
+                </h2>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  Subclients are kept under this client and use its billing account.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubclientEditorOpen(false)}
+                disabled={subclientSaving}
+                className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--surface-muted)]"
+                aria-label="Close subclient editor"
+              >
+                <X size={17} />
+              </button>
             </div>
             <div className="max-h-[72vh] space-y-5 overflow-y-auto p-5 sm:p-6">
               <section>
-                <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Subclient information</h3>
+                <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Subclient information
+                </h3>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Subclient name<input required minLength={2} maxLength={255} value={subclientDraft.name} onChange={(event) => setSubclientDraft((current) => ({ ...current, name: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Subclient code<input required minLength={2} maxLength={50} value={subclientDraft.clientCode} onChange={(event) => setSubclientDraft((current) => ({ ...current, clientCode: event.target.value.toUpperCase() }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 font-mono text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Industry<input maxLength={150} value={subclientDraft.industry} onChange={(event) => setSubclientDraft((current) => ({ ...current, industry: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Contact person<input maxLength={150} value={subclientDraft.contactName} onChange={(event) => setSubclientDraft((current) => ({ ...current, contactName: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Contact email<input type="email" maxLength={255} value={subclientDraft.contactEmail} onChange={(event) => setSubclientDraft((current) => ({ ...current, contactEmail: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Phone<input maxLength={50} value={subclientDraft.contactPhone} onChange={(event) => setSubclientDraft((current) => ({ ...current, contactPhone: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Candidate support email<input type="email" maxLength={255} value={subclientDraft.supportEmail} onChange={(event) => setSubclientDraft((current) => ({ ...current, supportEmail: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Candidate support mobile number<input type="tel" maxLength={50} value={subclientDraft.supportPhone} onChange={(event) => setSubclientDraft((current) => ({ ...current, supportPhone: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">GSTIN<input maxLength={30} value={subclientDraft.gstNumber} onChange={(event) => setSubclientDraft((current) => ({ ...current, gstNumber: event.target.value.toUpperCase() }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">PAN<input maxLength={20} value={subclientDraft.panNumber} onChange={(event) => setSubclientDraft((current) => ({ ...current, panNumber: event.target.value.toUpperCase() }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Status<select value={subclientDraft.status} onChange={(event) => setSubclientDraft((current) => ({ ...current, status: event.target.value as 'ACTIVE' | 'INACTIVE' }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)] sm:col-span-2">Address line 1<input maxLength={500} value={subclientDraft.addressLine1} onChange={(event) => setSubclientDraft((current) => ({ ...current, addressLine1: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Address line 2<input maxLength={500} value={subclientDraft.addressLine2} onChange={(event) => setSubclientDraft((current) => ({ ...current, addressLine2: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">City<input maxLength={100} value={subclientDraft.city} onChange={(event) => setSubclientDraft((current) => ({ ...current, city: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">State<input maxLength={100} value={subclientDraft.state} onChange={(event) => setSubclientDraft((current) => ({ ...current, state: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Postal code<input maxLength={20} value={subclientDraft.postalCode} onChange={(event) => setSubclientDraft((current) => ({ ...current, postalCode: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
-                  <label className="text-[11px] font-medium text-[var(--muted)]">Country<input maxLength={100} value={subclientDraft.country} onChange={(event) => setSubclientDraft((current) => ({ ...current, country: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]" /></label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Subclient name
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={255}
+                      value={subclientDraft.name}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({ ...current, name: event.target.value }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Subclient code
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={50}
+                      value={subclientDraft.clientCode}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          clientCode: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 font-mono text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Industry
+                    <input
+                      maxLength={150}
+                      value={subclientDraft.industry}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          industry: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Contact person
+                    <input
+                      maxLength={150}
+                      value={subclientDraft.contactName}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          contactName: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Contact email
+                    <input
+                      type="email"
+                      maxLength={255}
+                      value={subclientDraft.contactEmail}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          contactEmail: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Phone
+                    <input
+                      maxLength={50}
+                      value={subclientDraft.contactPhone}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          contactPhone: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Candidate support email
+                    <input
+                      type="email"
+                      maxLength={255}
+                      value={subclientDraft.supportEmail}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          supportEmail: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Candidate support mobile number
+                    <input
+                      type="tel"
+                      maxLength={50}
+                      value={subclientDraft.supportPhone}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          supportPhone: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    GSTIN
+                    <input
+                      maxLength={30}
+                      value={subclientDraft.gstNumber}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          gstNumber: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    PAN
+                    <input
+                      maxLength={20}
+                      value={subclientDraft.panNumber}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          panNumber: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Status
+                    <select
+                      value={subclientDraft.status}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          status: event.target.value as 'ACTIVE' | 'INACTIVE',
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                    >
+                      <option value="ACTIVE">Active</option>
+                      <option value="INACTIVE">Inactive</option>
+                    </select>
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)] sm:col-span-2">
+                    Address line 1
+                    <input
+                      maxLength={500}
+                      value={subclientDraft.addressLine1}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          addressLine1: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Address line 2
+                    <input
+                      maxLength={500}
+                      value={subclientDraft.addressLine2}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          addressLine2: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    City
+                    <input
+                      maxLength={100}
+                      value={subclientDraft.city}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({ ...current, city: event.target.value }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    State
+                    <input
+                      maxLength={100}
+                      value={subclientDraft.state}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({ ...current, state: event.target.value }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Postal code
+                    <input
+                      maxLength={20}
+                      value={subclientDraft.postalCode}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          postalCode: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium text-[var(--muted)]">
+                    Country
+                    <input
+                      maxLength={100}
+                      value={subclientDraft.country}
+                      onChange={(event) =>
+                        setSubclientDraft((current) => ({
+                          ...current,
+                          country: event.target.value,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                    />
+                  </label>
                 </div>
               </section>
               <section className="border-t border-[var(--border)] pt-5">
-                <div className="mb-3"><h3 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">Package checks and rate</h3><p className="mt-1 text-[11px] text-[var(--muted)]">Candidates assigned here can only be screened using enabled checks. One package rate applies per candidate, in INR.</p></div>
+                <div className="mb-3">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                    Package checks and rate
+                  </h3>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    Candidates assigned here can only be screened using enabled checks. One package
+                    rate applies per candidate, in INR.
+                  </p>
+                </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {checkTypes.map((option) => {
-                    const configured = subclientDraft.serviceRates.find((entry) => entry.checkType === option.type);
-                    return <div key={option.type} className={`flex items-center gap-3 rounded-lg border p-3 ${configured ? 'border-[var(--primary)]/40 bg-[var(--primary)]/[0.04]' : 'border-[var(--border)]'}`}>
-                      <input type="checkbox" checked={Boolean(configured)} aria-label={`Enable ${option.label}`} onChange={(event) => setSubclientDraft((current) => ({
-                        ...current,
-                        serviceRates: event.target.checked
-                          ? [...current.serviceRates, { checkType: option.type }]
-                          : current.serviceRates.filter((entry) => entry.checkType !== option.type),
-                      }))} className="accent-[var(--primary)]" />
-                      <span className="min-w-0 flex-1 text-[11px] font-medium">{option.label}</span>
-                    </div>;
+                    const configured = subclientDraft.serviceRates.find(
+                      (entry) => entry.checkType === option.type,
+                    );
+                    return (
+                      <div
+                        key={option.type}
+                        className={`flex items-center gap-3 rounded-lg border p-3 ${configured ? 'border-[var(--primary)]/40 bg-[var(--primary)]/[0.04]' : 'border-[var(--border)]'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(configured)}
+                          aria-label={`Enable ${option.label}`}
+                          onChange={(event) =>
+                            setSubclientDraft((current) => ({
+                              ...current,
+                              serviceRates: event.target.checked
+                                ? [...current.serviceRates, { checkType: option.type }]
+                                : current.serviceRates.filter(
+                                    (entry) => entry.checkType !== option.type,
+                                  ),
+                            }))
+                          }
+                          className="accent-[var(--primary)]"
+                        />
+                        <span className="min-w-0 flex-1 text-[11px] font-medium">
+                          {option.label}
+                        </span>
+                      </div>
+                    );
                   })}
                 </div>
-                <label className="mt-4 block max-w-sm text-[11px] font-medium text-[var(--muted)]">Package rate per candidate (INR)
-                  <input type="number" required min="0" max="100000000" step="0.01" value={subclientDraft.packageRate} onChange={(event) => setSubclientDraft((current) => ({ ...current, packageRate: event.target.value }))} className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]" />
+                <label className="mt-4 block max-w-sm text-[11px] font-medium text-[var(--muted)]">
+                  Package rate per candidate (INR)
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    max="100000000"
+                    step="0.01"
+                    value={subclientDraft.packageRate}
+                    onChange={(event) =>
+                      setSubclientDraft((current) => ({
+                        ...current,
+                        packageRate: event.target.value,
+                      }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                  />
                 </label>
               </section>
-              {subclientsError && <p role="alert" className="rounded-lg border border-rose-500/20 bg-rose-500/5 px-3 py-2.5 text-[12px] text-rose-700">{subclientsError}</p>}
+              {subclientsError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-rose-500/20 bg-rose-500/5 px-3 py-2.5 text-[12px] text-rose-700"
+                >
+                  {subclientsError}
+                </p>
+              )}
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-[var(--border)] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-              <button type="button" disabled={subclientSaving} onClick={() => setSubclientEditorOpen(false)} className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-[12px] font-semibold">Cancel</button>
-              <button type="submit" disabled={subclientSaving} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-60">{subclientSaving ? 'Saving…' : subclientEditingId ? 'Save changes' : 'Create subclient'}</button>
+              <button
+                type="button"
+                disabled={subclientSaving}
+                onClick={() => setSubclientEditorOpen(false)}
+                className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-[12px] font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={subclientSaving}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-60"
+              >
+                {subclientSaving
+                  ? 'Saving…'
+                  : subclientEditingId
+                    ? 'Save changes'
+                    : 'Create subclient'}
+              </button>
             </div>
           </form>
         </div>
@@ -2473,7 +5509,9 @@ export default function ClientDetailPage() {
           isSuperAdmin={false}
           submitting={editSubmitting}
           error={editError}
-          onClose={() => { if (!editSubmitting) setEditOpen(false); }}
+          onClose={() => {
+            if (!editSubmitting) setEditOpen(false);
+          }}
           onSubmit={handleUpdateClient}
         />
       )}

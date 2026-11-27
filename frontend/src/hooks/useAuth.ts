@@ -1,1 +1,1 @@
-export { useAuth } from "@/src/auth/AuthProvider";
+export { useAuth } from '@/src/auth/AuthProvider';

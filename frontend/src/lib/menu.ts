@@ -1,5 +1,5 @@
-import { superAdminMenu } from "@/src/config/super-admin-menu";
-import { companyMenu } from "@/src/config/company-menu";
+import { superAdminMenu } from '@/src/config/super-admin-menu';
+import { companyMenu } from '@/src/config/company-menu';
 
 import type { User } from '@/src/types/user';
 

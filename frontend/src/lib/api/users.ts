@@ -24,7 +24,7 @@ function buildQuery(params: Record<string, string | number | undefined>) {
 
 export async function listUsers(
   token: string | null,
-  params: ListUsersParams
+  params: ListUsersParams,
 ): Promise<{ items: User[]; meta: PaginationMeta }> {
   const query = buildQuery({
     page: params.page,
@@ -41,7 +41,7 @@ export async function listUsers(
 
 export async function listDeletedUsers(
   token: string | null,
-  params: ListUsersParams
+  params: ListUsersParams,
 ): Promise<{ items: User[]; meta: PaginationMeta }> {
   const query = buildQuery({
     page: params.page,
@@ -71,7 +71,7 @@ export async function createUser(token: string | null, payload: CreateUserPayloa
 export async function updateUser(
   token: string | null,
   id: string,
-  payload: UpdateUserPayload
+  payload: UpdateUserPayload,
 ): Promise<User> {
   const json = await authFetch(`/users/${id}`, token, {
     method: 'PUT',
@@ -83,7 +83,7 @@ export async function updateUser(
 export async function updateCompanyAdminEmail(
   token: string | null,
   id: string,
-  email: string
+  email: string,
 ): Promise<User> {
   const json = await authFetch(`/users/${id}/email`, token, {
     method: 'PUT',
@@ -113,7 +113,7 @@ export async function getMyProfile(token: string | null): Promise<User> {
 
 export async function updateProfile(
   token: string | null,
-  payload: UpdateProfilePayload
+  payload: UpdateProfilePayload,
 ): Promise<User> {
   const json = await authFetch('/users/me', token, {
     method: 'PUT',
@@ -124,7 +124,7 @@ export async function updateProfile(
 
 export async function changePassword(
   token: string | null,
-  payload: ChangePasswordPayload
+  payload: ChangePasswordPayload,
 ): Promise<void> {
   await authFetch('/users/me/password', token, {
     method: 'PUT',
@@ -133,13 +133,19 @@ export async function changePassword(
 }
 
 // Lightweight lookups for the create/edit form.
-export async function listRolesForCompany(token: string | null, companyId?: string): Promise<RoleRef[]> {
+export async function listRolesForCompany(
+  token: string | null,
+  companyId?: string,
+): Promise<RoleRef[]> {
   const query = buildQuery({ companyId, limit: 100 });
   const json = await authFetch(`/roles${query}`, token, { method: 'GET' });
   return (json.data.data as RoleRef[]).filter((r) => !r.isSuperAdmin);
 }
 
-export async function listCompanyOptions(token: string | null, search?: string): Promise<CompanyRef[]> {
+export async function listCompanyOptions(
+  token: string | null,
+  search?: string,
+): Promise<CompanyRef[]> {
   const query = buildQuery({ search, limit: 50 });
   const json = await authFetch(`/companies${query}`, token, { method: 'GET' });
   return json.data.data as CompanyRef[];

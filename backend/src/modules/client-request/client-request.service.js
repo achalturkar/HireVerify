@@ -58,7 +58,9 @@ const list = async ({ currentUser, page, limit, search, status }) => {
   } else if (currentUser.role?.isCompanyAdmin && currentUser.companyId) {
     where = { companyId: currentUser.companyId };
   } else {
-    throw new ForbiddenError('Only client users and company administrators can view client requests.');
+    throw new ForbiddenError(
+      'Only client users and company administrators can view client requests.',
+    );
   }
 
   if (status) where.status = status;

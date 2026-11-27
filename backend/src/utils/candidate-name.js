@@ -30,7 +30,10 @@ const validateCandidateName = (name) => {
 };
 
 const splitCandidateName = (value) => {
-  const parts = String(value || '').trim().split(/\s+/).filter(Boolean);
+  const parts = String(value || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
   if (parts.length < 2) {
     throw new BadRequestError('Enter the candidate’s full name, including first and last name.');
   }
@@ -48,18 +51,28 @@ const normalizeCandidateName = (payload, existing) => {
     return splitCandidateName(payload.fullName);
   }
 
-  const firstName = payload.firstName === undefined ? existing?.firstName : String(payload.firstName).trim();
-  const middleName = payload.middleName === undefined ? existing?.middleName : String(payload.middleName || '').trim() || null;
-  const lastName = payload.lastName === undefined ? existing?.lastName : String(payload.lastName).trim();
+  const firstName =
+    payload.firstName === undefined ? existing?.firstName : String(payload.firstName).trim();
+  const middleName =
+    payload.middleName === undefined
+      ? existing?.middleName
+      : String(payload.middleName || '').trim() || null;
+  const lastName =
+    payload.lastName === undefined ? existing?.lastName : String(payload.lastName).trim();
   if (!firstName || !lastName) {
     throw new BadRequestError('First name and last name are required.');
   }
 
   const parts = [firstName, middleName, lastName].filter(Boolean);
-  return validateCandidateName({ fullName: parts.join(' '), firstName, middleName: middleName || null, lastName });
+  return validateCandidateName({
+    fullName: parts.join(' '),
+    firstName,
+    middleName: middleName || null,
+    lastName,
+  });
 };
 
-const hasCandidateName = (payload) => ['fullName', 'firstName', 'middleName', 'lastName']
-  .some((field) => payload[field] !== undefined);
+const hasCandidateName = (payload) =>
+  ['fullName', 'firstName', 'middleName', 'lastName'].some((field) => payload[field] !== undefined);
 
 module.exports = { splitCandidateName, normalizeCandidateName, hasCandidateName };

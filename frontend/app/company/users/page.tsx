@@ -44,7 +44,9 @@ export default function UsersPage() {
   const [searchInput, setSearchInput] = useState('');
   const [statusFilter, setStatusFilter] = useState<UserStatus | ''>('');
   const [companyFilter, setCompanyFilter] = useState(''); // super admin only
-  const [sortBy, setSortBy] = useState<'firstName' | 'lastName' | 'email' | 'createdAt'>('createdAt');
+  const [sortBy, setSortBy] = useState<'firstName' | 'lastName' | 'email' | 'createdAt'>(
+    'createdAt',
+  );
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [showDeletedUsers, setShowDeletedUsers] = useState(false);
   const [permanentDeleteId, setPermanentDeleteId] = useState<string | null>(null);
@@ -94,10 +96,22 @@ export default function UsersPage() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, page, search, statusFilter, companyFilter, isSuperAdmin, sortBy, sortOrder, showDeletedUsers]);
+  }, [
+    accessToken,
+    page,
+    search,
+    statusFilter,
+    companyFilter,
+    isSuperAdmin,
+    sortBy,
+    sortOrder,
+    showDeletedUsers,
+  ]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void fetchUsers(); }, 0);
+    const timer = window.setTimeout(() => {
+      void fetchUsers();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchUsers]);
 
@@ -116,7 +130,7 @@ export default function UsersPage() {
 
   const fetchRolesForCompany = useCallback(
     (companyId: string): Promise<RoleRef[]> => listRolesForCompany(accessToken, companyId),
-    [accessToken]
+    [accessToken],
   );
 
   function handleSortChange(field: 'firstName' | 'lastName' | 'email' | 'createdAt') {
@@ -182,7 +196,12 @@ export default function UsersPage() {
   }
 
   async function handlePermanentDelete(user: User) {
-    if (!window.confirm(`Permanently delete ${user.email}? This cannot be undone. The email will then be available for a new account.`)) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${user.email}? This cannot be undone. The email will then be available for a new account.`,
+      )
+    )
+      return;
     setPermanentDeleteId(user.id);
     setLoadError(null);
     try {
@@ -226,7 +245,9 @@ export default function UsersPage() {
 
         <div className="flex items-center gap-3 flex-wrap">
           <div className="rounded-2xl bg-[var(--surface)] px-4 py-3 text-[13px] text-[var(--foreground)] border border-[var(--border)]">
-            <span className="block text-[11px] text-[var(--muted)]">{showDeletedUsers ? 'Deleted users' : 'Total users'}</span>
+            <span className="block text-[11px] text-[var(--muted)]">
+              {showDeletedUsers ? 'Deleted users' : 'Total users'}
+            </span>
             <span className="text-[20px] font-semibold">{total}</span>
           </div>
           {isSuperAdmin && (
@@ -282,7 +303,12 @@ export default function UsersPage() {
             fill="none"
           >
             <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M11 11L14.5 14.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            <path
+              d="M11 11L14.5 14.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
           </svg>
           <input
             type="text"
@@ -293,19 +319,21 @@ export default function UsersPage() {
           />
         </div>
 
-        {!showDeletedUsers && <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as UserStatus | '');
-            setPage(1);
-          }}
-          className="rounded-lg bg-[var(--surface)] border border-[var(--border)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/50 transition-colors"
-        >
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="SUSPENDED">Suspended</option>
-          <option value="INACTIVE">Inactive</option>
-        </select>}
+        {!showDeletedUsers && (
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as UserStatus | '');
+              setPage(1);
+            }}
+            className="rounded-lg bg-[var(--surface)] border border-[var(--border)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/50 transition-colors"
+          >
+            <option value="">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
+        )}
 
         {isSuperAdmin && (
           <select
@@ -329,21 +357,25 @@ export default function UsersPage() {
       {/* Table card */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
         {loading ? (
-          <div className="flex justify-center py-16 text-[13px] text-[var(--muted)]">Loading users…</div>
+          <div className="flex justify-center py-16 text-[13px] text-[var(--muted)]">
+            Loading users…
+          </div>
         ) : (
           <>
-            {!showDeletedUsers ? <UserTable
-              users={users}
-              showCompanyColumn={isSuperAdmin && !companyFilter}
-              canUpdate={canUpdate}
-              canDelete={canDelete}
-              currentUserId={currentUser?.id}
-              onEdit={openEdit}
-              onDelete={setUserToDelete}
-              onSortChange={handleSortChange}
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-            /> : (
+            {!showDeletedUsers ? (
+              <UserTable
+                users={users}
+                showCompanyColumn={isSuperAdmin && !companyFilter}
+                canUpdate={canUpdate}
+                canDelete={canDelete}
+                currentUserId={currentUser?.id}
+                onEdit={openEdit}
+                onDelete={setUserToDelete}
+                onSortChange={handleSortChange}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+              />
+            ) : (
               <div className="overflow-x-auto">
                 {users.length ? (
                   <table className="min-w-[760px] w-full text-left">
@@ -360,11 +392,24 @@ export default function UsersPage() {
                     <tbody>
                       {users.map((user) => (
                         <tr key={user.id} className="border-t border-[var(--border)]">
-                          <td className="px-5 py-3 text-[13px] font-medium text-[var(--foreground)]">{user.firstName} {user.lastName}</td>
-                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.email}</td>
-                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.client?.name || user.company?.name || '—'}</td>
-                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.role?.name || '—'}{user.clientId && <span className="ml-1 text-[10px]">(client portal)</span>}</td>
-                          <td className="px-5 py-3 text-[12px] text-[var(--muted)]">{user.deletedAt ? new Date(user.deletedAt).toLocaleDateString() : '—'}</td>
+                          <td className="px-5 py-3 text-[13px] font-medium text-[var(--foreground)]">
+                            {user.firstName} {user.lastName}
+                          </td>
+                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
+                            {user.email}
+                          </td>
+                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
+                            {user.client?.name || user.company?.name || '—'}
+                          </td>
+                          <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
+                            {user.role?.name || '—'}
+                            {user.clientId && (
+                              <span className="ml-1 text-[10px]">(client portal)</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3 text-[12px] text-[var(--muted)]">
+                            {user.deletedAt ? new Date(user.deletedAt).toLocaleDateString() : '—'}
+                          </td>
                           <td className="px-5 py-3 text-right">
                             <button
                               type="button"
@@ -372,7 +417,8 @@ export default function UsersPage() {
                               disabled={permanentDeleteId === user.id}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-50"
                             >
-                              <Trash2 size={13} />{permanentDeleteId === user.id ? 'Deleting…' : 'Delete permanently'}
+                              <Trash2 size={13} />
+                              {permanentDeleteId === user.id ? 'Deleting…' : 'Delete permanently'}
                             </button>
                           </td>
                         </tr>
@@ -380,7 +426,9 @@ export default function UsersPage() {
                     </tbody>
                   </table>
                 ) : (
-                  <p className="m-4 rounded-lg border border-dashed border-[var(--border)] py-12 text-center text-[13px] text-[var(--muted)]">No deleted users found.</p>
+                  <p className="m-4 rounded-lg border border-dashed border-[var(--border)] py-12 text-center text-[13px] text-[var(--muted)]">
+                    No deleted users found.
+                  </p>
                 )}
               </div>
             )}
@@ -401,7 +449,11 @@ export default function UsersPage() {
         onFetchRoles={fetchRolesForCompany}
       />
 
-      <DeleteUserDialog user={userToDelete} onCancel={() => setUserToDelete(null)} onConfirm={handleDelete} />
+      <DeleteUserDialog
+        user={userToDelete}
+        onCancel={() => setUserToDelete(null)}
+        onConfirm={handleDelete}
+      />
 
       <GeneratedPasswordDialog
         email={generated?.email ?? null}

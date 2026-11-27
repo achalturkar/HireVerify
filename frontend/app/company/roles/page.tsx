@@ -227,7 +227,12 @@ export default function RolesPage() {
             fill="none"
           >
             <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M11 11L14.5 14.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            <path
+              d="M11 11L14.5 14.5"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
           </svg>
           <input
             type="text"
@@ -260,7 +265,9 @@ export default function RolesPage() {
       {/* Table card */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
         {loading ? (
-          <div className="flex justify-center py-16 text-[13px] text-[var(--muted)]">Loading roles…</div>
+          <div className="flex justify-center py-16 text-[13px] text-[var(--muted)]">
+            Loading roles…
+          </div>
         ) : (
           <>
             <RoleTable
@@ -291,7 +298,11 @@ export default function RolesPage() {
         onSubmit={handleSubmit}
       />
 
-      <DeleteRoleDialog role={roleToDelete} onCancel={() => setRoleToDelete(null)} onConfirm={handleDelete} />
+      <DeleteRoleDialog
+        role={roleToDelete}
+        onCancel={() => setRoleToDelete(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Role, PaginationMeta } from '@/src/types/role';
 
-const API_BASE = process.env.NEXT_PUBLIC_API|| '/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API || '/api/v1';
 
 export class ApiError extends Error {
   status: number;
@@ -45,7 +45,10 @@ export interface ListRolesResult {
   meta: PaginationMeta;
 }
 
-export async function listRoles(token: string | null, params: ListRolesParams): Promise<ListRolesResult> {
+export async function listRoles(
+  token: string | null,
+  params: ListRolesParams,
+): Promise<ListRolesResult> {
   const qs = new URLSearchParams();
   qs.set('page', String(params.page));
   qs.set('limit', String(params.limit));
@@ -66,12 +69,15 @@ export async function getRole(token: string | null, id: string): Promise<Role> {
   return json.data.data as Role;
 }
 
-export async function createRole(payload: {
-  name: string;
-  description?: string;
-  companyId?: string;
-  permissionIds?: string[];
-}, token?: string | null): Promise<Role> {
+export async function createRole(
+  payload: {
+    name: string;
+    description?: string;
+    companyId?: string;
+    permissionIds?: string[];
+  },
+  token?: string | null,
+): Promise<Role> {
   const json = await authFetch('/roles', token ?? null, {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -82,7 +88,7 @@ export async function createRole(payload: {
 export async function updateRole(
   token: string | null,
   id: string,
-  payload: { name?: string; description?: string; permissionIds?: string[] }
+  payload: { name?: string; description?: string; permissionIds?: string[] },
 ): Promise<Role> {
   const json = await authFetch(`/roles/${id}`, token, {
     method: 'PUT',

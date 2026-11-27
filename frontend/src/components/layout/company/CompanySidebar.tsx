@@ -39,29 +39,58 @@ const menuGroups: { label: string; items: CompanyMenuItem[] }[] = [
   {
     label: 'Workspace',
     items: [
-      { name: 'Dashboard', href: '/company/dashboard', icon: LayoutDashboard, permission: 'company.view' },
-      { name: 'Analytics', href: '/company/analytics', icon: BarChart3, permission: 'company.view' },
+      {
+        name: 'Dashboard',
+        href: '/company/dashboard',
+        icon: LayoutDashboard,
+        permission: 'company.view',
+      },
+      {
+        name: 'Analytics',
+        href: '/company/analytics',
+        icon: BarChart3,
+        permission: 'company.view',
+      },
     ],
-
   },
   {
     label: 'Engagement',
     items: [
       { name: 'Clients', href: '/company/clients', icon: Users, permission: 'client.view' },
-      { name: 'Client requests', href: '/company/client-requests', icon: MessageSquareText, permission: 'client.view' },
-      { name: 'Candidates', href: '/company/candidates', icon: Contact, permission: 'candidate.view' },
+      {
+        name: 'Client requests',
+        href: '/company/client-requests',
+        icon: MessageSquareText,
+        permission: 'client.view',
+      },
+      {
+        name: 'Candidates',
+        href: '/company/candidates',
+        icon: Contact,
+        permission: 'candidate.view',
+      },
     ],
   },
   {
     label: 'Verification',
     items: [
-      { name: 'BGV Cases', href: '/company/bgv-cases', icon: FileCheck2, permission: 'bgv.case.view' },
+      {
+        name: 'BGV Cases',
+        href: '/company/bgv-cases',
+        icon: FileCheck2,
+        permission: 'bgv.case.view',
+      },
       { name: 'Reports', href: '/company/reports', icon: FileText, permission: 'bgv.report.view' },
       // { name: 'Verification Checks', href: '/company/verifications', icon: ShieldCheck, permission: 'bgv.verification.view' },
-      { name: 'Document Verification', href: '/company/document-verification', icon: FileCheck2, permission: 'bgv.provider.view' },
+      {
+        name: 'Document Verification',
+        href: '/company/document-verification',
+        icon: FileCheck2,
+        permission: 'bgv.provider.view',
+      },
     ],
   },
-    {
+  {
     label: 'Finance',
     items: [
       { name: 'Invoices', href: '/company/invoices', icon: Receipt, permission: 'invoice.view' },
@@ -70,24 +99,48 @@ const menuGroups: { label: string; items: CompanyMenuItem[] }[] = [
   {
     label: 'Growth',
     items: [
-      { name: 'Marketing', href: '/company/marketing', icon: Megaphone, permission: 'marketing.view' },
+      {
+        name: 'Marketing',
+        href: '/company/marketing',
+        icon: Megaphone,
+        permission: 'marketing.view',
+      },
     ],
   },
   {
     label: 'Actions',
     items: [
-          { name: 'Government Portals', href: '/company/government-portals', icon: Landmark, permission: 'bgv.case.view' },
-
+      {
+        name: 'Government Portals',
+        href: '/company/government-portals',
+        icon: Landmark,
+        permission: 'bgv.case.view',
+      },
     ],
   },
   {
     label: 'Organization',
     items: [
-      { name: 'Company Profile', href: '/company/profile', icon: UserCircle, permission: 'company.view' },
-      { name: 'Verifiers', href: '/company/verifiers', icon: UserRound, permission: 'company.update' },
+      {
+        name: 'Company Profile',
+        href: '/company/profile',
+        icon: UserCircle,
+        permission: 'company.view',
+      },
+      {
+        name: 'Verifiers',
+        href: '/company/verifiers',
+        icon: UserRound,
+        permission: 'company.update',
+      },
       { name: 'Users', href: '/company/users', icon: Users, permission: 'users.view' },
       { name: 'Roles', href: '/company/roles', icon: ShieldCheck, permission: 'roles.view' },
-      { name: 'Audit activity', href: '/company/audit', icon: ClipboardList, permission: 'audit.view' },
+      {
+        name: 'Audit activity',
+        href: '/company/audit',
+        icon: ClipboardList,
+        permission: 'audit.view',
+      },
       { name: 'Settings', href: '/company/settings', icon: Settings, permission: 'company.update' },
       { name: 'Help', href: '/company/help', icon: CircleHelp },
     ],
@@ -101,7 +154,12 @@ interface CompanySidebarProps {
   onCloseMobile: () => void;
 }
 
-export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen, onCloseMobile }: CompanySidebarProps) {
+export default function CompanySidebar({
+  collapsed,
+  onToggleCollapse,
+  mobileOpen,
+  onCloseMobile,
+}: CompanySidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const companyName = user?.company?.name;
@@ -110,16 +168,25 @@ export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen
   const visibleMenuGroups = menuGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.permission || isSuperAdmin || user?.permissions?.includes(item.permission)),
+      items: group.items.filter(
+        (item) => !item.permission || isSuperAdmin || user?.permissions?.includes(item.permission),
+      ),
     }))
     .filter((group) => group.items.length > 0);
 
   const content = (
     <div className="flex h-full flex-col bg-[var(--surface)] text-[var(--foreground)]">
       {/* Logo row */}
-      <div className={`flex items-center gap-2.5 px-5 h-16 shrink-0 border-b border-[var(--border)] ${collapsed ? 'justify-center px-0' : ''}`}>
+      <div
+        className={`flex items-center gap-2.5 px-5 h-16 shrink-0 border-b border-[var(--border)] ${collapsed ? 'justify-center px-0' : ''}`}
+      >
         {companyLogo ? (
-          <img src={companyLogo} alt={`${companyName || 'Company'} logo`} title={`${companyName || 'Company'} logo`} className="h-9 w-9 shrink-0 rounded-lg object-contain" />
+          <img
+            src={companyLogo}
+            alt={`${companyName || 'Company'} logo`}
+            title={`${companyName || 'Company'} logo`}
+            className="h-9 w-9 shrink-0 rounded-lg object-contain"
+          />
         ) : (
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-sm font-bold text-[var(--primary-foreground)]">
             {companyName?.trim().charAt(0).toUpperCase() || 'H'}
@@ -127,7 +194,10 @@ export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen
         )}
         {!collapsed && (
           <div className="min-w-0">
-            <span className="block truncate text-[15px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <span
+              className="block truncate text-[15px] font-semibold tracking-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {companyName || 'Company Portal'}
             </span>
           </div>
@@ -138,9 +208,16 @@ export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen
           aria-label={collapsed ? 'Expand HireVerify portal' : 'Collapse HireVerify portal'}
           title={collapsed ? 'Expand HireVerify portal' : 'Collapse HireVerify portal'}
         >
-          <ChevronLeft size={16} className={`transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+          <ChevronLeft
+            size={16}
+            className={`transition-transform ${collapsed ? 'rotate-180' : ''}`}
+          />
         </button>
-        <button onClick={onCloseMobile} className="ml-auto md:hidden text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close menu">
+        <button
+          onClick={onCloseMobile}
+          className="ml-auto md:hidden text-[var(--muted)] hover:text-[var(--foreground)]"
+          aria-label="Close menu"
+        >
           <X size={20} />
         </button>
       </div>
@@ -177,9 +254,18 @@ export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen
                         : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
                     }`}
                   >
-                    <Icon size={18} className={active ? 'text-[var(--primary)]' : 'text-[var(--muted)] group-hover:text-[var(--foreground)]'} />
+                    <Icon
+                      size={18}
+                      className={
+                        active
+                          ? 'text-[var(--primary)]'
+                          : 'text-[var(--muted)] group-hover:text-[var(--foreground)]'
+                      }
+                    />
                     {!collapsed && <span className="truncate">{menu.name}</span>}
-                    {active && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />}
+                    {active && !collapsed && (
+                      <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+                    )}
                   </Link>
                 );
               })}
@@ -205,11 +291,20 @@ export default function CompanySidebar({ collapsed, onToggleCollapse, mobileOpen
             )}
           </div>
         )} */}
-        <div className={`flex items-center gap-2 px-2 pt-2 ${collapsed ? 'justify-center px-0' : ''}`}>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/15" title="HireVerify">
+        <div
+          className={`flex items-center gap-2 px-2 pt-2 ${collapsed ? 'justify-center px-0' : ''}`}
+        >
+          <span
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/15"
+            title="HireVerify"
+          >
             <BrandMark size={16} />
           </span>
-          {!collapsed && <span className="text-[12px] font-semibold tracking-tight text-[var(--foreground)]">HireVerify</span>}
+          {!collapsed && (
+            <span className="text-[12px] font-semibold tracking-tight text-[var(--foreground)]">
+              HireVerify
+            </span>
+          )}
         </div>
       </div>
     </div>

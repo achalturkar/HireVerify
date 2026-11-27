@@ -1,9 +1,33 @@
-export type BGVCaseStatus = 'DRAFT' | 'INITIATED' | 'CONSENT_PENDING' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'COMPLETED' | 'ON_HOLD' | 'CANCELLED';
-export type BGVOverallResult = 'PENDING' | 'CLEAR' | 'MINOR_DISCREPANCY' | 'MAJOR_DISCREPANCY' | 'UNABLE_TO_VERIFY' | 'REQUIRES_REVIEW';
+export type BGVCaseStatus =
+  | 'DRAFT'
+  | 'INITIATED'
+  | 'CONSENT_PENDING'
+  | 'IN_PROGRESS'
+  | 'UNDER_REVIEW'
+  | 'COMPLETED'
+  | 'ON_HOLD'
+  | 'CANCELLED';
+export type BGVOverallResult =
+  | 'PENDING'
+  | 'CLEAR'
+  | 'MINOR_DISCREPANCY'
+  | 'MAJOR_DISCREPANCY'
+  | 'UNABLE_TO_VERIFY'
+  | 'REQUIRES_REVIEW';
 export type VerificationType = string;
 export type VerificationProvider = 'SUREPASS' | 'MANUAL' | 'INTERNAL';
-export type VerificationStatus = 'PENDING' | 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'RETRYING' | 'CANCELLED';
-export type VerificationResult = 'PENDING' | 'VERIFIED' | 'NOT_VERIFIED' | 'MATCH' | 'MISMATCH' | 'NO_RECORD_FOUND' | 'RECORD_FOUND' | 'REQUIRES_REVIEW' | 'UNABLE_TO_VERIFY';
+export type VerificationStatus =
+  'PENDING' | 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'RETRYING' | 'CANCELLED';
+export type VerificationResult =
+  | 'PENDING'
+  | 'VERIFIED'
+  | 'NOT_VERIFIED'
+  | 'MATCH'
+  | 'MISMATCH'
+  | 'NO_RECORD_FOUND'
+  | 'RECORD_FOUND'
+  | 'REQUIRES_REVIEW'
+  | 'UNABLE_TO_VERIFY';
 
 export interface VerificationCheckType {
   type: VerificationType;
@@ -34,7 +58,14 @@ export interface VerificationCheck {
   retryCount: number;
   isLocked?: boolean;
   lockedAt?: string | null;
-  documents?: { id: string; fileName: string; fileUrl: string; documentType: string; mimeType?: string | null; uploadedAt: string }[];
+  documents?: {
+    id: string;
+    fileName: string;
+    fileUrl: string;
+    documentType: string;
+    mimeType?: string | null;
+    uploadedAt: string;
+  }[];
   case?: { id: string; candidateId: string; caseNumber?: string; companyId?: string };
 }
 
@@ -53,15 +84,46 @@ export interface BGVCase {
   remarks?: string | null;
   createdAt: string;
   updatedAt: string;
-  candidate?: { id: string; candidateCode: string; fullName?: string; firstName: string; middleName?: string | null; lastName: string; email: string; phone?: string | null; gender?: string | null; dateOfBirth?: string | null; currentAddress?: string | null; permanentAddress?: string | null };
+  candidate?: {
+    id: string;
+    candidateCode: string;
+    fullName?: string;
+    firstName: string;
+    middleName?: string | null;
+    lastName: string;
+    email: string;
+    phone?: string | null;
+    gender?: string | null;
+    dateOfBirth?: string | null;
+    currentAddress?: string | null;
+    permanentAddress?: string | null;
+  };
   client?: { id: string; name: string; clientCode: string };
   subclient?: { id: string; name: string; clientCode: string } | null;
   checks?: VerificationCheck[];
-  verificationChecks?: { type: VerificationType; label?: string | null; status: VerificationStatus }[];
+  verificationChecks?: {
+    type: VerificationType;
+    label?: string | null;
+    status: VerificationStatus;
+  }[];
   verificationStatuses?: VerificationStatus[];
   reportVerificationStatus?: string;
-  consents?: { consentType: string; consentGiven: boolean; revokedAt: string | null; consentedAt?: string | null; createdAt?: string; consentVersion?: string | null; consentText?: string | null }[];
-  events?: { id: string; eventType: string; status?: string | null; message?: string | null; createdAt: string }[];
+  consents?: {
+    consentType: string;
+    consentGiven: boolean;
+    revokedAt: string | null;
+    consentedAt?: string | null;
+    createdAt?: string;
+    consentVersion?: string | null;
+    consentText?: string | null;
+  }[];
+  events?: {
+    id: string;
+    eventType: string;
+    status?: string | null;
+    message?: string | null;
+    createdAt: string;
+  }[];
   _count?: { checks: number };
 }
 

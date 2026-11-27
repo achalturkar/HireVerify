@@ -1,41 +1,41 @@
-import type { Metadata } from "next";
-import "./globals.css";
+import type { Metadata } from 'next';
+import './globals.css';
 
-import { AuthProvider } from "@/src/auth/AuthProvider";
-import { ThemeProvider } from "@/src/lib/theme-context";
-import { PlatformBrandingProvider } from "@/src/components/providers/PlatformBrandingProvider";
+import { AuthProvider } from '@/src/auth/AuthProvider';
+import { ThemeProvider } from '@/src/lib/theme-context';
+import { PlatformBrandingProvider } from '@/src/components/providers/PlatformBrandingProvider';
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://hireverify.brainhuntventures.com"),
+  metadataBase: new URL('https://hireverify.brainhuntventures.com'),
 
   title: {
-    default: "HireVerify | Background Verification Services",
-    template: "%s | HireVerify by Brainhunt Ventures",
+    default: 'HireVerify | Background Verification Services',
+    template: '%s | HireVerify by Brainhunt Ventures',
   },
 
   description:
-    "HireVerify by Brainhunt Ventures provides background verification services for employers and screening teams, including employment, address, identity, education and other checks.",
+    'HireVerify by Brainhunt Ventures provides background verification services for employers and screening teams, including employment, address, identity, education and other checks.',
 
   keywords: [
-    "HireVerify",
-    "Background Verification",
-    "BGV Services India",
-    "Candidate Background Verification",
-    "Employee Screening",
-    "Employment Verification",
-    "Address Verification",
-    "Identity Verification",
-    "Education Verification",
-    "Court Verification",
-    "Credit Verification",
-    "Reference Checks",
+    'HireVerify',
+    'Background Verification',
+    'BGV Services India',
+    'Candidate Background Verification',
+    'Employee Screening',
+    'Employment Verification',
+    'Address Verification',
+    'Identity Verification',
+    'Education Verification',
+    'Court Verification',
+    'Credit Verification',
+    'Reference Checks',
   ],
 
-  authors: [{ name: "Brainhunt Ventures" }],
+  authors: [{ name: 'Brainhunt Ventures' }],
 
-  creator: "Brainhunt Ventures",
+  creator: 'Brainhunt Ventures',
 
-  publisher: "Brainhunt Ventures",
+  publisher: 'Brainhunt Ventures',
 
   robots: {
     index: true,
@@ -44,100 +44,97 @@ export const metadata: Metadata = {
     googleBot: {
       index: true,
       follow: true,
-      "max-image-preview": "large",
-      "max-video-preview": -1,
-      "max-snippet": -1,
+      'max-image-preview': 'large',
+      'max-video-preview': -1,
+      'max-snippet': -1,
     },
   },
 
   openGraph: {
-    title: "HireVerify | Background Verification Services",
+    title: 'HireVerify | Background Verification Services',
     description:
-      "Arrange candidate background checks with HireVerify by Brainhunt Ventures, including employment, address, identity, education, financial and court verification.",
-    url: "https://hireverify.brainhuntventures.com",
-    siteName: "HireVerify by Brainhunt Ventures",
-    locale: "en_IN",
-    type: "website",
+      'Arrange candidate background checks with HireVerify by Brainhunt Ventures, including employment, address, identity, education, financial and court verification.',
+    url: 'https://hireverify.brainhuntventures.com',
+    siteName: 'HireVerify by Brainhunt Ventures',
+    locale: 'en_IN',
+    type: 'website',
 
     images: [
       {
-        url: "/opengraph-image",
+        url: '/opengraph-image',
         width: 1200,
         height: 630,
-        alt: "HireVerify",
+        alt: 'HireVerify',
       },
     ],
   },
 
   twitter: {
-    card: "summary_large_image",
-    title: "HireVerify | Background Verification Services",
-    description: "Background verification services for employers and screening teams.",
-    images: ["/opengraph-image"],
+    card: 'summary_large_image',
+    title: 'HireVerify | Background Verification Services',
+    description: 'Background verification services for employers and screening teams.',
+    images: ['/opengraph-image'],
   },
 
   icons: {
-    icon: "/favicon.ico",
-    shortcut: "/favicon.ico",
-    apple: "/apple-touch-icon.png",
+    icon: '/favicon.ico',
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
   },
 };
 
 const organizationStructuredData = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  "@id": "https://hireverify.brainhuntventures.com/#organization",
-  name: "Brainhunt Ventures",
-  alternateName: "HireVerify",
-  url: "https://hireverify.brainhuntventures.com/",
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  '@id': 'https://hireverify.brainhuntventures.com/#organization',
+  name: 'Brainhunt Ventures',
+  alternateName: 'HireVerify',
+  url: 'https://hireverify.brainhuntventures.com/',
   brand: {
-    "@type": "Brand",
-    name: "HireVerify",
+    '@type': 'Brand',
+    name: 'HireVerify',
   },
   address: {
-    "@type": "PostalAddress",
-    streetAddress: "Plot No.3, 2nd Floor, Indraprastha Apartment, Dronacharya Nagar, Trimurti Nagar",
-    addressLocality: "Nagpur",
-    postalCode: "440022",
-    addressCountry: "IN",
+    '@type': 'PostalAddress',
+    streetAddress:
+      'Plot No.3, 2nd Floor, Indraprastha Apartment, Dronacharya Nagar, Trimurti Nagar',
+    addressLocality: 'Nagpur',
+    postalCode: '440022',
+    addressCountry: 'IN',
   },
   contactPoint: [
     {
-      "@type": "ContactPoint",
-      telephone: "+91 96890 03720",
-      email: "contact@brainhuntventures.com",
-      contactType: "sales",
-      areaServed: "IN",
-      availableLanguage: "English",
+      '@type': 'ContactPoint',
+      telephone: '+91 96890 03720',
+      email: 'contact@brainhuntventures.com',
+      contactType: 'sales',
+      areaServed: 'IN',
+      availableLanguage: 'English',
     },
     {
-      "@type": "ContactPoint",
-      telephone: "+91 83903 24344",
-      email: "suhas@brainhuntventures.com",
-      contactType: "technical support",
-      areaServed: "IN",
-      availableLanguage: "English",
+      '@type': 'ContactPoint',
+      telephone: '+91 83903 24344',
+      email: 'suhas@brainhuntventures.com',
+      contactType: 'technical support',
+      areaServed: 'IN',
+      availableLanguage: 'English',
     },
   ],
 };
 
 const websiteStructuredData = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "@id": "https://hireverify.brainhuntventures.com/#website",
-  name: "HireVerify",
-  url: "https://hireverify.brainhuntventures.com/",
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  '@id': 'https://hireverify.brainhuntventures.com/#website',
+  name: 'HireVerify',
+  url: 'https://hireverify.brainhuntventures.com/',
   publisher: {
-    "@id": "https://hireverify.brainhuntventures.com/#organization",
+    '@id': 'https://hireverify.brainhuntventures.com/#organization',
   },
-  inLanguage: "en-IN",
+  inLanguage: 'en-IN',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body className="antialiased">

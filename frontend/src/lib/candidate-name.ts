@@ -18,6 +18,8 @@ export function splitCandidateName(value: string) {
 }
 
 export function formatCandidateName(candidate: CandidateName) {
-  return candidate.fullName?.trim()
-    || [candidate.firstName, candidate.middleName, candidate.lastName].filter(Boolean).join(' ');
+  return (
+    candidate.fullName?.trim() ||
+    [candidate.firstName, candidate.middleName, candidate.lastName].filter(Boolean).join(' ')
+  );
 }

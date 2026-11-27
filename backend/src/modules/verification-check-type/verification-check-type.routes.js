@@ -11,6 +11,11 @@ const router = express.Router();
 router.use(authenticate);
 router.get('/', validate(v.listValidator), controller.list);
 router.post('/', requireRole({ superAdmin: true }), validate(v.createValidator), controller.create);
-router.patch('/:id', requireRole({ superAdmin: true }), validate(v.updateValidator), controller.update);
+router.patch(
+  '/:id',
+  requireRole({ superAdmin: true }),
+  validate(v.updateValidator),
+  controller.update,
+);
 
 module.exports = router;

@@ -20,19 +20,11 @@ const isLogoUrlValid = (value) => {
  * Create Client Validation
  */
 const createValidator = [
-  body('companyId')
-    .isUUID()
-    .withMessage('Valid companyId is required'),
+  body('companyId').isUUID().withMessage('Valid companyId is required'),
 
-  body('clientCode')
-    .trim()
-    .notEmpty()
-    .isLength({ min: 2, max: 50 }),
+  body('clientCode').trim().notEmpty().isLength({ min: 2, max: 50 }),
 
-  body('name')
-    .trim()
-    .notEmpty()
-    .isLength({ min: 2, max: 255 }),
+  body('name').trim().notEmpty().isLength({ min: 2, max: 255 }),
 
   body('logoUrl')
     .optional({ checkFalsy: true })
@@ -40,69 +32,38 @@ const createValidator = [
     .withMessage('logoUrl must be a valid URL'),
   body('reportShowCompanyBranding').optional().isBoolean(),
   body('reportShowClientBranding').optional().isBoolean(),
+  body('reportAttachmentsPerPage').optional().isInt({ min: 1, max: 2 }),
   body('candidateFormConfig').optional().isObject(),
 
-  body('website')
-    .optional()
-    .isURL(),
+  body('website').optional().isURL(),
 
-  body('industry')
-    .optional()
-    .isLength({ max: 150 }),
+  body('industry').optional().isLength({ max: 150 }),
 
-  body('contactName')
-    .optional()
-    .isLength({ max: 150 }),
+  body('contactName').optional().isLength({ max: 150 }),
 
-  body('contactEmail')
-    .optional()
-    .isEmail()
-    .normalizeEmail(),
+  body('contactEmail').optional().isEmail().normalizeEmail(),
 
-  body('contactPhone')
-    .optional()
-    .isLength({ max: 50 }),
+  body('contactPhone').optional().isLength({ max: 50 }),
 
-  body('supportEmail')
-    .optional({ values: 'falsy' })
-    .isEmail()
-    .normalizeEmail(),
+  body('supportEmail').optional({ values: 'falsy' }).isEmail().normalizeEmail(),
 
-  body('supportPhone')
-    .optional()
-    .isLength({ max: 50 }),
+  body('supportPhone').optional().isLength({ max: 50 }),
 
-  body('gstNumber')
-    .optional()
-    .isLength({ max: 30 }),
+  body('gstNumber').optional().isLength({ max: 30 }),
 
-  body('panNumber')
-    .optional()
-    .isLength({ max: 20 }),
+  body('panNumber').optional().isLength({ max: 20 }),
 
-  body('addressLine1')
-    .optional()
-    .isLength({ max: 500 }),
+  body('addressLine1').optional().isLength({ max: 500 }),
 
-  body('addressLine2')
-    .optional()
-    .isLength({ max: 500 }),
+  body('addressLine2').optional().isLength({ max: 500 }),
 
-  body('city')
-    .optional()
-    .isLength({ max: 100 }),
+  body('city').optional().isLength({ max: 100 }),
 
-  body('state')
-    .optional()
-    .isLength({ max: 100 }),
+  body('state').optional().isLength({ max: 100 }),
 
-  body('country')
-    .optional()
-    .isLength({ max: 100 }),
+  body('country').optional().isLength({ max: 100 }),
 
-  body('postalCode')
-    .optional()
-    .isLength({ max: 20 }),
+  body('postalCode').optional().isLength({ max: 20 }),
 ];
 
 /**
@@ -111,13 +72,9 @@ const createValidator = [
 const updateValidator = [
   param('id').isUUID(),
 
-  body('clientCode')
-    .optional()
-    .isLength({ min: 2, max: 50 }),
+  body('clientCode').optional().isLength({ min: 2, max: 50 }),
 
-  body('name')
-    .optional()
-    .isLength({ min: 2, max: 255 }),
+  body('name').optional().isLength({ min: 2, max: 255 }),
 
   body('logoUrl')
     .optional({ checkFalsy: true })
@@ -125,80 +82,63 @@ const updateValidator = [
     .withMessage('logoUrl must be a valid URL'),
   body('reportShowCompanyBranding').optional().isBoolean(),
   body('reportShowClientBranding').optional().isBoolean(),
+  body('reportAttachmentsPerPage').optional().isInt({ min: 1, max: 2 }),
   body('candidateFormConfig').optional().isObject(),
 
-  body('website')
-    .optional({ values: 'falsy' })
-    .isURL(),
+  body('website').optional({ values: 'falsy' }).isURL(),
 
-  body('industry')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 150 }),
+  body('industry').optional({ values: 'falsy' }).isLength({ max: 150 }),
 
-  body('contactName')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 150 }),
+  body('contactName').optional({ values: 'falsy' }).isLength({ max: 150 }),
 
-  body('contactEmail')
-    .optional({ values: 'falsy' })
-    .isEmail()
-    .normalizeEmail(),
+  body('contactEmail').optional({ values: 'falsy' }).isEmail().normalizeEmail(),
 
-  body('contactPhone')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 50 }),
+  body('contactPhone').optional({ values: 'falsy' }).isLength({ max: 50 }),
 
-  body('supportEmail')
-    .optional({ values: 'falsy' })
-    .isEmail()
-    .normalizeEmail(),
+  body('supportEmail').optional({ values: 'falsy' }).isEmail().normalizeEmail(),
 
-  body('supportPhone')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 50 }),
+  body('supportPhone').optional({ values: 'falsy' }).isLength({ max: 50 }),
 
-  body('gstNumber')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 30 }),
+  body('gstNumber').optional({ values: 'falsy' }).isLength({ max: 30 }),
 
-  body('panNumber')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 20 }),
+  body('panNumber').optional({ values: 'falsy' }).isLength({ max: 20 }),
 
-  body('addressLine1')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 500 }),
+  body('addressLine1').optional({ values: 'falsy' }).isLength({ max: 500 }),
 
-  body('addressLine2')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 500 }),
+  body('addressLine2').optional({ values: 'falsy' }).isLength({ max: 500 }),
 
-  body('city')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 100 }),
+  body('city').optional({ values: 'falsy' }).isLength({ max: 100 }),
 
-  body('state')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 100 }),
+  body('state').optional({ values: 'falsy' }).isLength({ max: 100 }),
 
-  body('country')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 100 }),
+  body('country').optional({ values: 'falsy' }).isLength({ max: 100 }),
 
-  body('postalCode')
-    .optional({ values: 'falsy' })
-    .isLength({ max: 20 }),
+  body('postalCode').optional({ values: 'falsy' }).isLength({ max: 20 }),
 
-  body('status')
-    .optional()
-    .isIn(['ACTIVE', 'INACTIVE']),
+  body('status').optional().isIn(['ACTIVE', 'INACTIVE']),
 ];
 
 const subclientFieldValidators = (isUpdate = false) => [
-  body('name').if(() => !isUpdate).trim().notEmpty().isLength({ min: 2, max: 255 }),
-  body('name').if(() => isUpdate).optional({ values: 'falsy' }).trim().isLength({ min: 2, max: 255 }),
-  body('clientCode').if(() => !isUpdate).trim().notEmpty().isLength({ min: 2, max: 50 }),
-  body('clientCode').if(() => isUpdate).optional({ values: 'falsy' }).trim().isLength({ min: 2, max: 50 }),
+  body('name')
+    .if(() => !isUpdate)
+    .trim()
+    .notEmpty()
+    .isLength({ min: 2, max: 255 }),
+  body('name')
+    .if(() => isUpdate)
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min: 2, max: 255 }),
+  body('clientCode')
+    .if(() => !isUpdate)
+    .trim()
+    .notEmpty()
+    .isLength({ min: 2, max: 50 }),
+  body('clientCode')
+    .if(() => isUpdate)
+    .optional({ values: 'falsy' })
+    .trim()
+    .isLength({ min: 2, max: 50 }),
   body('industry').optional({ values: 'falsy' }).isLength({ max: 150 }),
   body('contactName').optional({ values: 'falsy' }).isLength({ max: 150 }),
   body('contactEmail').optional({ values: 'falsy' }).isEmail().normalizeEmail(),
@@ -229,9 +169,7 @@ const subclientIdValidator = [param('id').isUUID(), param('subclientId').isUUID(
 /**
  * ID Validation
  */
-const idParamValidator = [
-  param('id').isUUID(),
-];
+const idParamValidator = [param('id').isUUID()];
 
 const portalUsersValidator = [param('id').isUUID()];
 const portalUserIdValidator = [param('id').isUUID(), param('userId').isUUID()];
@@ -245,7 +183,9 @@ const invitePortalUserValidator = [
     .if(body('accountMethod').equals('PASSWORD'))
     .isString()
     .isLength({ min: 8, max: 128 }),
-  body('permissions').isArray({ min: 1 }).custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+  body('permissions')
+    .isArray({ min: 1 })
+    .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
 ];
 const updatePortalUserValidator = [
   ...portalUserIdValidator,
@@ -253,7 +193,10 @@ const updatePortalUserValidator = [
   body('lastName').optional().isString().trim().isLength({ min: 1, max: 100 }),
   body('email').optional().isEmail().normalizeEmail(),
   body('password').optional().isString().isLength({ min: 8, max: 128 }),
-  body('permissions').optional().isArray().custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+  body('permissions')
+    .optional()
+    .isArray()
+    .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
   body('status').optional().isIn(['ACTIVE', 'INACTIVE']),
 ];
 
@@ -261,43 +204,21 @@ const updatePortalUserValidator = [
  * List Validation
  */
 const listValidator = [
-  query('page')
-    .optional()
-    .isInt({ min: 1 }),
+  query('page').optional().isInt({ min: 1 }),
 
-  query('limit')
-    .optional()
-    .isInt({ min: 1, max: 500 }),
+  query('limit').optional().isInt({ min: 1, max: 500 }),
 
-  query('search')
-    .optional()
-    .isString(),
+  query('search').optional().isString(),
 
-  query('status')
-    .optional()
-    .isIn(['ACTIVE', 'INACTIVE']),
+  query('status').optional().isIn(['ACTIVE', 'INACTIVE']),
 
-  query('includeDeleted')
-    .optional()
-    .isBoolean(),
+  query('includeDeleted').optional().isBoolean(),
 
-  query('deletedOnly')
-    .optional()
-    .isBoolean(),
+  query('deletedOnly').optional().isBoolean(),
 
-  query('sortBy')
-    .optional()
-    .isIn([
-      'name',
-      'clientCode',
-      'createdAt',
-      'updatedAt',
-      'status',
-    ]),
+  query('sortBy').optional().isIn(['name', 'clientCode', 'createdAt', 'updatedAt', 'status']),
 
-  query('sortOrder')
-    .optional()
-    .isIn(['asc', 'desc']),
+  query('sortOrder').optional().isIn(['asc', 'desc']),
 ];
 
 module.exports = {

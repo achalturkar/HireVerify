@@ -58,7 +58,8 @@ export function UserFormPanel({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const effectiveCompanyId = mode === 'create' ? form.companyId || defaultCompanyId || '' : user?.companyId ?? '';
+  const effectiveCompanyId =
+    mode === 'create' ? form.companyId || defaultCompanyId || '' : (user?.companyId ?? '');
 
   useEffect(() => {
     if (!open) return;
@@ -77,7 +78,7 @@ export function UserFormPanel({
         status: user.status ?? 'ACTIVE',
       });
     } else {
-      setForm({ ...emptyState, companyId: isSuperAdmin ? '' : defaultCompanyId ?? '' });
+      setForm({ ...emptyState, companyId: isSuperAdmin ? '' : (defaultCompanyId ?? '') });
     }
   }, [open, mode, user, isSuperAdmin, defaultCompanyId]);
 
@@ -103,7 +104,8 @@ export function UserFormPanel({
       if (!/^\S+@\S+\.\S+$/.test(form.email)) errs.email = 'Enter a valid email address.';
       if (isSuperAdmin && !form.companyId) errs.companyId = 'Choose a company.';
       if (!form.roleId) errs.roleId = 'Choose a role.';
-      if (setPasswordManually && password.length < 8) errs.password = 'Password must be at least 8 characters.';
+      if (setPasswordManually && password.length < 8)
+        errs.password = 'Password must be at least 8 characters.';
     }
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -150,9 +152,15 @@ export function UserFormPanel({
         onClick={submitting ? undefined : onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
       />
-      <form onSubmit={handleSubmit} className="relative flex h-full w-full max-w-lg flex-col bg-[var(--surface)] shadow-2xl">
+      <form
+        onSubmit={handleSubmit}
+        className="relative flex h-full w-full max-w-lg flex-col bg-[var(--surface)] shadow-2xl"
+      >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
-          <h2 className="text-[15px] font-semibold text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+          <h2
+            className="text-[15px] font-semibold text-[var(--foreground)]"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
             {title}
           </h2>
           <button
@@ -183,7 +191,9 @@ export function UserFormPanel({
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13.5px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
                 maxLength={100}
               />
-              {fieldErrors.firstName && <p className="text-[12px] text-red-500">{fieldErrors.firstName}</p>}
+              {fieldErrors.firstName && (
+                <p className="text-[12px] text-red-500">{fieldErrors.firstName}</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-[13px] font-medium text-[var(--foreground)]">Last name</label>
@@ -194,7 +204,9 @@ export function UserFormPanel({
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13.5px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
                 maxLength={100}
               />
-              {fieldErrors.lastName && <p className="text-[12px] text-red-500">{fieldErrors.lastName}</p>}
+              {fieldErrors.lastName && (
+                <p className="text-[12px] text-red-500">{fieldErrors.lastName}</p>
+              )}
             </div>
           </div>
 
@@ -209,7 +221,9 @@ export function UserFormPanel({
               placeholder="name@company.com"
             />
             {mode === 'edit' && (
-              <p className="text-[12px] text-[var(--muted)]">Email can't be changed after the account is created.</p>
+              <p className="text-[12px] text-[var(--muted)]">
+                Email can't be changed after the account is created.
+              </p>
             )}
             {fieldErrors.email && <p className="text-[12px] text-red-500">{fieldErrors.email}</p>}
           </div>
@@ -242,7 +256,9 @@ export function UserFormPanel({
                   </option>
                 ))}
               </select>
-              {fieldErrors.companyId && <p className="text-[12px] text-red-500">{fieldErrors.companyId}</p>}
+              {fieldErrors.companyId && (
+                <p className="text-[12px] text-red-500">{fieldErrors.companyId}</p>
+              )}
             </div>
           )}
 
@@ -304,7 +320,9 @@ export function UserFormPanel({
                     placeholder="Minimum 8 characters"
                     className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13.5px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
                   />
-                  {fieldErrors.password && <p className="text-[12px] text-red-500">{fieldErrors.password}</p>}
+                  {fieldErrors.password && (
+                    <p className="text-[12px] text-red-500">{fieldErrors.password}</p>
+                  )}
                 </div>
               )}
             </div>

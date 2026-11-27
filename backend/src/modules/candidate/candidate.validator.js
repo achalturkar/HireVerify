@@ -2,7 +2,17 @@
 
 const Joi = require('joi');
 
-const STATUSES = ['PENDING', 'INVITED', 'IN_PROGRESS', 'DETAILS_SUBMITTED', 'VERIFICATION_IN_PROGRESS', 'COMPLETED', 'WITHDRAWN', 'CANCELLED', 'ON_HOLD'];
+const STATUSES = [
+  'PENDING',
+  'INVITED',
+  'IN_PROGRESS',
+  'DETAILS_SUBMITTED',
+  'VERIFICATION_IN_PROGRESS',
+  'COMPLETED',
+  'WITHDRAWN',
+  'CANCELLED',
+  'ON_HOLD',
+];
 
 const createValidator = {
   body: Joi.object({
@@ -18,7 +28,9 @@ const createValidator = {
     gender: Joi.string().max(30).allow(null, ''),
     fatherName: Joi.string().max(255).allow(null, ''),
     motherName: Joi.string().max(255).allow(null, ''),
-    maritalStatus: Joi.string().valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED').allow(null, ''),
+    maritalStatus: Joi.string()
+      .valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED')
+      .allow(null, ''),
     spouseName: Joi.string().max(255).allow(null, ''),
     childrenCount: Joi.number().integer().min(0).max(20).allow(null, ''),
     candidateNotes: Joi.string().max(2000).allow(null, ''),
@@ -64,7 +76,9 @@ const updateValidator = {
     gender: Joi.string().max(30).allow(null, ''),
     fatherName: Joi.string().max(255).allow(null, ''),
     motherName: Joi.string().max(255).allow(null, ''),
-    maritalStatus: Joi.string().valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED').allow(null, ''),
+    maritalStatus: Joi.string()
+      .valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED')
+      .allow(null, ''),
     spouseName: Joi.string().max(255).allow(null, ''),
     childrenCount: Joi.number().integer().min(0).max(20).allow(null, ''),
     candidateNotes: Joi.string().max(2000).allow(null, ''),
@@ -97,6 +111,92 @@ const updateValidator = {
   }).min(1),
 };
 
+const formUpdateValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+  body: updateValidator.body
+    .fork(
+      ['clientId', 'subclientId', 'firstName', 'middleName', 'lastName', 'companyRemark', 'status'],
+      (schema) => schema.forbidden(),
+    )
+    .keys({
+      addressVerificationLocations: Joi.array()
+        .items(Joi.string().valid('current', 'permanent'))
+        .unique(),
+      educationHistory: Joi.array()
+        .max(5)
+        .items(
+          Joi.object({
+            id: Joi.string().max(64),
+            qualification: Joi.string().allow(null, ''),
+            courseName: Joi.string().allow(null, ''),
+            institutionName: Joi.string().allow(null, ''),
+            universityName: Joi.string().allow(null, ''),
+            yearOfPassing: Joi.alternatives().try(Joi.string(), Joi.number()).allow(null, ''),
+            gradeOrPercentage: Joi.string().allow(null, ''),
+          }).unknown(false),
+        ),
+      employmentHistory: Joi.array()
+        .min(1)
+        .max(31)
+        .items(
+          Joi.object({
+            id: Joi.string().max(64),
+            isCurrent: Joi.boolean().required(),
+            isFresher: Joi.boolean(),
+            employerName: Joi.string().allow(null, ''),
+            employeeId: Joi.string().allow(null, ''),
+            designation: Joi.string().allow(null, ''),
+            department: Joi.string().allow(null, ''),
+            employmentType: Joi.string().allow(null, ''),
+            startDate: Joi.alternatives().try(Joi.string(), Joi.date()).allow(null, ''),
+            endDate: Joi.alternatives().try(Joi.string(), Joi.date()).allow(null, ''),
+            workLocation: Joi.string().allow(null, ''),
+            employerHrName: Joi.string().allow(null, ''),
+            employerHrPhone: Joi.string().allow(null, ''),
+            employerHrEmail: Joi.string().allow(null, ''),
+          }).unknown(false),
+        ),
+      referenceChecks: Joi.array()
+        .max(5)
+        .items(
+          Joi.object({
+            id: Joi.string().max(64).required(),
+            name: Joi.string().allow(null, ''),
+            relationship: Joi.string().allow(null, ''),
+            designation: Joi.string().allow(null, ''),
+            organization: Joi.string().allow(null, ''),
+            email: Joi.string().allow(null, ''),
+            phone: Joi.string().allow(null, ''),
+            workingPeriodFrom: Joi.string().allow(null, ''),
+            workingPeriodTo: Joi.string().allow(null, ''),
+            candidateDesignation: Joi.string().allow(null, ''),
+            candidateDepartment: Joi.string().allow(null, ''),
+            linkedInProfile: Joi.string().allow(null, ''),
+          }).unknown(false),
+        ),
+    })
+    .min(1),
+};
+
+const formDocumentUploadValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+  body: Joi.object({
+    documentType: Joi.string().required(),
+    documentNumber: Joi.string().max(100).allow(''),
+    customFormId: Joi.string().uuid(),
+    documentCategory: Joi.string().valid('EMPLOYMENT', 'ADDRESS', 'EDUCATION'),
+  })
+    .unknown(false)
+    .required(),
+};
+
+const formDocumentDeleteValidator = {
+  params: Joi.object({
+    id: Joi.string().uuid().required(),
+    documentId: Joi.string().uuid().required(),
+  }),
+};
+
 const listValidator = {
   query: Joi.object({
     page: Joi.number().integer().min(1),
@@ -107,17 +207,35 @@ const listValidator = {
     status: Joi.string().valid(...STATUSES),
     dateFrom: Joi.string().isoDate(),
     dateTo: Joi.string().isoDate(),
-    sortBy: Joi.string().valid('candidateCode', 'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt'),
+    sortBy: Joi.string().valid(
+      'candidateCode',
+      'firstName',
+      'lastName',
+      'email',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ),
     sortOrder: Joi.string().valid('asc', 'desc'),
     includeDeleted: Joi.string().valid('true', 'false'),
-  }).custom((query, helpers) => {
-    if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
-      return helpers.error('date.range');
-    }
-    return query;
-  }).messages({ 'date.range': '"dateFrom" must be on or before "dateTo"' }),
+  })
+    .custom((query, helpers) => {
+      if (query.dateFrom && query.dateTo && query.dateFrom > query.dateTo) {
+        return helpers.error('date.range');
+      }
+      return query;
+    })
+    .messages({ 'date.range': '"dateFrom" must be on or before "dateTo"' }),
 };
 
 const idParamValidator = { params: Joi.object({ id: Joi.string().uuid().required() }) };
 
-module.exports = { createValidator, updateValidator, listValidator, idParamValidator };
+module.exports = {
+  createValidator,
+  updateValidator,
+  formUpdateValidator,
+  formDocumentUploadValidator,
+  formDocumentDeleteValidator,
+  listValidator,
+  idParamValidator,
+};

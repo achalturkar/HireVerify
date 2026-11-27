@@ -79,8 +79,12 @@ export function UserTable({
   if (!users.length) {
     return (
       <div className="flex flex-col items-center justify-center border border-dashed border-[var(--border)] m-4 rounded-lg py-16 text-center">
-        <p className="text-[13.5px] font-medium text-[var(--foreground)]">No users match your filters</p>
-        <p className="mt-1 text-[13px] text-[var(--muted)]">Try a different search term, or invite a new user.</p>
+        <p className="text-[13.5px] font-medium text-[var(--foreground)]">
+          No users match your filters
+        </p>
+        <p className="mt-1 text-[13px] text-[var(--muted)]">
+          Try a different search term, or invite a new user.
+        </p>
       </div>
     );
   }
@@ -94,16 +98,34 @@ export function UserTable({
             style={{ fontFamily: 'var(--font-mono)' }}
           >
             <th className="px-5 py-3 font-medium">
-              <SortHeader label="Name" field="firstName" sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
+              <SortHeader
+                label="Name"
+                field="firstName"
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={onSortChange}
+              />
             </th>
             <th className="px-5 py-3 font-medium">
-              <SortHeader label="Email" field="email" sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
+              <SortHeader
+                label="Email"
+                field="email"
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={onSortChange}
+              />
             </th>
             <th className="px-5 py-3 font-medium">Role</th>
             {showCompanyColumn && <th className="px-5 py-3 font-medium">Company</th>}
             <th className="px-5 py-3 font-medium">Status</th>
             <th className="px-5 py-3 font-medium">
-              <SortHeader label="Created" field="createdAt" sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
+              <SortHeader
+                label="Created"
+                field="createdAt"
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={onSortChange}
+              />
             </th>
             <th className="px-5 py-3 font-medium text-right">Actions</th>
           </tr>
@@ -113,7 +135,10 @@ export function UserTable({
             const isSelf = user.id === currentUserId;
             const isSuperAdminRow = user.role?.isSuperAdmin;
             return (
-              <tr key={user.id} className="border-t border-[var(--border)] hover:bg-[var(--surface-muted)] transition-colors">
+              <tr
+                key={user.id}
+                className="border-t border-[var(--border)] hover:bg-[var(--surface-muted)] transition-colors"
+              >
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--primary)]/15 text-[11px] font-semibold text-[var(--primary)]">
@@ -127,14 +152,21 @@ export function UserTable({
                   </div>
                 </td>
                 <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.email}</td>
-                <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.role?.name ?? '—'}</td>
+                <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
+                  {user.role?.name ?? '—'}
+                </td>
                 {showCompanyColumn && (
-                  <td className="px-5 py-3 text-[13px] text-[var(--muted)]">{user.company?.name ?? '—'}</td>
+                  <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
+                    {user.company?.name ?? '—'}
+                  </td>
                 )}
                 <td className="px-5 py-3">
                   <StatusBadge status={user.status} />
                 </td>
-                <td className="px-5 py-3 text-[12.5px] text-[var(--muted)]" style={{ fontFamily: 'var(--font-mono)' }}>
+                <td
+                  className="px-5 py-3 text-[12.5px] text-[var(--muted)]"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   {new Date(user.createdAt).toLocaleDateString(undefined, {
                     year: 'numeric',
                     month: 'short',

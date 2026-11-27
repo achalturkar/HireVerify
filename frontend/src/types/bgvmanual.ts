@@ -12,7 +12,8 @@
 // (later) automatic Surepass calls write into, so the report generator only
 // ever has to read one shape per type regardless of how it was filled.
 
-export type CheckOutcome = 'CLEAR' | 'MINOR_DISCREPANCY' | 'MAJOR_DISCREPANCY' | 'UNABLE_TO_VERIFY' | 'REQUIRES_REVIEW';
+export type CheckOutcome =
+  'CLEAR' | 'MINOR_DISCREPANCY' | 'MAJOR_DISCREPANCY' | 'UNABLE_TO_VERIFY' | 'REQUIRES_REVIEW';
 
 export const CHECK_OUTCOMES: CheckOutcome[] = [
   'CLEAR',
@@ -107,20 +108,42 @@ export interface CourtResultData {
 export function emptyEmploymentEntry(): EmploymentEntry {
   return {
     id: crypto.randomUUID(),
-    companyName: '', designation: '', department: '', employeeId: '',
-    periodFrom: '', periodTo: '', currentlyWorking: false,
-    jobDescription: '', remuneration: '', reportingManager: '',
-    reasonForLeaving: '', integrityIssues: '', exitFormalitiesCompleted: '',
-    registeredInMCA: '', listedOnline: '', domainName: '', familyOwnedBusiness: '',
-    verifiedBy: '', modeOfVerification: '', status: 'CLEAR',
+    companyName: '',
+    designation: '',
+    department: '',
+    employeeId: '',
+    periodFrom: '',
+    periodTo: '',
+    currentlyWorking: false,
+    jobDescription: '',
+    remuneration: '',
+    reportingManager: '',
+    reasonForLeaving: '',
+    integrityIssues: '',
+    exitFormalitiesCompleted: '',
+    registeredInMCA: '',
+    listedOnline: '',
+    domainName: '',
+    familyOwnedBusiness: '',
+    verifiedBy: '',
+    modeOfVerification: '',
+    status: 'CLEAR',
   };
 }
 
 export function emptyEducationEntry(): EducationEntry {
   return {
     id: crypto.randomUUID(),
-    educationType: 'Graduation', qualification: '', institute: '', yearOfPassing: '',
-    specialization: '', boardOrUniversity: '', percentage: '',
-    verifiedBy: '', modeOfVerification: '', remarks: '', status: 'CLEAR',
+    educationType: 'Graduation',
+    qualification: '',
+    institute: '',
+    yearOfPassing: '',
+    specialization: '',
+    boardOrUniversity: '',
+    percentage: '',
+    verifiedBy: '',
+    modeOfVerification: '',
+    remarks: '',
+    status: 'CLEAR',
   };
 }

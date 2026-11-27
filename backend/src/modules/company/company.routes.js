@@ -64,7 +64,8 @@ const upload = multer({
       return cb(new BadRequestError(`Unexpected file field: ${file.fieldname}`));
     }
     const ext = path.extname(file.originalname).toLowerCase();
-    const isValid = ALLOWED_IMAGE_MIME_TYPES.includes(file.mimetype) && ALLOWED_IMAGE_EXTENSIONS.includes(ext);
+    const isValid =
+      ALLOWED_IMAGE_MIME_TYPES.includes(file.mimetype) && ALLOWED_IMAGE_EXTENSIONS.includes(ext);
     if (!isValid) {
       return cb(new BadRequestError('Only JPG, PNG, WEBP, or SVG images are allowed.'));
     }
@@ -152,13 +153,18 @@ router.get('/analytics', authorize('company.view'), controller.getCompanyAnalyti
 
 router
   .route('/')
-  .get(requireCompanyListScope, authorize('company.view'), validate(v.listValidator), controller.listCompanies)
+  .get(
+    requireCompanyListScope,
+    authorize('company.view'),
+    validate(v.listValidator),
+    controller.listCompanies,
+  )
   .post(
     requireRole({ superAdmin: true }),
     uploadCompanyFiles,
     authorize('company.create'),
     validate(v.createValidator),
-    controller.createCompany
+    controller.createCompany,
   );
 
 /**
@@ -191,19 +197,24 @@ router
  */
 router
   .route('/:id')
-  .get(requireCompanyScope, authorize('company.view'), validate(v.idParamValidator), controller.getCompany)
+  .get(
+    requireCompanyScope,
+    authorize('company.view'),
+    validate(v.idParamValidator),
+    controller.getCompany,
+  )
   .put(
     requireCompanyScope,
     authorize('company.update'),
     uploadCompanyFiles,
     validate(v.updateValidator),
-    controller.updateCompany
+    controller.updateCompany,
   )
   .delete(
     requireRole({ superAdmin: true }),
     authorize('company.delete'),
     validate(v.idParamValidator),
-    controller.deleteCompany
+    controller.deleteCompany,
   );
 
 /**
@@ -220,7 +231,13 @@ router
  *     responses:
  *       200: { description: Company stats }
  */
-router.get('/:id/stats', requireCompanyScope, authorize('company.view'), validate(v.idParamValidator), controller.getCompanyStats);
+router.get(
+  '/:id/stats',
+  requireCompanyScope,
+  authorize('company.view'),
+  validate(v.idParamValidator),
+  controller.getCompanyStats,
+);
 
 /**
  * @openapi
@@ -241,7 +258,7 @@ router.get(
   requireRole({ superAdmin: true }),
   authorize('company.view'),
   validate(v.idParamValidator),
-  controller.getCompanyDetails
+  controller.getCompanyDetails,
 );
 
 /**
@@ -261,7 +278,7 @@ router.post(
   requireRole({ superAdmin: true }),
   authorize('company.suspend'),
   validate(v.idParamValidator),
-  controller.suspendCompany
+  controller.suspendCompany,
 );
 
 /**
@@ -281,7 +298,7 @@ router.post(
   requireRole({ superAdmin: true }),
   authorize('company.suspend'),
   validate(v.idParamValidator),
-  controller.activateCompany
+  controller.activateCompany,
 );
 
 module.exports = router;

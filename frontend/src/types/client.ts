@@ -1,15 +1,35 @@
 export type ClientStatus = 'ACTIVE' | 'INACTIVE';
 
 export const CANDIDATE_IDENTITY_FIELDS = [
-  { key: 'aadhaarNumber', documentType: 'AADHAAR', label: 'Aadhaar number', example: '1234 5678 9012' },
+  {
+    key: 'aadhaarNumber',
+    documentType: 'AADHAAR',
+    label: 'Aadhaar number',
+    example: '1234 5678 9012',
+  },
   { key: 'panNumber', documentType: 'PAN', label: 'PAN', example: 'ABCDE1234F' },
   { key: 'uanNumber', documentType: 'UAN', label: 'UAN (EPFO)', example: '100123456789' },
-  { key: 'passportNumber', documentType: 'PASSPORT', label: 'Passport number', example: 'A1234567' },
-  { key: 'drivingLicenseNumber', documentType: 'DRIVING_LICENSE', label: 'Driving licence number', example: 'MH12 20110012345' },
-  { key: 'voterIdNumber', documentType: 'VOTER_ID', label: 'Voter ID number', example: 'ABC1234567' },
+  {
+    key: 'passportNumber',
+    documentType: 'PASSPORT',
+    label: 'Passport number',
+    example: 'A1234567',
+  },
+  {
+    key: 'drivingLicenseNumber',
+    documentType: 'DRIVING_LICENSE',
+    label: 'Driving licence number',
+    example: 'MH12 20110012345',
+  },
+  {
+    key: 'voterIdNumber',
+    documentType: 'VOTER_ID',
+    label: 'Voter ID number',
+    example: 'ABC1234567',
+  },
 ] as const;
 
-export type CandidateIdentityFieldKey = typeof CANDIDATE_IDENTITY_FIELDS[number]['key'];
+export type CandidateIdentityFieldKey = (typeof CANDIDATE_IDENTITY_FIELDS)[number]['key'];
 export type CandidateFormSectionKey =
   | 'family'
   | 'education'
@@ -39,7 +59,19 @@ export const CANDIDATE_FORM_SECTION_OPTIONS: { key: CandidateFormSectionKey; lab
   { key: 'socialMedia', label: 'Social media' },
   { key: 'otherChecks', label: 'Other checks' },
 ];
-export type CandidateCustomFormCategory = 'BGV' | 'IDENTITY' | 'EDUCATION' | 'EMPLOYMENT' | 'POLICE_VERIFICATION' | 'REFERENCE' | 'COURT' | 'CIBIL' | 'WORLD' | 'SOCIAL_MEDIA' | 'OTHER_CHECKS' | 'OTHER';
+export type CandidateCustomFormCategory =
+  | 'BGV'
+  | 'IDENTITY'
+  | 'EDUCATION'
+  | 'EMPLOYMENT'
+  | 'POLICE_VERIFICATION'
+  | 'REFERENCE'
+  | 'COURT'
+  | 'CIBIL'
+  | 'WORLD'
+  | 'SOCIAL_MEDIA'
+  | 'OTHER_CHECKS'
+  | 'OTHER';
 export const CANDIDATE_FORM_REQUIRED_FIELD_GROUPS = [
   {
     key: 'details',
@@ -92,12 +124,16 @@ export const CANDIDATE_FORM_REQUIRED_FIELD_GROUPS = [
     ],
   },
 ] as const;
-export type CandidateFormRequiredFieldKey = typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS[number]['fields'][number]['key'];
-export type CandidateEmploymentFieldKey = typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS[number] extends infer Group
-  ? Group extends { key: 'employment'; fields: readonly (infer Field)[] }
-    ? Field extends { key: infer Key } ? Key : never
-    : never
-  : never;
+export type CandidateFormRequiredFieldKey =
+  (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number]['fields'][number]['key'];
+export type CandidateEmploymentFieldKey =
+  (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number] extends infer Group
+    ? Group extends { key: 'employment'; fields: readonly (infer Field)[] }
+      ? Field extends { key: infer Key }
+        ? Key
+        : never
+      : never
+    : never;
 export const CANDIDATE_ADDRESS_DOCUMENT_TYPES = [
   { type: 'ADDRESS_PROOF', label: 'Address proof' },
   { type: 'AADHAAR', label: 'Aadhaar card (address proof)' },
@@ -122,7 +158,8 @@ export const CANDIDATE_ADDRESS_DOCUMENT_TYPES = [
   { type: 'AFFIDAVIT', label: 'Affidavit (if no other proof is available)' },
   { type: 'GPS_ADDRESS_PHOTO', label: 'GPS address photo' },
 ] as const;
-export type CandidateAddressDocumentType = typeof CANDIDATE_ADDRESS_DOCUMENT_TYPES[number]['type'];
+export type CandidateAddressDocumentType =
+  (typeof CANDIDATE_ADDRESS_DOCUMENT_TYPES)[number]['type'];
 export const CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES = [
   { type: 'SALARY_SLIP', label: 'Salary slip' },
   { type: 'FORM_16', label: 'Form 16' },
@@ -145,7 +182,8 @@ export const CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES = [
   { type: 'TERMINATION_LETTER', label: 'Termination letter' },
   { type: 'OTHER', label: 'Other employment document' },
 ] as const;
-export type CandidateEmploymentDocumentType = typeof CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES[number]['type'];
+export type CandidateEmploymentDocumentType =
+  (typeof CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES)[number]['type'];
 export const CANDIDATE_EDUCATION_DOCUMENT_TYPES = [
   { type: 'EDUCATION_CERTIFICATE', label: 'Education certificate' },
   { type: 'DEGREE_CERTIFICATE', label: 'Degree certificate' },
@@ -156,7 +194,8 @@ export const CANDIDATE_EDUCATION_DOCUMENT_TYPES = [
   { type: 'FINAL_YEAR_MARKSHEET', label: 'Final-year marksheet' },
   { type: 'ONLINE_RESULT_DOCUMENT', label: 'Online result document (issued within one year)' },
 ] as const;
-export type CandidateEducationDocumentType = typeof CANDIDATE_EDUCATION_DOCUMENT_TYPES[number]['type'];
+export type CandidateEducationDocumentType =
+  (typeof CANDIDATE_EDUCATION_DOCUMENT_TYPES)[number]['type'];
 export type CandidateEmploymentDocumentConfig = {
   type: CandidateEmploymentDocumentType;
   enabled: boolean;
@@ -175,15 +214,47 @@ export type CandidateCustomForm = {
   required: boolean;
   fileName: string;
 };
-export type CandidateFormConfig = Record<CandidateIdentityFieldKey, {
-  enabled: boolean;
-  required: boolean;
-  documentRequired: boolean;
-}> & {
+export const DEFAULT_REFERENCE_DESCRIPTION = `Professional Reference Verification
+Contact a previous manager, team leader, reporting manager or senior colleague.`;
+export const CANDIDATE_REFERENCE_FIELDS = [
+  { key: 'name', label: 'Full Name', required: true },
+  { key: 'designation', label: 'Designation', required: true },
+  { key: 'organization', label: 'Company Name', required: true },
+  { key: 'email', label: 'Official Email ID', required: false },
+  { key: 'phone', label: 'Contact Number', required: true },
+  { key: 'relationship', label: 'Relationship', required: true },
+  { key: 'workingPeriodFrom', label: 'Working Period – From', required: true },
+  { key: 'workingPeriodTo', label: 'Working Period – To', required: true },
+  { key: 'candidateDesignation', label: "Candidate's Designation", required: true },
+  { key: 'candidateDepartment', label: "Candidate's Department", required: true },
+  { key: 'linkedInProfile', label: 'LinkedIn Profile', required: false },
+] as const;
+export type CandidateReferenceFieldKey = (typeof CANDIDATE_REFERENCE_FIELDS)[number]['key'];
+export type CandidateReferenceFieldConfig = Record<
+  CandidateReferenceFieldKey,
+  {
+    enabled: boolean;
+    required: boolean;
+    label: string;
+  }
+>;
+export type CandidateFormConfig = Record<
+  CandidateIdentityFieldKey,
+  {
+    enabled: boolean;
+    required: boolean;
+    documentRequired: boolean;
+  }
+> & {
   invitationExpiryDays: number;
   fields: Record<CandidateFormRequiredFieldKey, { required: boolean }>;
-  employmentFieldRequirements: Record<'current' | 'past', Record<CandidateEmploymentFieldKey, boolean>>;
+  employmentFieldRequirements: Record<
+    'current' | 'past',
+    Record<CandidateEmploymentFieldKey, boolean>
+  >;
   sections: Record<CandidateFormSectionKey, { enabled: boolean }>;
+  referenceDescription: string;
+  referenceFields: CandidateReferenceFieldConfig;
   address: {
     showVerificationLocationSelector: boolean;
     verificationLocations: ('current' | 'permanent')[];
@@ -206,12 +277,22 @@ export type CandidateFormConfig = Record<CandidateIdentityFieldKey, {
 
 export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
   invitationExpiryDays: 2,
-  fields: Object.fromEntries(CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.flatMap((group) =>
-    group.fields.map((field) => [field.key, { required: field.defaultRequired }]),
-  )) as CandidateFormConfig['fields'],
+  fields: Object.fromEntries(
+    CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.flatMap((group) =>
+      group.fields.map((field) => [field.key, { required: field.defaultRequired }]),
+    ),
+  ) as CandidateFormConfig['fields'],
   employmentFieldRequirements: {
-    current: Object.fromEntries(CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'employment')!.fields.map(({ key }) => [key, false])) as CandidateFormConfig['employmentFieldRequirements']['current'],
-    past: Object.fromEntries(CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'employment')!.fields.map(({ key }) => [key, false])) as CandidateFormConfig['employmentFieldRequirements']['past'],
+    current: Object.fromEntries(
+      CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'employment')!.fields.map(
+        ({ key }) => [key, false],
+      ),
+    ) as CandidateFormConfig['employmentFieldRequirements']['current'],
+    past: Object.fromEntries(
+      CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'employment')!.fields.map(
+        ({ key }) => [key, false],
+      ),
+    ) as CandidateFormConfig['employmentFieldRequirements']['past'],
   },
   aadhaarNumber: { enabled: true, required: false, documentRequired: false },
   panNumber: { enabled: true, required: false, documentRequired: false },
@@ -234,6 +315,13 @@ export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
     socialMedia: { enabled: true },
     otherChecks: { enabled: true },
   },
+  referenceDescription: DEFAULT_REFERENCE_DESCRIPTION,
+  referenceFields: Object.fromEntries(
+    CANDIDATE_REFERENCE_FIELDS.map(({ key, label, required }) => [
+      key,
+      { enabled: true, required, label },
+    ]),
+  ) as CandidateReferenceFieldConfig,
   address: {
     showVerificationLocationSelector: false,
     verificationLocations: [],
@@ -242,16 +330,28 @@ export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
     permanentAddressEnabled: true,
     permanentAddressRequired: false,
     requireAnyDocument: false,
-    documents: CANDIDATE_ADDRESS_DOCUMENT_TYPES.map(({ type }) => ({ type, enabled: true, required: false })),
+    documents: CANDIDATE_ADDRESS_DOCUMENT_TYPES.map(({ type }) => ({
+      type,
+      enabled: true,
+      required: false,
+    })),
   },
   customForms: [],
-  employmentDocuments: CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.map(({ type }) => ({ type, enabled: true, required: false })),
+  employmentDocuments: CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.map(({ type }) => ({
+    type,
+    enabled: true,
+    required: false,
+  })),
   currentEmploymentEnabled: true,
   maxPastEmploymentRecords: 9,
   requireEmploymentDocumentPerEmployer: false,
   requiredEmploymentEmployerCount: 3,
   includeCurrentEmployerInDocumentRequirements: true,
-  educationDocuments: CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => ({ type, enabled: true, required: false })),
+  educationDocuments: CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => ({
+    type,
+    enabled: true,
+    required: false,
+  })),
 };
 
 export interface CompanyRef {
@@ -268,6 +368,7 @@ export interface Client {
   logoUrl: string | null;
   reportShowCompanyBranding: boolean;
   reportShowClientBranding: boolean;
+  reportAttachmentsPerPage: 1 | 2;
   candidateFormConfig: CandidateFormConfig;
   serviceRates?: { checkType: string; rate: number }[];
   packageRate?: number | null;
@@ -349,6 +450,7 @@ export interface UpdateClientPayload {
   logoUrl?: string;
   reportShowCompanyBranding?: boolean;
   reportShowClientBranding?: boolean;
+  reportAttachmentsPerPage?: 1 | 2;
   candidateFormConfig?: CandidateFormConfig;
   website?: string;
   industry?: string;

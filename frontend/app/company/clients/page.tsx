@@ -37,7 +37,13 @@ import {
   ApiError,
 } from '@/src/lib/api/clients';
 // import { listCompanyOptions } from '@/src/lib/api/users';
-import type { Client, ClientFormValues, ClientStatus, PaginationMeta, CompanyRef } from '@/src/types/client';
+import type {
+  Client,
+  ClientFormValues,
+  ClientStatus,
+  PaginationMeta,
+  CompanyRef,
+} from '@/src/types/client';
 
 const PAGE_SIZE = 10;
 const clientSummaryCards = [
@@ -71,7 +77,9 @@ function StatusBadge({ status }: { status: ClientStatus }) {
     INACTIVE: 'bg-[var(--muted)]/20 text-[var(--muted)]',
   };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}
+    >
       {status}
     </span>
   );
@@ -83,7 +91,12 @@ export default function ClientsPage() {
   const isSuperAdmin = Boolean(currentUser?.role?.isSuperAdmin);
 
   const [clients, setClients] = useState<Client[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 });
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -93,7 +106,11 @@ export default function ClientsPage() {
   const [status, setStatus] = useState<ClientStatus | ''>('');
   const [showDeleted, setShowDeleted] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [summaryCounts, setSummaryCounts] = useState<Record<string, number | null>>({ '': null, ACTIVE: null, INACTIVE: null });
+  const [summaryCounts, setSummaryCounts] = useState<Record<string, number | null>>({
+    '': null,
+    ACTIVE: null,
+    INACTIVE: null,
+  });
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
@@ -107,7 +124,9 @@ export default function ClientsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const [statusTarget, setStatusTarget] = useState<{ client: Client; next: ClientStatus } | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{ client: Client; next: ClientStatus } | null>(
+    null,
+  );
   const [togglingStatus, setTogglingStatus] = useState(false);
 
   const [banner, setBanner] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
@@ -134,7 +153,7 @@ export default function ClientsPage() {
           sortBy: 'createdAt',
           sortOrder: 'desc',
         },
-        accessToken
+        accessToken,
       );
       setClients(res.items);
       setMeta(res.meta);
@@ -154,24 +173,36 @@ export default function ClientsPage() {
     const loadSummary = async () => {
       setSummaryLoading(true);
       setSummaryError(null);
-      const results = await Promise.all(clientSummaryCards.map(({ status: cardStatus }) =>
-        listClients({
-          page: 1,
-          limit: 1,
-          search,
-          status: cardStatus || undefined,
-        }, accessToken)
-          .then((result) => ({ status: cardStatus, count: result.meta.total }))
-          .catch(() => ({ status: cardStatus, count: null })),
-      ));
+      const results = await Promise.all(
+        clientSummaryCards.map(({ status: cardStatus }) =>
+          listClients(
+            {
+              page: 1,
+              limit: 1,
+              search,
+              status: cardStatus || undefined,
+            },
+            accessToken,
+          )
+            .then((result) => ({ status: cardStatus, count: result.meta.total }))
+            .catch(() => ({ status: cardStatus, count: null })),
+        ),
+      );
       if (active) {
-        setSummaryCounts(Object.fromEntries(results.map((result) => [result.status, result.count])));
-        if (results.some((result) => result.count === null)) setSummaryError('Some client summary counts could not be loaded. Check your access and try again.');
+        setSummaryCounts(
+          Object.fromEntries(results.map((result) => [result.status, result.count])),
+        );
+        if (results.some((result) => result.count === null))
+          setSummaryError(
+            'Some client summary counts could not be loaded. Check your access and try again.',
+          );
         setSummaryLoading(false);
       }
     };
     void loadSummary();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [accessToken, search]);
 
   // useEffect(() => {
@@ -255,7 +286,9 @@ export default function ClientsPage() {
       setActiveClient(null);
       fetchClients();
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setFormError(
+        err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -284,10 +317,16 @@ export default function ClientsPage() {
     setRestoringId(client.id);
     try {
       const restored = await restoreClient(client.id, accessToken);
-      setBanner({ text: `Client "${restored.name}" (${restored.clientCode}) was restored.`, tone: 'success' });
+      setBanner({
+        text: `Client "${restored.name}" (${restored.clientCode}) was restored.`,
+        tone: 'success',
+      });
       await fetchClients();
     } catch (err) {
-      setBanner({ text: err instanceof ApiError ? err.message : 'Failed to restore client.', tone: 'error' });
+      setBanner({
+        text: err instanceof ApiError ? err.message : 'Failed to restore client.',
+        tone: 'error',
+      });
     } finally {
       setRestoringId(null);
     }
@@ -337,10 +376,15 @@ export default function ClientsPage() {
           >
             Client Management
           </p>
-          <h1 className="text-[26px] font-semibold tracking-tight text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+          <h1
+            className="text-[26px] font-semibold tracking-tight text-[var(--foreground)]"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
             Clients
           </h1>
-          <p className="text-[13.5px] text-[var(--muted)] mt-1">Manage company clients and their status</p>
+          <p className="text-[13.5px] text-[var(--muted)] mt-1">
+            Manage company clients and their status
+          </p>
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
@@ -357,7 +401,9 @@ export default function ClientsPage() {
       <section aria-label="Client summary" className="space-y-3">
         <div>
           <h2 className="text-[15px] font-semibold text-[var(--foreground)]">Client overview</h2>
-          <p className="mt-0.5 text-[11px] text-[var(--muted)]">Select a card to filter clients. Counts follow your search.</p>
+          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+            Select a card to filter clients. Counts follow your search.
+          </p>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {clientSummaryCards.map((card) => {
@@ -367,27 +413,55 @@ export default function ClientsPage() {
               <button
                 key={card.label}
                 type="button"
-                onClick={() => { setStatus(card.status); setPage(1); }}
+                onClick={() => {
+                  setStatus(card.status);
+                  setPage(1);
+                }}
                 aria-pressed={selected}
                 className={`group relative isolate overflow-hidden rounded-xl border bg-[var(--surface)] p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2 ${selected ? 'ring-2 ring-[var(--primary)]/40 ring-offset-1' : 'hover:border-[var(--primary)]/40'}`}
-                style={{ borderColor: selected ? card.accent : undefined, boxShadow: selected ? `0 4px 14px ${card.accent}20` : undefined }}
+                style={{
+                  borderColor: selected ? card.accent : undefined,
+                  boxShadow: selected ? `0 4px 14px ${card.accent}20` : undefined,
+                }}
               >
-                <span className="absolute inset-x-0 top-0 h-0.5" style={{ background: card.accent }} />
+                <span
+                  className="absolute inset-x-0 top-0 h-0.5"
+                  style={{ background: card.accent }}
+                />
                 <span className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: `${card.accent}18`, color: card.accent }}><Icon size={16} /></span>
-                    <span className="truncate text-[11px] font-semibold text-[var(--muted)]">{card.label}</span>
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                      style={{ background: `${card.accent}18`, color: card.accent }}
+                    >
+                      <Icon size={16} />
+                    </span>
+                    <span className="truncate text-[11px] font-semibold text-[var(--muted)]">
+                      {card.label}
+                    </span>
                   </span>
-                  {selected && <span className="text-[10px] font-semibold" style={{ color: card.accent }}>Active</span>}
+                  {selected && (
+                    <span className="text-[10px] font-semibold" style={{ color: card.accent }}>
+                      Active
+                    </span>
+                  )}
                 </span>
                 <span className="mt-2 block text-[24px] font-bold leading-none tabular-nums text-[var(--foreground)]">
-                  {summaryLoading ? <span className="inline-block h-6 w-10 animate-pulse rounded-md bg-[var(--surface-muted)] align-middle" /> : summaryCounts[card.status] ?? '—'}
+                  {summaryLoading ? (
+                    <span className="inline-block h-6 w-10 animate-pulse rounded-md bg-[var(--surface-muted)] align-middle" />
+                  ) : (
+                    (summaryCounts[card.status] ?? '—')
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
-        {summaryError && <p role="alert" className="text-[12px] text-[#FF6B6B]">{summaryError}</p>}
+        {summaryError && (
+          <p role="alert" className="text-[12px] text-[#FF6B6B]">
+            {summaryError}
+          </p>
+        )}
       </section>
 
       {/* Banner */}
@@ -434,7 +508,11 @@ export default function ClientsPage() {
         <button
           type="button"
           aria-pressed={showDeleted}
-          onClick={() => { setShowDeleted((value) => !value); setStatus(''); setPage(1); }}
+          onClick={() => {
+            setShowDeleted((value) => !value);
+            setStatus('');
+            setPage(1);
+          }}
           className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2.5 text-[13px] font-medium transition-colors ${showDeleted ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-muted)]'}`}
         >
           <RotateCcw size={14} /> {showDeleted ? 'Viewing deleted clients' : 'Deleted clients'}
@@ -461,7 +539,10 @@ export default function ClientsPage() {
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={isSuperAdmin ? 6 : 5} className="px-5 py-10 text-center text-[13px] text-[var(--muted)]">
+                  <td
+                    colSpan={isSuperAdmin ? 6 : 5}
+                    className="px-5 py-10 text-center text-[13px] text-[var(--muted)]"
+                  >
                     Loading clients…
                   </td>
                 </tr>
@@ -469,7 +550,10 @@ export default function ClientsPage() {
 
               {!loading && loadError && (
                 <tr>
-                  <td colSpan={isSuperAdmin ? 6 : 5} className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]">
+                  <td
+                    colSpan={isSuperAdmin ? 6 : 5}
+                    className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]"
+                  >
                     {loadError}
                   </td>
                 </tr>
@@ -477,7 +561,10 @@ export default function ClientsPage() {
 
               {!loading && !loadError && clients.length === 0 && (
                 <tr>
-                  <td colSpan={isSuperAdmin ? 6 : 5} className="px-5 py-10 text-center text-[13px] text-[var(--muted)]">
+                  <td
+                    colSpan={isSuperAdmin ? 6 : 5}
+                    className="px-5 py-10 text-center text-[13px] text-[var(--muted)]"
+                  >
                     No clients match these filters.
                   </td>
                 </tr>
@@ -488,7 +575,9 @@ export default function ClientsPage() {
                 clients.map((c, i) => (
                   <tr
                     key={c.id}
-                    onClick={() => { if (!c.isDeleted) goToDetail(c); }}
+                    onClick={() => {
+                      if (!c.isDeleted) goToDetail(c);
+                    }}
                     className={`border-t border-[var(--border)] hover:bg-[var(--surface-muted)] ${c.isDeleted ? 'bg-amber-500/[0.03]' : 'cursor-pointer'}`}
                   >
                     <td className="px-5 py-3">
@@ -502,14 +591,18 @@ export default function ClientsPage() {
                         ) : (
                           <div
                             className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
-                              i % 2 === 0 ? 'bg-[var(--primary)]/15 text-[var(--primary)]' : 'bg-[#F2AE55]/15 text-[#F2AE55]'
+                              i % 2 === 0
+                                ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                                : 'bg-[#F2AE55]/15 text-[#F2AE55]'
                             }`}
                           >
                             {initials(c.name)}
                           </div>
                         )}
                         <div className="min-w-0">
-                          <p className="text-[13.5px] text-[var(--foreground)] truncate">{c.name}</p>
+                          <p className="text-[13.5px] text-[var(--foreground)] truncate">
+                            {c.name}
+                          </p>
                           <p
                             className="text-[11.5px] text-[var(--muted)] truncate"
                             style={{ fontFamily: 'var(--font-mono)' }}
@@ -521,7 +614,9 @@ export default function ClientsPage() {
                       </div>
                     </td>
                     <td className="px-5 py-3 text-[12.5px] text-[var(--muted)]">
-                      {c.contactName && <p className="text-[13px] text-[var(--foreground)]">{c.contactName}</p>}
+                      {c.contactName && (
+                        <p className="text-[13px] text-[var(--foreground)]">{c.contactName}</p>
+                      )}
                       {c.contactEmail && (
                         <p className="flex items-center gap-1.5 text-[var(--muted)]">
                           <Mail size={11} /> {c.contactEmail}
@@ -543,9 +638,18 @@ export default function ClientsPage() {
                       </td>
                     )}
                     <td className="px-5 py-3">
-                      {c.isDeleted ? <span className="inline-flex rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700">Deleted · recoverable</span> : <StatusBadge status={c.status} />}
+                      {c.isDeleted ? (
+                        <span className="inline-flex rounded-full bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700">
+                          Deleted · recoverable
+                        </span>
+                      ) : (
+                        <StatusBadge status={c.status} />
+                      )}
                     </td>
-                    <td className="px-5 py-3 text-[12.5px] text-[var(--muted)]" style={{ fontFamily: 'var(--font-mono)' }}>
+                    <td
+                      className="px-5 py-3 text-[12.5px] text-[var(--muted)]"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
                       {new Date(c.createdAt).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
@@ -562,57 +666,75 @@ export default function ClientsPage() {
                             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[11px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
                             aria-label={`Restore ${c.name}`}
                           >
-                            <RotateCcw size={13} /> {restoringId === c.id ? 'Restoring…' : 'Restore'}
+                            <RotateCcw size={13} />{' '}
+                            {restoringId === c.id ? 'Restoring…' : 'Restore'}
                           </button>
-                        ) : <>
-                        <button
-                          onClick={() => goToDetail(c)}
-                          className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors"
-                          aria-label={`View ${c.name}`}
-                        >
-                          <Eye size={13} />
-                        </button>
-                        {c.website && (
-                          <a
-                            href={c.website}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors"
-                            aria-label={`Visit ${c.name} website`}
-                          >
-                            <Globe size={13} />
-                          </a>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => goToDetail(c)}
+                              className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors"
+                              aria-label={`View ${c.name}`}
+                            >
+                              <Eye size={13} />
+                            </button>
+                            {c.website && (
+                              <a
+                                href={c.website}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition-colors"
+                                aria-label={`Visit ${c.name} website`}
+                              >
+                                <Globe size={13} />
+                              </a>
+                            )}
+                            <button
+                              onClick={() =>
+                                setStatusTarget({
+                                  client: c,
+                                  next: c.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
+                                })
+                              }
+                              className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                                c.status === 'ACTIVE'
+                                  ? 'text-[var(--muted)] hover:text-[#F2AE55] hover:bg-[#F2AE55]/10'
+                                  : 'text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10'
+                              }`}
+                              aria-label={
+                                c.status === 'ACTIVE'
+                                  ? `Deactivate ${c.name}`
+                                  : `Activate ${c.name}`
+                              }
+                            >
+                              {c.status === 'ACTIVE' ? <PowerOff size={13} /> : <Power size={13} />}
+                            </button>
+                            <button
+                              onClick={() => openEdit(c)}
+                              className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
+                              aria-label={`Edit ${c.name}`}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              onClick={() => setDeleteTarget(c)}
+                              disabled={(c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0}
+                              className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[#FF6B6B] hover:bg-[#FF6B6B]/10 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                              aria-label={
+                                (c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0
+                                  ? `Cannot delete ${c.name}: linked candidates or BGV cases exist`
+                                  : `Delete ${c.name}`
+                              }
+                              title={
+                                (c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0
+                                  ? 'Cannot delete a client with candidates or BGV cases'
+                                  : `Delete ${c.name}`
+                              }
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
                         )}
-                        <button
-                          onClick={() =>
-                            setStatusTarget({ client: c, next: c.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })
-                          }
-                          className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
-                            c.status === 'ACTIVE'
-                              ? 'text-[var(--muted)] hover:text-[#F2AE55] hover:bg-[#F2AE55]/10'
-                              : 'text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10'
-                          }`}
-                          aria-label={c.status === 'ACTIVE' ? `Deactivate ${c.name}` : `Activate ${c.name}`}
-                        >
-                          {c.status === 'ACTIVE' ? <PowerOff size={13} /> : <Power size={13} />}
-                        </button>
-                        <button
-                          onClick={() => openEdit(c)}
-                          className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
-                          aria-label={`Edit ${c.name}`}
-                        >
-                          <Pencil size={13} />
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(c)}
-                          disabled={(c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0}
-                          className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--muted)] hover:text-[#FF6B6B] hover:bg-[#FF6B6B]/10 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-                          aria-label={(c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0 ? `Cannot delete ${c.name}: linked candidates or BGV cases exist` : `Delete ${c.name}`}
-                          title={(c.candidateCount ?? 0) > 0 || (c.bgvCaseCount ?? 0) > 0 ? 'Cannot delete a client with candidates or BGV cases' : `Delete ${c.name}`}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                        </>}
                       </div>
                     </td>
                   </tr>
@@ -623,7 +745,10 @@ export default function ClientsPage() {
 
         {/* Pagination */}
         <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] px-5 py-3.5">
-          <p className="text-center text-[12px] text-[var(--muted)]" style={{ fontFamily: 'var(--font-mono)' }}>
+          <p
+            className="text-center text-[12px] text-[var(--muted)]"
+            style={{ fontFamily: 'var(--font-mono)' }}
+          >
             {rangeLabel}
           </p>
           <div className="flex items-center justify-center gap-1.5">
@@ -635,7 +760,10 @@ export default function ClientsPage() {
             >
               <ChevronLeft size={14} />
             </button>
-            <span className="text-[12.5px] text-[var(--muted)] px-2" style={{ fontFamily: 'var(--font-mono)' }}>
+            <span
+              className="text-[12.5px] text-[var(--muted)] px-2"
+              style={{ fontFamily: 'var(--font-mono)' }}
+            >
               {meta.page} / {Math.max(1, meta.totalPages)}
             </span>
             <button

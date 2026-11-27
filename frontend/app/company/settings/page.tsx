@@ -79,19 +79,29 @@ export default function AccountSettingsPage() {
   const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'profile', label: 'Profile', icon: <UserIcon size={15} /> },
     { key: 'security', label: 'Password', icon: <KeyRound size={15} /> },
-    ...(user?.companyId ? [{ key: 'company' as Tab, label: 'Company', icon: <Building2 size={15} /> }] : []),
+    ...(user?.companyId
+      ? [{ key: 'company' as Tab, label: 'Company', icon: <Building2 size={15} /> }]
+      : []),
   ];
 
   return (
     <div className="max-w-4xl mx-auto space-y-7">
       <div>
-        <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--primary)] mb-1.5" style={{ fontFamily: 'var(--font-mono)' }}>
+        <p
+          className="text-[11px] uppercase tracking-[0.14em] text-[var(--primary)] mb-1.5"
+          style={{ fontFamily: 'var(--font-mono)' }}
+        >
           Account
         </p>
-        <h1 className={`text-[26px] font-semibold tracking-tight ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+        <h1
+          className={`text-[26px] font-semibold tracking-tight ${textPrimary}`}
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
           Account Settings
         </h1>
-        <p className={`text-[13.5px] mt-1 ${textMuted}`}>Manage your profile, password, and company details.</p>
+        <p className={`text-[13.5px] mt-1 ${textMuted}`}>
+          Manage your profile, password, and company details.
+        </p>
       </div>
 
       <div className="flex flex-col md:flex-row gap-7">
@@ -113,10 +123,16 @@ export default function AccountSettingsPage() {
         </div>
 
         <div className="flex-1 min-w-0">
-          {tab === 'profile' && <ProfileTab user={user} accessToken={accessToken} setUser={setUser} />}
+          {tab === 'profile' && (
+            <ProfileTab user={user} accessToken={accessToken} setUser={setUser} />
+          )}
           {tab === 'security' && <SecurityTab accessToken={accessToken} />}
           {tab === 'company' && user?.companyId && (
-            <CompanyTab companyId={user.companyId} accessToken={accessToken} canEdit={isCompanyAdmin} />
+            <CompanyTab
+              companyId={user.companyId}
+              accessToken={accessToken}
+              canEdit={isCompanyAdmin}
+            />
           )}
         </div>
       </div>
@@ -125,9 +141,15 @@ export default function AccountSettingsPage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 className="text-[14px] font-semibold text-[var(--foreground)]">Sign out</h2>
-            <p className="mt-1 text-[12px] text-[var(--muted)]">End your current company admin session on this device.</p>
+            <p className="mt-1 text-[12px] text-[var(--muted)]">
+              End your current company admin session on this device.
+            </p>
           </div>
-          <button type="button" onClick={() => void logout()} className="inline-flex items-center gap-2 rounded-lg bg-[#FF6B6B] px-3.5 py-2.5 text-[12.5px] font-semibold text-white hover:bg-[#e85b5b]">
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#FF6B6B] px-3.5 py-2.5 text-[12.5px] font-semibold text-white hover:bg-[#e85b5b]"
+          >
             <LogOut size={15} />
             Sign out
           </button>
@@ -213,16 +235,23 @@ function ProfileTab({
 
       <div className={`rounded-2xl overflow-hidden ${card}`}>
         <div className={`px-6 py-5 border-b flex items-center gap-3.5 ${cardBorderB}`}>
-          <div className={`w-12 h-12 rounded-full flex items-center justify-center text-[15px] font-semibold shrink-0 ${tealChip}`}>
+          <div
+            className={`w-12 h-12 rounded-full flex items-center justify-center text-[15px] font-semibold shrink-0 ${tealChip}`}
+          >
             {initials(displayUser.firstName, displayUser.lastName)}
           </div>
           <div className="min-w-0">
-            <p className={`text-[15px] font-semibold truncate ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+            <p
+              className={`text-[15px] font-semibold truncate ${textPrimary}`}
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {displayUser.firstName} {displayUser.lastName}
             </p>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               {displayUser.role && (
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tealChip}`}>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${tealChip}`}
+                >
                   <ShieldCheck size={11} /> {displayUser.role.name}
                 </span>
               )}
@@ -238,12 +267,28 @@ function ProfileTab({
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>First name</label>
-              <input className={inputBase} value={firstName} onChange={(e) => setFirstName(e.target.value)} required disabled={saving} />
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                First name
+              </label>
+              <input
+                className={inputBase}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                required
+                disabled={saving}
+              />
             </div>
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Last name</label>
-              <input className={inputBase} value={lastName} onChange={(e) => setLastName(e.target.value)} required disabled={saving} />
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                Last name
+              </label>
+              <input
+                className={inputBase}
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                required
+                disabled={saving}
+              />
             </div>
           </div>
 
@@ -260,8 +305,14 @@ function ProfileTab({
 
           <div>
             <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Email</label>
-            <input className={`${inputBase} opacity-60 cursor-not-allowed`} value={displayUser.email} disabled />
-            <p className={`text-[11px] mt-1.5 ${textMuted}`}>Contact an administrator to change your email address.</p>
+            <input
+              className={`${inputBase} opacity-60 cursor-not-allowed`}
+              value={displayUser.email}
+              disabled
+            />
+            <p className={`text-[11px] mt-1.5 ${textMuted}`}>
+              Contact an administrator to change your email address.
+            </p>
           </div>
 
           <div className="flex justify-end pt-1">
@@ -320,7 +371,12 @@ function PasswordField({
         />
         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-2">
           {rightAdornment}
-          <button type="button" onClick={onToggleShow} className={`${textMuted} hover:text-[var(--foreground)] transition-colors`} tabIndex={-1}>
+          <button
+            type="button"
+            onClick={onToggleShow}
+            className={`${textMuted} hover:text-[var(--foreground)] transition-colors`}
+            tabIndex={-1}
+          >
             {show ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
         </span>
@@ -340,7 +396,10 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
-  const checks = useMemo(() => REQUIREMENTS.map((r) => ({ ...r, passed: r.test(newPassword) })), [newPassword]);
+  const checks = useMemo(
+    () => REQUIREMENTS.map((r) => ({ ...r, passed: r.test(newPassword) })),
+    [newPassword],
+  );
   const score = checks.filter((c) => c.passed).length;
   const strength = strengthMeta(score);
   const showStrength = newPassword.length > 0;
@@ -348,18 +407,27 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
   const confirmTouched = confirmPassword.length > 0;
   const passwordsMatch = confirmPassword === newPassword && confirmPassword.length > 0;
   const passwordsMismatch = confirmTouched && !passwordsMatch;
-  const samePasswordWarning = currentPassword.length > 0 && newPassword.length > 0 && currentPassword === newPassword;
+  const samePasswordWarning =
+    currentPassword.length > 0 && newPassword.length > 0 && currentPassword === newPassword;
 
   const canSubmit =
-    currentPassword.length > 0 && newPassword.length > 0 && passwordsMatch && score === REQUIREMENTS.length && !samePasswordWarning && !loading;
+    currentPassword.length > 0 &&
+    newPassword.length > 0 &&
+    passwordsMatch &&
+    score === REQUIREMENTS.length &&
+    !samePasswordWarning &&
+    !loading;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess(false);
-    if (newPassword !== confirmPassword) return setError('New password and confirmation do not match.');
-    if (score < REQUIREMENTS.length) return setError('Please meet all password requirements before continuing.');
-    if (samePasswordWarning) return setError('New password must be different from your current password.');
+    if (newPassword !== confirmPassword)
+      return setError('New password and confirmation do not match.');
+    if (score < REQUIREMENTS.length)
+      return setError('Please meet all password requirements before continuing.');
+    if (samePasswordWarning)
+      return setError('New password must be different from your current password.');
 
     setLoading(true);
     try {
@@ -392,14 +460,21 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
 
       <div className={`rounded-2xl overflow-hidden ${card}`}>
         <div className={`px-6 pt-6 pb-4 border-b flex items-center gap-2.5 ${cardBorderB}`}>
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}>
+          <div
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}
+          >
             <KeyRound size={15} />
           </div>
           <div>
-            <h2 className={`text-[14px] font-semibold ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className={`text-[14px] font-semibold ${textPrimary}`}
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Change password
             </h2>
-            <p className={`text-[11.5px] ${textMuted}`}>You'll stay signed in on this device after changing it.</p>
+            <p className={`text-[11.5px] ${textMuted}`}>
+              You'll stay signed in on this device after changing it.
+            </p>
           </div>
         </div>
 
@@ -423,14 +498,24 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
               placeholder="Enter a new password"
               invalid={samePasswordWarning}
             />
-            {samePasswordWarning && <p className="text-[11px] text-[#FF6B6B] mt-1.5">New password must be different from your current one.</p>}
+            {samePasswordWarning && (
+              <p className="text-[11px] text-[#FF6B6B] mt-1.5">
+                New password must be different from your current one.
+              </p>
+            )}
 
             {showStrength && (
               <div className="pt-2.5">
                 <div className="flex items-center gap-1.5 mb-2">
                   {Array.from({ length: 5 }).map((_, i) => (
-                    <div key={i} className="h-1 flex-1 rounded-full overflow-hidden bg-[var(--border)]">
-                      <div className="h-full rounded-full transition-all duration-300" style={{ width: i < score ? '100%' : '0%', background: strength.color }} />
+                    <div
+                      key={i}
+                      className="h-1 flex-1 rounded-full overflow-hidden bg-[var(--border)]"
+                    >
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: i < score ? '100%' : '0%', background: strength.color }}
+                      />
                     </div>
                   ))}
                 </div>
@@ -440,8 +525,16 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 mt-2">
                   {checks.map((c) => (
                     <div key={c.label} className="flex items-center gap-1.5">
-                      {c.passed ? <Check size={11} className="text-[var(--primary)] shrink-0" /> : <X size={11} className={`shrink-0 ${textMuted}`} />}
-                      <span className={`text-[11px] ${c.passed ? 'text-[var(--primary)]' : textMuted}`}>{c.label}</span>
+                      {c.passed ? (
+                        <Check size={11} className="text-[var(--primary)] shrink-0" />
+                      ) : (
+                        <X size={11} className={`shrink-0 ${textMuted}`} />
+                      )}
+                      <span
+                        className={`text-[11px] ${c.passed ? 'text-[var(--primary)]' : textMuted}`}
+                      >
+                        {c.label}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -458,9 +551,19 @@ function SecurityTab({ accessToken }: { accessToken: string | null }) {
               onToggleShow={() => setShowConfirm((v) => !v)}
               placeholder="Re-enter your new password"
               invalid={passwordsMismatch}
-              rightAdornment={confirmTouched ? passwordsMatch ? <Check size={14} className="text-[var(--primary)]" /> : <X size={14} className="text-[#FF6B6B]" /> : null}
+              rightAdornment={
+                confirmTouched ? (
+                  passwordsMatch ? (
+                    <Check size={14} className="text-[var(--primary)]" />
+                  ) : (
+                    <X size={14} className="text-[#FF6B6B]" />
+                  )
+                ) : null
+              }
             />
-            {passwordsMismatch && <p className="text-[11px] text-[#FF6B6B] mt-1.5">Passwords don't match yet.</p>}
+            {passwordsMismatch && (
+              <p className="text-[11px] text-[#FF6B6B] mt-1.5">Passwords don't match yet.</p>
+            )}
           </div>
 
           <div className="flex justify-end pt-1">
@@ -494,12 +597,35 @@ interface CompanyFormState {
   primaryColor: string;
 }
 
-const primaryColorPalette = ['#0E8C78', '#1F417A', '#2563EB', '#7C3AED', '#C2410C', '#BE123C', '#374151', '#0F766E'];
+const primaryColorPalette = [
+  '#0E8C78',
+  '#1F417A',
+  '#2563EB',
+  '#7C3AED',
+  '#C2410C',
+  '#BE123C',
+  '#374151',
+  '#0F766E',
+];
 
-function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; accessToken: string | null; canEdit: boolean }) {
+function CompanyTab({
+  companyId,
+  accessToken,
+  canEdit,
+}: {
+  companyId: string;
+  accessToken: string | null;
+  canEdit: boolean;
+}) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<CompanyFormState>({ name: '', contactEmail: '', contactPhone: '', address: '', primaryColor: '' });
+  const [form, setForm] = useState<CompanyFormState>({
+    name: '',
+    contactEmail: '',
+    contactPhone: '',
+    address: '',
+    primaryColor: '',
+  });
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
@@ -524,7 +650,8 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
         });
         setLogoPreview(c.logoUrl);
       } catch (err) {
-        if (!cancelled) setLoadError(isApiError(err) ? err.message : 'Failed to load company details.');
+        if (!cancelled)
+          setLoadError(isApiError(err) ? err.message : 'Failed to load company details.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -584,7 +711,11 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
     );
   }
   if (loadError) {
-    return <div className="rounded-2xl p-6 text-[13px] bg-[#FF6B6B]/10 border border-[#FF6B6B]/25 text-[#FF6B6B]">{loadError}</div>;
+    return (
+      <div className="rounded-2xl p-6 text-[13px] bg-[#FF6B6B]/10 border border-[#FF6B6B]/25 text-[#FF6B6B]">
+        {loadError}
+      </div>
+    );
   }
 
   return (
@@ -604,15 +735,22 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
 
       <div className={`rounded-2xl overflow-hidden ${card}`}>
         <div className={`px-6 pt-6 pb-4 border-b flex items-center gap-2.5 ${cardBorderB}`}>
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}>
+          <div
+            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tealChip}`}
+          >
             <Building2 size={15} />
           </div>
           <div>
-            <h2 className={`text-[14px] font-semibold ${textPrimary}`} style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className={`text-[14px] font-semibold ${textPrimary}`}
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Company details
             </h2>
             <p className={`text-[11.5px] ${textMuted}`}>
-              {canEdit ? 'Visible on invites and reports issued by your company.' : 'Only company admins can edit these details.'}
+              {canEdit
+                ? 'Visible on invites and reports issued by your company.'
+                : 'Only company admins can edit these details.'}
             </p>
           </div>
         </div>
@@ -631,10 +769,19 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--primary)]/25 bg-[var(--primary)]/10 px-3 py-2 text-[12px] font-medium text-[var(--primary)] hover:bg-[var(--primary)]/20 transition-colors">
                   <Camera size={13} />
                   Change logo
-                  <input type="file" accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml" className="hidden" onChange={handleLogoSelect} />
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                    className="hidden"
+                    onChange={handleLogoSelect}
+                  />
                 </label>
                 {logoPreview && (
-                  <button type="button" onClick={handleRemoveLogo} className="text-[12px] text-[#FF6B6B] hover:underline">
+                  <button
+                    type="button"
+                    onClick={handleRemoveLogo}
+                    className="text-[12px] text-[#FF6B6B] hover:underline"
+                  >
                     Remove
                   </button>
                 )}
@@ -644,7 +791,9 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Company name</label>
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                Company name
+              </label>
               <input
                 className={inputBase}
                 value={form.name}
@@ -654,12 +803,16 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
               />
             </div>
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Primary color</label>
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                Primary color
+              </label>
               <div className="flex gap-2">
                 <input
                   type="color"
                   value={/^#[0-9a-f]{6}$/i.test(form.primaryColor) ? form.primaryColor : '#3FDCC0'}
-                  onChange={(e) => setForm((f) => ({ ...f, primaryColor: e.target.value.toUpperCase() }))}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, primaryColor: e.target.value.toUpperCase() }))
+                  }
                   disabled={!canEdit || saving}
                   className="h-11 w-12 cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-1 disabled:cursor-not-allowed"
                   aria-label="Choose primary color"
@@ -686,14 +839,18 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
                     title={color}
                   />
                 ))}
-                <span className={`text-[11px] ${textMuted}`}>Choose a palette color or enter a hex code.</span>
+                <span className={`text-[11px] ${textMuted}`}>
+                  Choose a palette color or enter a hex code.
+                </span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Contact email</label>
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                Contact email
+              </label>
               <input
                 type="email"
                 className={inputBase}
@@ -703,7 +860,9 @@ function CompanyTab({ companyId, accessToken, canEdit }: { companyId: string; ac
               />
             </div>
             <div>
-              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>Contact phone</label>
+              <label className={`block text-[11.5px] font-medium mb-1.5 ${textMuted}`}>
+                Contact phone
+              </label>
               <input
                 className={inputBase}
                 value={form.contactPhone}

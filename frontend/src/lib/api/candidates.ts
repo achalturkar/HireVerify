@@ -1,8 +1,14 @@
-import type { Candidate, CandidateOption, CandidateStatus, PaginationMeta } from '@/src/types/candidate';
+import type {
+  Candidate,
+  CandidateOption,
+  CandidateStatus,
+  PaginationMeta,
+} from '@/src/types/candidate';
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API || '/api/v1' ||
+  process.env.NEXT_PUBLIC_API ||
+  '/api/v1' ||
   'http://localhost:5001/api/v1';
 
 export class ApiError extends Error {
@@ -22,7 +28,7 @@ export class ApiError extends Error {
  * stringifies it to "[object Object]" - this guards against that.
  */
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 function extractErrorMessage(json: unknown, status: number): string {
@@ -86,11 +92,7 @@ function fallbackAccessToken(): string | null {
  * Callers must unwrap json.data.data (and json.data.meta for lists) -
  * never json.data directly.
  */
-async function authFetch(
-  path: string,
-  accessToken?: string | null,
-  init?: RequestInit
-) {
+async function authFetch(path: string, accessToken?: string | null, init?: RequestInit) {
   const token = accessToken ?? fallbackAccessToken();
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -130,7 +132,8 @@ export interface ListCandidatesParams {
   dateFrom?: string;
   dateTo?: string;
   includeDeleted?: boolean;
-  sortBy?: 'candidateCode' | 'firstName' | 'lastName' | 'email' | 'status' | 'createdAt' | 'updatedAt';
+  sortBy?:
+    'candidateCode' | 'firstName' | 'lastName' | 'email' | 'status' | 'createdAt' | 'updatedAt';
   sortOrder?: 'asc' | 'desc';
 }
 
@@ -141,7 +144,7 @@ export interface ListCandidatesResult {
 
 export async function listCandidates(
   params: ListCandidatesParams,
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<ListCandidatesResult> {
   const qs = new URLSearchParams();
   qs.set('page', String(params.page));
@@ -164,8 +167,18 @@ export async function listCandidates(
 }
 
 export async function exportCandidates(
-  params: Pick<ListCandidatesParams, 'search' | 'clientId' | 'subclientId' | 'status' | 'dateFrom' | 'dateTo' | 'sortBy' | 'sortOrder'>,
-  accessToken?: string | null
+  params: Pick<
+    ListCandidatesParams,
+    | 'search'
+    | 'clientId'
+    | 'subclientId'
+    | 'status'
+    | 'dateFrom'
+    | 'dateTo'
+    | 'sortBy'
+    | 'sortOrder'
+  >,
+  accessToken?: string | null,
 ): Promise<Blob> {
   const token = accessToken ?? fallbackAccessToken();
   const query = buildQuery({
@@ -199,7 +212,7 @@ export async function getCandidate(id: string, accessToken?: string | null): Pro
 export async function downloadCandidateFormPdf(
   id: string,
   candidateCode: string,
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<void> {
   const token = accessToken ?? fallbackAccessToken();
   const response = await fetch(`${API_BASE}/candidates/${id}/form-pdf`, {
@@ -225,7 +238,7 @@ export async function downloadCandidateFormPdf(
 export async function downloadCandidateExcel(
   id: string,
   candidateCode: string,
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<void> {
   const token = accessToken ?? fallbackAccessToken();
   const response = await fetch(`${API_BASE}/candidates/${id}/export`, {
@@ -287,7 +300,7 @@ export interface CandidatePayload {
 
 export async function createCandidate(
   payload: CandidatePayload,
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<Candidate> {
   const json = await authFetch('/candidates', accessToken, {
     method: 'POST',
@@ -298,12 +311,111 @@ export async function createCandidate(
 
 export async function updateCandidate(
   id: string,
-  payload: Partial<Omit<CandidatePayload, 'clientId'>> & { clientId?: string; status?: CandidateStatus },
-  accessToken?: string | null
+  payload: Partial<Omit<CandidatePayload, 'clientId'>> & {
+    clientId?: string;
+    status?: CandidateStatus;
+  },
+  accessToken?: string | null,
 ): Promise<Candidate> {
   const json = await authFetch(`/candidates/${id}`, accessToken, {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+  return json.data.data as Candidate;
+}
+
+export type CandidateFormUpdate = Partial<
+  Pick<
+    Candidate,
+    | 'phone'
+    | 'dateOfBirth'
+    | 'gender'
+    | 'fatherName'
+    | 'motherName'
+    | 'maritalStatus'
+    | 'spouseName'
+    | 'childrenCount'
+    | 'candidateNotes'
+    | 'aadhaarNumber'
+    | 'panNumber'
+    | 'uanNumber'
+    | 'passportNumber'
+    | 'drivingLicenseNumber'
+    | 'voterIdNumber'
+    | 'highestQualification'
+    | 'courseName'
+    | 'institutionName'
+    | 'universityName'
+    | 'yearOfPassing'
+    | 'gradeOrPercentage'
+    | 'employeeId'
+    | 'employeeDesignation'
+    | 'employeeDepartment'
+    | 'employmentType'
+    | 'joiningDate'
+    | 'workLocation'
+    | 'currentEmployer'
+    | 'employerHrName'
+    | 'employerHrPhone'
+    | 'employerHrEmail'
+    | 'educationHistory'
+    | 'employmentHistory'
+    | 'referenceChecks'
+    | 'currentAddress'
+    | 'permanentAddress'
+    | 'addressVerificationLocations'
+  >
+> & { fullName?: string; email?: string | null };
+
+export async function updateCandidateForm(
+  id: string,
+  payload: CandidateFormUpdate,
+  accessToken?: string | null,
+): Promise<Candidate> {
+  const json = await authFetch(`/candidates/${id}/form`, accessToken, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return json.data.data as Candidate;
+}
+
+export async function uploadCandidateFormDocument(
+  id: string,
+  file: File,
+  options: {
+    documentType: string;
+    documentNumber?: string;
+    documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
+    customFormId?: string;
+  },
+  accessToken?: string | null,
+): Promise<Candidate> {
+  const token = accessToken ?? fallbackAccessToken();
+  const body = new FormData();
+  body.append('file', file);
+  body.append('documentType', options.documentType);
+  if (options.documentNumber) body.append('documentNumber', options.documentNumber);
+  if (options.documentCategory) body.append('documentCategory', options.documentCategory);
+  if (options.customFormId) body.append('customFormId', options.customFormId);
+  const response = await fetch(`${API_BASE}/candidates/${id}/documents`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body,
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new ApiError(extractErrorMessage(json, response.status), response.status);
+  }
+  return json.data.data as Candidate;
+}
+
+export async function deleteCandidateFormDocument(
+  id: string,
+  documentId: string,
+  accessToken?: string | null,
+): Promise<Candidate> {
+  const json = await authFetch(`/candidates/${id}/documents/${documentId}`, accessToken, {
+    method: 'DELETE',
   });
   return json.data.data as Candidate;
 }
@@ -320,8 +432,13 @@ export interface CandidatePortalIssueResult {
   emailSent: boolean;
 }
 
-export async function sendCandidatePortalLink(id: string, accessToken?: string | null): Promise<CandidatePortalIssueResult> {
-  const json = await authFetch(`/candidate-portal/invitations/${id}`, accessToken, { method: 'POST' });
+export async function sendCandidatePortalLink(
+  id: string,
+  accessToken?: string | null,
+): Promise<CandidatePortalIssueResult> {
+  const json = await authFetch(`/candidate-portal/invitations/${id}`, accessToken, {
+    method: 'POST',
+  });
   return json.data.data as CandidatePortalIssueResult;
 }
 
@@ -334,7 +451,7 @@ export interface SearchCandidatesParams {
 
 export async function searchCandidates(
   params: SearchCandidatesParams,
-  accessToken?: string | null
+  accessToken?: string | null,
 ): Promise<CandidateOption[]> {
   const query = buildQuery({
     page: 1,
@@ -370,12 +487,22 @@ export interface CandidatePortalReminderResult extends CandidatePortalStatus {
   emailSent: boolean;
 }
 
-export async function getCandidatePortalStatus(id: string, accessToken?: string | null): Promise<CandidatePortalStatus | null> {
-  const json = await authFetch(`/candidate-portal/invitations/${id}/status`, accessToken, { method: 'GET', cache: 'no-store' });
+export async function getCandidatePortalStatus(
+  id: string,
+  accessToken?: string | null,
+): Promise<CandidatePortalStatus | null> {
+  const json = await authFetch(`/candidate-portal/invitations/${id}/status`, accessToken, {
+    method: 'GET',
+    cache: 'no-store',
+  });
   return json.data.data as CandidatePortalStatus | null;
 }
 
-export async function activateCandidatePortal(id: string, expiresInDays: number, accessToken?: string | null): Promise<CandidatePortalIssueResult> {
+export async function activateCandidatePortal(
+  id: string,
+  expiresInDays: number,
+  accessToken?: string | null,
+): Promise<CandidatePortalIssueResult> {
   const json = await authFetch(`/candidate-portal/invitations/${id}`, accessToken, {
     method: 'POST',
     body: JSON.stringify({ expiresInDays }),
@@ -383,7 +510,12 @@ export async function activateCandidatePortal(id: string, expiresInDays: number,
   return json.data.data as CandidatePortalIssueResult;
 }
 
-export async function extendCandidatePortal(id: string, expiresInDays: number, accessToken?: string | null, sendEmail = false): Promise<CandidatePortalReminderResult> {
+export async function extendCandidatePortal(
+  id: string,
+  expiresInDays: number,
+  accessToken?: string | null,
+  sendEmail = false,
+): Promise<CandidatePortalReminderResult> {
   const json = await authFetch(`/candidate-portal/invitations/${id}/extend`, accessToken, {
     method: 'POST',
     body: JSON.stringify({ expiresInDays, sendEmail }),
@@ -391,20 +523,37 @@ export async function extendCandidatePortal(id: string, expiresInDays: number, a
   return json.data.data as CandidatePortalReminderResult;
 }
 
-export async function unlockCandidatePortalForCorrections(id: string, expiresInDays: number, accessToken?: string | null): Promise<CandidatePortalIssueResult> {
-  const json = await authFetch(`/candidate-portal/invitations/${id}/unlock-for-corrections`, accessToken, {
-    method: 'POST',
-    body: JSON.stringify({ expiresInDays }),
-  });
+export async function unlockCandidatePortalForCorrections(
+  id: string,
+  expiresInDays: number,
+  accessToken?: string | null,
+): Promise<CandidatePortalIssueResult> {
+  const json = await authFetch(
+    `/candidate-portal/invitations/${id}/unlock-for-corrections`,
+    accessToken,
+    {
+      method: 'POST',
+      body: JSON.stringify({ expiresInDays }),
+    },
+  );
   return json.data.data as CandidatePortalIssueResult;
 }
 
-export async function sendCandidatePortalReminder(id: string, accessToken?: string | null): Promise<CandidatePortalReminderResult> {
-  const json = await authFetch(`/candidate-portal/invitations/${id}/remind`, accessToken, { method: 'POST' });
+export async function sendCandidatePortalReminder(
+  id: string,
+  accessToken?: string | null,
+): Promise<CandidatePortalReminderResult> {
+  const json = await authFetch(`/candidate-portal/invitations/${id}/remind`, accessToken, {
+    method: 'POST',
+  });
   return json.data.data as CandidatePortalReminderResult;
 }
 
-export async function setCandidatePortalLocked(id: string, locked: boolean, accessToken?: string | null): Promise<CandidatePortalStatus> {
+export async function setCandidatePortalLocked(
+  id: string,
+  locked: boolean,
+  accessToken?: string | null,
+): Promise<CandidatePortalStatus> {
   const json = await authFetch(`/candidate-portal/invitations/${id}/lock`, accessToken, {
     method: 'PATCH',
     body: JSON.stringify({ locked }),

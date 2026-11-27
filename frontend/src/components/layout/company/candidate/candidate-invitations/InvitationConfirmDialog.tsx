@@ -21,9 +21,15 @@ export default function InvitationConfirmDialog({
 }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={submitting ? undefined : onCancel} />
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        onClick={submitting ? undefined : onCancel}
+      />
       <div className="relative w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl shadow-black/40 p-5">
-        <h2 className="text-[15px] font-semibold text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+        <h2
+          className="text-[15px] font-semibold text-[var(--foreground)]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
           {title}
         </h2>
         <p className="text-[13px] text-[var(--muted)] mt-2 leading-relaxed">{description}</p>

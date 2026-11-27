@@ -105,7 +105,10 @@ const listClients = asyncHandler(async (req, res) => {
 });
 
 const listSubclients = asyncHandler(async (req, res) => {
-  const data = await service.getSubclients({ parentClientId: req.params.id, companyId: req.user.companyId });
+  const data = await service.getSubclients({
+    parentClientId: req.params.id,
+    companyId: req.user.companyId,
+  });
   return success(res, { message: 'Subclients', data });
 });
 
@@ -116,7 +119,13 @@ const createSubclient = asyncHandler(async (req, res) => {
     payload: req.body,
     currentUser: req.user,
   });
-  await writeAudit({ req, action: 'client.subclient.create', entity: 'Client', entityId: data.id, metadata: { parentClientId: req.params.id, clientCode: data.clientCode } });
+  await writeAudit({
+    req,
+    action: 'client.subclient.create',
+    entity: 'Client',
+    entityId: data.id,
+    metadata: { parentClientId: req.params.id, clientCode: data.clientCode },
+  });
   return created(res, { message: 'Subclient created successfully.', data });
 });
 
@@ -137,7 +146,12 @@ const deleteSubclient = asyncHandler(async (req, res) => {
     subclientId: req.params.subclientId,
     companyId: req.user.companyId,
   });
-  await writeAudit({ req, action: 'client.subclient.delete', entity: 'Client', entityId: req.params.subclientId });
+  await writeAudit({
+    req,
+    action: 'client.subclient.delete',
+    entity: 'Client',
+    entityId: req.params.subclientId,
+  });
   return success(res, { message: 'Subclient deactivated successfully.' });
 });
 
@@ -335,7 +349,9 @@ const invitePortalUser = asyncHandler(async (req, res) => {
     metadata: { userId: data.id, accountMethod: isPasswordAccount ? 'PASSWORD' : 'INVITATION' },
   });
   return created(res, {
-    message: isPasswordAccount ? 'Client portal account created.' : 'Client portal invitation sent.',
+    message: isPasswordAccount
+      ? 'Client portal account created.'
+      : 'Client portal invitation sent.',
     data,
   });
 });
@@ -347,13 +363,29 @@ const updatePortalUser = asyncHandler(async (req, res) => {
     userId: req.params.userId,
     payload: req.body,
   });
-  await writeAudit({ req, action: 'client.portal_user.update', entity: 'Client', entityId: req.params.id, metadata: { userId: data.id } });
+  await writeAudit({
+    req,
+    action: 'client.portal_user.update',
+    entity: 'Client',
+    entityId: req.params.id,
+    metadata: { userId: data.id },
+  });
   return success(res, { message: 'Client portal access updated.', data });
 });
 
 const removePortalUser = asyncHandler(async (req, res) => {
-  await accessService.remove({ clientId: req.params.id, companyId: req.user.companyId, userId: req.params.userId });
-  await writeAudit({ req, action: 'client.portal_user.remove', entity: 'Client', entityId: req.params.id, metadata: { userId: req.params.userId } });
+  await accessService.remove({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+    userId: req.params.userId,
+  });
+  await writeAudit({
+    req,
+    action: 'client.portal_user.remove',
+    entity: 'Client',
+    entityId: req.params.id,
+    metadata: { userId: req.params.userId },
+  });
   return success(res, { message: 'Client portal access revoked.' });
 });
 

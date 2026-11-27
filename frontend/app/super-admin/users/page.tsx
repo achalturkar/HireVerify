@@ -74,7 +74,11 @@ function initials(firstName: string, lastName: string) {
 
 function formatDate(value: string | null) {
   if (!value) return '—';
-  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Date(value).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 function StatusBadge({ status }: { status: UserStatus }) {
@@ -89,7 +93,9 @@ function StatusBadge({ status }: { status: UserStatus }) {
     INACTIVE: 'INACTIVE',
   };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}
+    >
       {labels[status]}
     </span>
   );
@@ -100,7 +106,12 @@ export default function UsersPage() {
   const isSuperAdmin = Boolean(currentUser?.role?.isSuperAdmin);
 
   const [users, setUsers] = useState<User[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 });
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -143,7 +154,15 @@ export default function UsersPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const params = { page, limit: PAGE_SIZE, search, status, companyId, sortBy: 'createdAt' as const, sortOrder: 'desc' as const };
+      const params = {
+        page,
+        limit: PAGE_SIZE,
+        search,
+        status,
+        companyId,
+        sortBy: 'createdAt' as const,
+        sortOrder: 'desc' as const,
+      };
       const res = showDeletedUsers
         ? await listDeletedUsers(accessToken, params)
         : await listUsers(accessToken, params);
@@ -158,7 +177,9 @@ export default function UsersPage() {
 
   useEffect(() => {
     const task = Promise.resolve().then(fetchUsers);
-    return () => { void task; };
+    return () => {
+      void task;
+    };
   }, [fetchUsers]);
 
   useEffect(() => {
@@ -180,7 +201,10 @@ export default function UsersPage() {
     setActiveUser(null);
     setModalMode('create');
     try {
-      const [r, c] = await Promise.all([listRolesForCompany(accessToken), isSuperAdmin ? listCompanyOptions(accessToken) : Promise.resolve([])]);
+      const [r, c] = await Promise.all([
+        listRolesForCompany(accessToken),
+        isSuperAdmin ? listCompanyOptions(accessToken) : Promise.resolve([]),
+      ]);
       setRoles(r.filter((role) => !role.isSuperAdmin));
       setCompanies(c);
     } catch {
@@ -250,7 +274,9 @@ export default function UsersPage() {
       setActiveUser(null);
       fetchUsers();
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setFormError(
+        err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -261,7 +287,10 @@ export default function UsersPage() {
     setDeleting(true);
     try {
       await deleteUser(accessToken, deleteTarget.id);
-      setBanner({ text: `${deleteTarget.firstName} ${deleteTarget.lastName} was deleted.`, tone: 'success' });
+      setBanner({
+        text: `${deleteTarget.firstName} ${deleteTarget.lastName} was deleted.`,
+        tone: 'success',
+      });
       setDeleteTarget(null);
       fetchUsers();
     } catch (err) {
@@ -276,11 +305,19 @@ export default function UsersPage() {
   };
 
   const handlePermanentDelete = async (user: User) => {
-    if (!window.confirm(`Permanently delete ${user.email}? This cannot be undone. The email will then be available for a new account.`)) return;
+    if (
+      !window.confirm(
+        `Permanently delete ${user.email}? This cannot be undone. The email will then be available for a new account.`,
+      )
+    )
+      return;
     setPermanentDeleteId(user.id);
     try {
       await permanentlyDeleteUser(accessToken, user.id);
-      setBanner({ text: `${user.email} was permanently deleted. The email can now be reused.`, tone: 'success' });
+      setBanner({
+        text: `${user.email} was permanently deleted. The email can now be reused.`,
+        tone: 'success',
+      });
       await fetchUsers();
     } catch (err) {
       setBanner({
@@ -332,7 +369,6 @@ export default function UsersPage() {
   }, [meta]);
 
   return (
-    
     <div className="max-w-6xl mx-auto space-y-7">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
@@ -343,7 +379,10 @@ export default function UsersPage() {
           >
             User Management
           </p>
-          <h1 className="text-[26px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+          <h1
+            className="text-[26px] font-semibold tracking-tight"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
             Users
           </h1>
           <p className="text-[13.5px] text-[#8891B8] mt-1">
@@ -364,13 +403,15 @@ export default function UsersPage() {
               {showDeletedUsers ? 'Active users' : 'Deleted users'}
             </button>
           )}
-          {!showDeletedUsers && <button
-            onClick={openCreate}
-            className="flex items-center gap-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[13px] font-semibold px-4 py-2.5 hover:bg-[var(--primary)]/90 transition-colors shrink-0"
-          >
-            <PlusIcon />
-            Add user
-          </button>}
+          {!showDeletedUsers && (
+            <button
+              onClick={openCreate}
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-[13px] font-semibold px-4 py-2.5 hover:bg-[var(--primary)]/90 transition-colors shrink-0"
+            >
+              <PlusIcon />
+              Add user
+            </button>
+          )}
         </div>
       </div>
 
@@ -403,19 +444,21 @@ export default function UsersPage() {
             className="w-full rounded-lg bg-[#161C3A] border border-white/[0.08] pl-9 pr-3 py-2.5 text-[13.5px] text-[#F2F4FA] placeholder:text-[#565F8C] outline-none focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 transition-colors"
           />
         </div>
-        {!showDeletedUsers && <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as UserStatus | '');
-            setPage(1);
-          }}
-          className="rounded-lg bg-[#161C3A] border border-white/[0.08] px-3 py-2.5 text-[13px] text-[#AAB2D4] outline-none focus:border-[var(--primary)]/50 transition-colors"
-        >
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="SUSPENDED">Suspended</option>
-          <option value="INACTIVE">Inactive</option>
-        </select>}
+        {!showDeletedUsers && (
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as UserStatus | '');
+              setPage(1);
+            }}
+            className="rounded-lg bg-[#161C3A] border border-white/[0.08] px-3 py-2.5 text-[13px] text-[#AAB2D4] outline-none focus:border-[var(--primary)]/50 transition-colors"
+          >
+            <option value="">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
+        )}
         {isSuperAdmin && (
           <select
             value={companyId}
@@ -441,7 +484,10 @@ export default function UsersPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left">
               <thead>
-                <tr className="border-b border-white/[0.08] text-[11px] uppercase tracking-wide text-[#565F8C]" style={{ fontFamily: 'var(--font-mono)' }}>
+                <tr
+                  className="border-b border-white/[0.08] text-[11px] uppercase tracking-wide text-[#565F8C]"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   <th className="px-5 py-3 font-medium">User</th>
                   <th className="px-5 py-3 font-medium">Company / client</th>
                   <th className="px-5 py-3 font-medium">Role</th>
@@ -450,140 +496,199 @@ export default function UsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {loading && <tr><td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">Loading deleted users…</td></tr>}
-                {!loading && loadError && <tr><td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]">{loadError}</td></tr>}
-                {!loading && !loadError && users.length === 0 && <tr><td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">No deleted users found.</td></tr>}
-                {!loading && !loadError && users.map((user) => (
-                  <tr key={user.id} className="border-t border-white/[0.06] hover:bg-white/[0.03]">
-                    <td className="px-5 py-3">
-                      <p className="text-[13.5px] text-[#F2F4FA]">{user.firstName} {user.lastName}</p>
-                      <p className="text-[11.5px] text-[#8891B8]">{user.email}</p>
-                    </td>
-                    <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">{user.client?.name || user.company?.name || '—'}</td>
-                    <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">{user.role?.name ?? '—'}{user.clientId && <span className="ml-1 text-[10px] text-[#8891B8]">(client portal)</span>}</td>
-                    <td className="px-5 py-3 text-[12.5px] text-[#8891B8]" style={{ fontFamily: 'var(--font-mono)' }}>{formatDate(user.deletedAt ?? null)}</td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handlePermanentDelete(user)}
-                        disabled={permanentDeleteId === user.id}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-[#FF6B6B]/30 px-2.5 py-1.5 text-[11px] font-semibold text-[#FF6B6B] hover:bg-[#FF6B6B]/10 disabled:opacity-50"
-                      >
-                        <TrashIcon />{permanentDeleteId === user.id ? 'Deleting…' : 'Delete permanently'}
-                      </button>
+                {loading && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
+                      Loading deleted users…
                     </td>
                   </tr>
-                ))}
+                )}
+                {!loading && loadError && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]">
+                      {loadError}
+                    </td>
+                  </tr>
+                )}
+                {!loading && !loadError && users.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
+                      No deleted users found.
+                    </td>
+                  </tr>
+                )}
+                {!loading &&
+                  !loadError &&
+                  users.map((user) => (
+                    <tr
+                      key={user.id}
+                      className="border-t border-white/[0.06] hover:bg-white/[0.03]"
+                    >
+                      <td className="px-5 py-3">
+                        <p className="text-[13.5px] text-[#F2F4FA]">
+                          {user.firstName} {user.lastName}
+                        </p>
+                        <p className="text-[11.5px] text-[#8891B8]">{user.email}</p>
+                      </td>
+                      <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">
+                        {user.client?.name || user.company?.name || '—'}
+                      </td>
+                      <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">
+                        {user.role?.name ?? '—'}
+                        {user.clientId && (
+                          <span className="ml-1 text-[10px] text-[#8891B8]">(client portal)</span>
+                        )}
+                      </td>
+                      <td
+                        className="px-5 py-3 text-[12.5px] text-[#8891B8]"
+                        style={{ fontFamily: 'var(--font-mono)' }}
+                      >
+                        {formatDate(user.deletedAt ?? null)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => void handlePermanentDelete(user)}
+                          disabled={permanentDeleteId === user.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#FF6B6B]/30 px-2.5 py-1.5 text-[11px] font-semibold text-[#FF6B6B] hover:bg-[#FF6B6B]/10 disabled:opacity-50"
+                        >
+                          <TrashIcon />
+                          {permanentDeleteId === user.id ? 'Deleting…' : 'Delete permanently'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
-        ) : <table className="w-full text-left">
-          <thead>
-            <tr
-              className="text-[11px] uppercase tracking-wide text-[#565F8C] border-b border-white/[0.08]"
-              style={{ fontFamily: 'var(--font-mono)' }}
-            >
-              <th className="px-5 py-3 font-medium">User</th>
-              {isSuperAdmin && <th className="px-5 py-3 font-medium">Company</th>}
-              <th className="px-5 py-3 font-medium">Role</th>
-              <th className="px-5 py-3 font-medium">Status</th>
-              <th className="px-5 py-3 font-medium">Last login</th>
-              <th className="px-5 py-3 font-medium">Created</th>
-              <th className="px-5 py-3 font-medium text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={isSuperAdmin ? 7 : 6} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
-                  Loading users…
-                </td>
+        ) : (
+          <table className="w-full text-left">
+            <thead>
+              <tr
+                className="text-[11px] uppercase tracking-wide text-[#565F8C] border-b border-white/[0.08]"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
+                <th className="px-5 py-3 font-medium">User</th>
+                {isSuperAdmin && <th className="px-5 py-3 font-medium">Company</th>}
+                <th className="px-5 py-3 font-medium">Role</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 font-medium">Last login</th>
+                <th className="px-5 py-3 font-medium">Created</th>
+                <th className="px-5 py-3 font-medium text-right">Actions</th>
               </tr>
-            )}
-
-            {!loading && loadError && (
-              <tr>
-                <td colSpan={isSuperAdmin ? 7 : 6} className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]">
-                  {loadError}
-                </td>
-              </tr>
-            )}
-
-            {!loading && !loadError && users.length === 0 && (
-              <tr>
-                <td colSpan={isSuperAdmin ? 7 : 6} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
-                  No users match these filters.
-                </td>
-              </tr>
-            )}
-
-            {!loading &&
-              !loadError &&
-              users.map((u, i) => (
-                <tr key={u.id} className="border-t border-white/[0.06] hover:bg-white/[0.03]">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
-                          i % 2 === 0 ? 'bg-[var(--primary)]/15 text-[var(--primary)]' : 'bg-[#F2AE55]/15 text-[#F2AE55]'
-                        }`}
-                      >
-                        {initials(u.firstName, u.lastName)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[13.5px] text-[#F2F4FA] truncate">
-                          {u.firstName} {u.lastName}
-                        </p>
-                        <p className="text-[11.5px] text-[#565F8C] truncate">{u.email}</p>
-                      </div>
-                    </div>
-                  </td>
-                  {isSuperAdmin && (
-                    <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">{u.company?.name ?? '—'}</td>
-                  )}
-                  <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">{u.role?.name ?? '—'}</td>
-                  <td className="px-5 py-3">
-                    <StatusBadge status={u.status} />
-                  </td>
-                  <td className="px-5 py-3 text-[12.5px] text-[#8891B8]" style={{ fontFamily: 'var(--font-mono)' }}>
-                    {formatDate(u.lastLoginAt)}
-                  </td>
-                  <td className="px-5 py-3 text-[12.5px] text-[#8891B8]" style={{ fontFamily: 'var(--font-mono)' }}>
-                    {formatDate(u.createdAt)}
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {isSuperAdmin && u.role?.isCompanyAdmin && (
-                        <button
-                          onClick={() => openEmailChange(u)}
-                          className="rounded-md px-2 py-1 text-[11px] text-[#8891B8] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
-                          aria-label={`Change login email for ${u.firstName} ${u.lastName}`}
-                          title="Change login email"
-                        >
-                          Email
-                        </button>
-                      )}
-                      <button
-                        onClick={() => openEdit(u)}
-                        className="w-7 h-7 rounded-md flex items-center justify-center text-[#8891B8] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
-                        aria-label={`Edit ${u.firstName}`}
-                      >
-                        <EditIcon />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(u)}
-                        disabled={u.id === currentUser?.id}
-                        className="w-7 h-7 rounded-md flex items-center justify-center text-[#8891B8] hover:text-[#FF6B6B] hover:bg-[#FF6B6B]/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#8891B8]"
-                        aria-label={`Delete ${u.firstName}`}
-                      >
-                        <TrashIcon />
-                      </button>
-                    </div>
+            </thead>
+            <tbody>
+              {loading && (
+                <tr>
+                  <td
+                    colSpan={isSuperAdmin ? 7 : 6}
+                    className="px-5 py-10 text-center text-[13px] text-[#565F8C]"
+                  >
+                    Loading users…
                   </td>
                 </tr>
-              ))}
-          </tbody>
-        </table>}
+              )}
+
+              {!loading && loadError && (
+                <tr>
+                  <td
+                    colSpan={isSuperAdmin ? 7 : 6}
+                    className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]"
+                  >
+                    {loadError}
+                  </td>
+                </tr>
+              )}
+
+              {!loading && !loadError && users.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={isSuperAdmin ? 7 : 6}
+                    className="px-5 py-10 text-center text-[13px] text-[#565F8C]"
+                  >
+                    No users match these filters.
+                  </td>
+                </tr>
+              )}
+
+              {!loading &&
+                !loadError &&
+                users.map((u, i) => (
+                  <tr key={u.id} className="border-t border-white/[0.06] hover:bg-white/[0.03]">
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
+                            i % 2 === 0
+                              ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                              : 'bg-[#F2AE55]/15 text-[#F2AE55]'
+                          }`}
+                        >
+                          {initials(u.firstName, u.lastName)}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] text-[#F2F4FA] truncate">
+                            {u.firstName} {u.lastName}
+                          </p>
+                          <p className="text-[11.5px] text-[#565F8C] truncate">{u.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    {isSuperAdmin && (
+                      <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">
+                        {u.company?.name ?? '—'}
+                      </td>
+                    )}
+                    <td className="px-5 py-3 text-[13px] text-[#AAB2D4]">{u.role?.name ?? '—'}</td>
+                    <td className="px-5 py-3">
+                      <StatusBadge status={u.status} />
+                    </td>
+                    <td
+                      className="px-5 py-3 text-[12.5px] text-[#8891B8]"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
+                      {formatDate(u.lastLoginAt)}
+                    </td>
+                    <td
+                      className="px-5 py-3 text-[12.5px] text-[#8891B8]"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
+                      {formatDate(u.createdAt)}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {isSuperAdmin && u.role?.isCompanyAdmin && (
+                          <button
+                            onClick={() => openEmailChange(u)}
+                            className="rounded-md px-2 py-1 text-[11px] text-[#8891B8] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
+                            aria-label={`Change login email for ${u.firstName} ${u.lastName}`}
+                            title="Change login email"
+                          >
+                            Email
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEdit(u)}
+                          className="w-7 h-7 rounded-md flex items-center justify-center text-[#8891B8] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors"
+                          aria-label={`Edit ${u.firstName}`}
+                        >
+                          <EditIcon />
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(u)}
+                          disabled={u.id === currentUser?.id}
+                          className="w-7 h-7 rounded-md flex items-center justify-center text-[#8891B8] hover:text-[#FF6B6B] hover:bg-[#FF6B6B]/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#8891B8]"
+                          aria-label={`Delete ${u.firstName}`}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        )}
 
         {/* Pagination */}
         <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/[0.08]">
@@ -599,7 +704,10 @@ export default function UsersPage() {
             >
               <ChevronIcon direction="left" />
             </button>
-            <span className="text-[12.5px] text-[#AAB2D4] px-2" style={{ fontFamily: 'var(--font-mono)' }}>
+            <span
+              className="text-[12.5px] text-[#AAB2D4] px-2"
+              style={{ fontFamily: 'var(--font-mono)' }}
+            >
               {meta.page} / {Math.max(1, meta.totalPages)}
             </span>
             <button
@@ -639,14 +747,21 @@ export default function UsersPage() {
           />
           <div className="relative w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#161C3A] shadow-2xl shadow-black/40">
             <div className="border-b border-white/[0.08] px-5 py-4">
-              <p className="mb-0.5 text-[11px] uppercase tracking-[0.14em] text-[var(--primary)]" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="mb-0.5 text-[11px] uppercase tracking-[0.14em] text-[var(--primary)]"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 Super Admin action
               </p>
-              <h2 className="text-[15px] font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
+              <h2
+                className="text-[15px] font-semibold"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
                 Change Company Admin login email
               </h2>
               <p className="mt-1 text-[12px] text-[#8891B8]">
-                {emailTarget.firstName} {emailTarget.lastName} · {emailTarget.company?.name ?? 'Company'}
+                {emailTarget.firstName} {emailTarget.lastName} ·{' '}
+                {emailTarget.company?.name ?? 'Company'}
               </p>
             </div>
             <form onSubmit={handleEmailChange} className="space-y-4 px-5 py-5">
@@ -656,7 +771,10 @@ export default function UsersPage() {
                 </div>
               )}
               <div>
-                <label htmlFor="company-admin-login-email" className="mb-1.5 block text-[11.5px] font-medium text-[#AAB2D4]">
+                <label
+                  htmlFor="company-admin-login-email"
+                  className="mb-1.5 block text-[11.5px] font-medium text-[#AAB2D4]"
+                >
                   New login email
                 </label>
                 <input
@@ -671,13 +789,17 @@ export default function UsersPage() {
                   className="w-full rounded-lg border border-white/[0.08] bg-[#0F1330] px-3 py-2.5 text-[13.5px] text-[#F2F4FA] outline-none transition-colors focus:border-[var(--primary)]/50 focus:ring-1 focus:ring-[var(--primary)]/30 disabled:opacity-50"
                 />
                 <p className="mt-1 text-[11px] text-[#565F8C]">
-                  Only the login email will change. The password and other account details stay the same.
+                  Only the login email will change. The password and other account details stay the
+                  same.
                 </p>
               </div>
               <div className="flex items-center gap-2.5 pt-1">
                 <button
                   type="submit"
-                  disabled={emailSubmitting || emailDraft.trim().toLowerCase() === emailTarget.email.toLowerCase()}
+                  disabled={
+                    emailSubmitting ||
+                    emailDraft.trim().toLowerCase() === emailTarget.email.toLowerCase()
+                  }
                   className="flex-1 rounded-lg bg-[var(--primary)] py-2.5 text-[13.5px] font-semibold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--primary)]/90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {emailSubmitting ? 'Saving…' : 'Change email'}

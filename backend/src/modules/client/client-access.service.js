@@ -43,7 +43,10 @@ const assertClient = async (clientId, companyId, requireActive = false) => {
     include: { company: { select: { name: true, status: true, isDeleted: true } } },
   });
   if (!client) throw new NotFoundError('Client not found');
-  if (requireActive && (client.status !== 'ACTIVE' || client.company.status !== 'ACTIVE' || client.company.isDeleted)) {
+  if (
+    requireActive &&
+    (client.status !== 'ACTIVE' || client.company.status !== 'ACTIVE' || client.company.isDeleted)
+  ) {
     throw new BadRequestError('Activate the client and company before inviting client users.');
   }
   return client;
@@ -57,25 +60,32 @@ const validatePermissions = (permissions, { allowEmpty = false } = {}) => {
   if (invalid) throw new BadRequestError(`Unsupported client portal permission: ${invalid}`);
   const uniquePermissions = [...new Set(permissions)];
   if (
-    (
-      uniquePermissions.includes('clientportal.candidates.create') ||
+    (uniquePermissions.includes('clientportal.candidates.create') ||
       uniquePermissions.includes('clientportal.candidates.update') ||
       uniquePermissions.includes('clientportal.candidates.invite') ||
       uniquePermissions.includes('clientportal.candidates.portal.manage') ||
-      uniquePermissions.includes('clientportal.candidates.pdf.download')
-    ) &&
+      uniquePermissions.includes('clientportal.candidates.pdf.download')) &&
     !uniquePermissions.includes('clientportal.candidates.view')
   ) {
-    throw new BadRequestError('Candidate create/update/invite/portal management access also requires view candidates permission.');
+    throw new BadRequestError(
+      'Candidate create/update/invite/portal management access also requires view candidates permission.',
+    );
   }
-  if (uniquePermissions.includes('clientportal.subclients.manage') && !uniquePermissions.includes('clientportal.subclients.view')) {
-    throw new BadRequestError('Subclient management access also requires view subclients permission.');
+  if (
+    uniquePermissions.includes('clientportal.subclients.manage') &&
+    !uniquePermissions.includes('clientportal.subclients.view')
+  ) {
+    throw new BadRequestError(
+      'Subclient management access also requires view subclients permission.',
+    );
   }
   if (
     uniquePermissions.includes('clientportal.reports.download') &&
     !uniquePermissions.includes('clientportal.reports.view')
   ) {
-    throw new BadRequestError('Report download access also requires view completed reports permission.');
+    throw new BadRequestError(
+      'Report download access also requires view completed reports permission.',
+    );
   }
   return uniquePermissions;
 };
@@ -99,11 +109,13 @@ const invite = async ({ clientId, companyId, payload }) => {
   }
 
   const role = await prisma.role.findFirst({ where: { companyId: null, isClientUser: true } });
-  if (!role) throw new BadRequestError('Client portal access is not configured yet. Restart the backend after applying migrations.');
+  if (!role)
+    throw new BadRequestError(
+      'Client portal access is not configured yet. Restart the backend after applying migrations.',
+    );
 
-  const initialPassword = accountMethod === 'PASSWORD'
-    ? payload.password
-    : crypto.randomBytes(48).toString('base64url');
+  const initialPassword =
+    accountMethod === 'PASSWORD' ? payload.password : crypto.randomBytes(48).toString('base64url');
   const passwordHash = await hashPassword(initialPassword);
   const user = await prisma.user.create({
     data: {
@@ -154,7 +166,10 @@ const update = async ({ clientId, companyId, userId, payload }) => {
   if (payload.email !== undefined) {
     const email = payload.email.trim().toLowerCase();
     if (email !== existing.email.toLowerCase()) {
-      const conflictingUser = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+      const conflictingUser = await prisma.user.findUnique({
+        where: { email },
+        select: { id: true },
+      });
       if (conflictingUser && conflictingUser.id !== userId) {
         throw new ConflictError('An account with this email already exists.');
       }
@@ -169,7 +184,8 @@ const update = async ({ clientId, companyId, userId, payload }) => {
     data.clientPermissions = validatePermissions(payload.permissions, { allowEmpty: true });
   }
   if (payload.status !== undefined) data.status = payload.status;
-  if (Object.keys(data).length === 0) throw new BadRequestError('No client portal user fields to update.');
+  if (Object.keys(data).length === 0)
+    throw new BadRequestError('No client portal user fields to update.');
 
   let user;
   try {

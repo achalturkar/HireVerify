@@ -20,7 +20,7 @@ export interface ChangePasswordPayload {
 
 export async function changePassword(
   payload: ChangePasswordPayload,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<void> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
 

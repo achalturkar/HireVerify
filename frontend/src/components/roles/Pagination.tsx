@@ -26,7 +26,10 @@ export function Pagination({ page, limit, total, onPageChange }: PaginationProps
         >
           Prev
         </button>
-        <span className="text-[12.5px] text-[var(--muted)] px-2" style={{ fontFamily: 'var(--font-mono)' }}>
+        <span
+          className="text-[12.5px] text-[var(--muted)] px-2"
+          style={{ fontFamily: 'var(--font-mono)' }}
+        >
           Page {page} of {totalPages}
         </span>
         <button

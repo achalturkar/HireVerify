@@ -19,7 +19,7 @@ export async function getPlatformBranding(): Promise<PlatformBranding> {
 
 export async function updatePlatformBranding(
   primaryColor: string,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<PlatformBranding> {
   const response = await fetch(`${API_BASE}/platform/branding`, {
     method: 'PUT',

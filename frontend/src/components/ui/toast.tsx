@@ -47,10 +47,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           >
             {icons[toast.tone]}
             <div className="flex-1">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{toast.title}</p>
-              {toast.description && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{toast.description}</p>}
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                {toast.title}
+              </p>
+              {toast.description && (
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {toast.description}
+                </p>
+              )}
             </div>
-            <button onClick={() => dismiss(toast.id)} className="text-slate-400 hover:text-slate-600" aria-label="Dismiss">
+            <button
+              onClick={() => dismiss(toast.id)}
+              className="text-slate-400 hover:text-slate-600"
+              aria-label="Dismiss"
+            >
               <X className="h-4 w-4" />
             </button>
           </div>

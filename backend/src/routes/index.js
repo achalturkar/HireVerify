@@ -51,7 +51,6 @@ router.use('/client-portal', clientPortalRoutes);
 router.use('/subclient-portal', subclientPortalRoutes);
 router.use('/client-requests', clientRequestRoutes);
 
-
 // NEW
 router.use('/contact', contactRoutes);
 

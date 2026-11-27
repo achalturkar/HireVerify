@@ -3,7 +3,11 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { candidatePortalFileUrl } from '@/src/lib/candidate-portal-forms';
-import { candidateDocumentDisplayName, candidateDocumentReviewClass, candidateDocumentReviewLabel } from '@/src/lib/candidate-document-display';
+import {
+  candidateDocumentDisplayName,
+  candidateDocumentReviewClass,
+  candidateDocumentReviewLabel,
+} from '@/src/lib/candidate-document-display';
 
 type FieldDefinition = { key: string; label: string };
 type SectionDefinition = { title: string; fields: FieldDefinition[] };
@@ -136,7 +140,10 @@ function displayValue(value: unknown, key: string, revealIdentity: boolean): str
     if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   }
   if (['gender', 'maritalStatus', 'employmentType'].includes(key)) {
-    return text.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+    return text
+      .replaceAll('_', ' ')
+      .toLowerCase()
+      .replace(/^\w/, (letter) => letter.toUpperCase());
   }
   return text;
 }
@@ -150,9 +157,16 @@ function fieldRows(
     .map(({ key, label }) => ({ key, label, value: values.get(key) }))
     .filter(({ value }) => isFilled(value))
     .map(({ key, label, value }) => (
-      <div key={key} className={key.endsWith('Address') || key === 'candidateNotes' ? 'sm:col-span-2 lg:col-span-3' : ''}>
+      <div
+        key={key}
+        className={
+          key.endsWith('Address') || key === 'candidateNotes' ? 'sm:col-span-2 lg:col-span-3' : ''
+        }
+      >
         <dt className="text-xs font-medium text-[var(--muted)]">{label}</dt>
-        <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{displayValue(value, key, revealIdentity)}</dd>
+        <dd className="mt-1 whitespace-pre-wrap break-words text-sm">
+          {displayValue(value, key, revealIdentity)}
+        </dd>
       </div>
     ));
 }
@@ -162,20 +176,31 @@ function recordValues(value: unknown): Map<string, unknown> | null {
   return new Map<string, unknown>(Object.entries(value));
 }
 
-function additionalFields(values: Map<string, unknown>, knownKeys: Set<string>, excludedKeys: Set<string> = new Set()): FieldDefinition[] {
+function additionalFields(
+  values: Map<string, unknown>,
+  knownKeys: Set<string>,
+  excludedKeys: Set<string> = new Set(),
+): FieldDefinition[] {
   return Array.from(values.keys())
     .filter((key) => !knownKeys.has(key) && !excludedKeys.has(key) && isFilled(values.get(key)))
     .map((key) => ({
       key,
-      label: key.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase()),
+      label: key
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replaceAll('_', ' ')
+        .replace(/^./, (character) => character.toUpperCase()),
     }));
 }
 
 export default function CandidateSubmittedDetails({ candidate }: { candidate: object }) {
   const [revealIdentity, setRevealIdentity] = useState(false);
   const values = new Map<string, unknown>(Object.entries(candidate));
-  const educationRecords = Array.isArray(values.get('educationHistory')) ? values.get('educationHistory') as unknown[] : [];
-  const employmentRecords = Array.isArray(values.get('employmentHistory')) ? values.get('employmentHistory') as unknown[] : [];
+  const educationRecords = Array.isArray(values.get('educationHistory'))
+    ? (values.get('educationHistory') as unknown[])
+    : [];
+  const employmentRecords = Array.isArray(values.get('employmentHistory'))
+    ? (values.get('employmentHistory') as unknown[])
+    : [];
   const isFresher = employmentRecords.some((record) => {
     const fields = recordValues(record);
     return fields?.get('isCurrent') === true && fields.get('isFresher') === true;
@@ -183,12 +208,34 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
   const populatedSections = sections
     .map((section) => ({ ...section, rows: fieldRows(values, section.fields, revealIdentity) }))
     .filter((section) => section.rows.length > 0);
-  const knownCandidateKeys = new Set(sections.flatMap((section) => section.fields.map((field) => field.key)));
+  const knownCandidateKeys = new Set(
+    sections.flatMap((section) => section.fields.map((field) => field.key)),
+  );
   const excludedCandidateKeys = new Set([
-    'id', 'companyId', 'clientId', 'subclientId', 'createdById', 'updatedById', 'createdAt', 'updatedAt',
-    'candidateCode', 'status', 'isDeleted', 'deletedAt', 'documents', 'consents', 'portalInvitation',
-    'client', 'company', 'subclient', 'bgvCases', 'bgvCaseCount', 'portalLinkExpiryDays',
-    'educationHistory', 'employmentHistory', 'addressVerificationLocations',
+    'id',
+    'companyId',
+    'clientId',
+    'subclientId',
+    'createdById',
+    'updatedById',
+    'createdAt',
+    'updatedAt',
+    'candidateCode',
+    'status',
+    'isDeleted',
+    'deletedAt',
+    'documents',
+    'consents',
+    'portalInvitation',
+    'client',
+    'company',
+    'subclient',
+    'bgvCases',
+    'bgvCaseCount',
+    'portalLinkExpiryDays',
+    'educationHistory',
+    'employmentHistory',
+    'addressVerificationLocations',
   ]);
   const extraCandidateFields = additionalFields(values, knownCandidateKeys, excludedCandidateKeys);
   const populatedEducation = educationRecords
@@ -197,7 +244,15 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
     .map((record) => ({
       record,
       rows: fieldRows(record, educationFields, revealIdentity),
-      extraRows: fieldRows(record, additionalFields(record, new Set(educationFields.map((field) => field.key)), new Set(['id'])), revealIdentity),
+      extraRows: fieldRows(
+        record,
+        additionalFields(
+          record,
+          new Set(educationFields.map((field) => field.key)),
+          new Set(['id']),
+        ),
+        revealIdentity,
+      ),
     }))
     .filter(({ rows, extraRows }) => rows.length > 0 || extraRows.length > 0);
   const populatedEmployment = employmentRecords
@@ -209,25 +264,54 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
       rows: fieldRows(record, employmentFields, revealIdentity),
       extraRows: fieldRows(
         record,
-        additionalFields(record, new Set(employmentFields.map((field) => field.key)), new Set(['id', 'isCurrent', 'isFresher'])),
+        additionalFields(
+          record,
+          new Set(employmentFields.map((field) => field.key)),
+          new Set(['id', 'isCurrent', 'isFresher']),
+        ),
         revealIdentity,
       ),
     }))
-    .filter(({ rows, extraRows, record }) => rows.length > 0 || extraRows.length > 0 || (record.get('isCurrent') === true && record.get('isFresher') === true));
+    .filter(
+      ({ rows, extraRows, record }) =>
+        rows.length > 0 ||
+        extraRows.length > 0 ||
+        (record.get('isCurrent') === true && record.get('isFresher') === true),
+    );
   const documentRecords = values.get('documents');
   const documents = Array.isArray(documentRecords)
-    ? documentRecords.map(recordValues).filter((record): record is Map<string, unknown> => record !== null)
+    ? documentRecords
+        .map(recordValues)
+        .filter((record): record is Map<string, unknown> => record !== null)
     : [];
 
-  if (!populatedSections.length && !populatedEducation.length && !populatedEmployment.length && !extraCandidateFields.length && !documents.length) {
-    return <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--muted)]">The candidate has not submitted profile details yet.</p>;
+  if (
+    !populatedSections.length &&
+    !populatedEducation.length &&
+    !populatedEmployment.length &&
+    !extraCandidateFields.length &&
+    !documents.length
+  ) {
+    return (
+      <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--muted)]">
+        The candidate has not submitted profile details yet.
+      </p>
+    );
   }
 
   return (
     <div className="space-y-5">
-      {sections.some((section) => section.title === 'Identity details' && fieldRows(values, section.fields, false).length > 0) && (
+      {sections.some(
+        (section) =>
+          section.title === 'Identity details' &&
+          fieldRows(values, section.fields, false).length > 0,
+      ) && (
         <div className="flex justify-end">
-          <button type="button" onClick={() => setRevealIdentity((current) => !current)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => setRevealIdentity((current) => !current)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+          >
             {revealIdentity ? <EyeOff size={14} /> : <Eye size={14} />}
             {revealIdentity ? 'Hide identity numbers' : 'Reveal identity numbers'}
           </button>
@@ -252,8 +336,15 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
           <h3 className="mb-4 text-sm font-semibold">Education history</h3>
           <div className="space-y-4">
             {populatedEducation.map(({ record, rows, extraRows }, index) => (
-              <dl key={`education-${index}`} className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="sm:col-span-2 lg:col-span-3"><h4 className="text-xs font-semibold">{String(record.get('qualification') || `Education record ${index + 1}`)}</h4></div>
+              <dl
+                key={`education-${index}`}
+                className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <h4 className="text-xs font-semibold">
+                    {String(record.get('qualification') || `Education record ${index + 1}`)}
+                  </h4>
+                </div>
                 {rows}
                 {extraRows}
               </dl>
@@ -264,11 +355,24 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
       {(populatedEmployment.length > 0 || isFresher) && (
         <section className="rounded-xl border border-[var(--border)] p-4">
           <h3 className="mb-2 text-sm font-semibold">Employment history</h3>
-          {isFresher && <p className="mb-4 text-xs text-[var(--muted)]">Candidate marked as a fresher; past employment details are not requested.</p>}
+          {isFresher && (
+            <p className="mb-4 text-xs text-[var(--muted)]">
+              Candidate marked as a fresher; past employment details are not requested.
+            </p>
+          )}
           <div className="space-y-4">
             {populatedEmployment.map(({ record, rows, extraRows }, index) => (
-              <dl key={`employment-${index}`} className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="sm:col-span-2 lg:col-span-3"><h4 className="text-xs font-semibold">{record.get('isCurrent') ? 'Current employment' : String(record.get('employerName') || `Past employment ${index}`)}</h4></div>
+              <dl
+                key={`employment-${index}`}
+                className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <h4 className="text-xs font-semibold">
+                    {record.get('isCurrent')
+                      ? 'Current employment'
+                      : String(record.get('employerName') || `Past employment ${index}`)}
+                  </h4>
+                </div>
                 {rows}
                 {record.get('isCurrent') === true && record.get('isFresher') === true && (
                   <div>
@@ -293,22 +397,38 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
               const documentNumber = document.get('documentNumber');
               const verificationStatus = String(document.get('verificationStatus') || 'PENDING');
               const displayName = candidateDocumentDisplayName(
-                { documentType, documentNumber: typeof documentNumber === 'string' ? documentNumber : null },
+                {
+                  documentType,
+                  documentNumber: typeof documentNumber === 'string' ? documentNumber : null,
+                },
                 candidate as Parameters<typeof candidateDocumentDisplayName>[1],
               );
               return (
-                <li key={String(document.get('id') || `${documentType}-${index}`)} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <li
+                  key={String(document.get('id') || `${documentType}-${index}`)}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                >
                   <div>
                     <p className="font-medium">{displayName}</p>
                     <p className="mt-0.5 text-xs text-[var(--muted)]">
                       {String(fileName || 'File name unavailable')}
-                      {isFilled(document.get('uploadedAt')) && ` · Uploaded ${String(document.get('uploadedAt')).slice(0, 10)}`}
+                      {isFilled(document.get('uploadedAt')) &&
+                        ` · Uploaded ${String(document.get('uploadedAt')).slice(0, 10)}`}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(verificationStatus)}`}>{candidateDocumentReviewLabel(verificationStatus)}</span>
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(verificationStatus)}`}
+                    >
+                      {candidateDocumentReviewLabel(verificationStatus)}
+                    </span>
                     {typeof fileUrl === 'string' && fileUrl && (
-                      <a href={candidatePortalFileUrl(fileUrl)} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[var(--primary)] hover:underline">
+                      <a
+                        href={candidatePortalFileUrl(fileUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                      >
                         Open file
                       </a>
                     )}

@@ -10,10 +10,15 @@ const { BadRequestError } = require('../../utils/errors');
 const v = require('./platform-locations.validator');
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 }, fileFilter: (_req, file, callback) => {
-  if (!file.originalname.toLowerCase().endsWith('.csv')) return callback(new BadRequestError('Upload a .csv file.'));
-  return callback(null, true);
-} });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    if (!file.originalname.toLowerCase().endsWith('.csv'))
+      return callback(new BadRequestError('Upload a .csv file.'));
+    return callback(null, true);
+  },
+});
 const superAdmin = [authenticate, requireRole({ superAdmin: true })];
 
 router.get('/', controller.list);

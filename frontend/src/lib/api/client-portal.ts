@@ -6,7 +6,9 @@ const API_BASE = process.env.NEXT_PUBLIC_API ?? '/api/v1';
 const CLIENT_PORTAL_SCOPE_KEY = 'hireverify_client_portal_scope';
 
 export function getClientPortalScope() {
-  return typeof window === 'undefined' ? null : window.sessionStorage.getItem(CLIENT_PORTAL_SCOPE_KEY);
+  return typeof window === 'undefined'
+    ? null
+    : window.sessionStorage.getItem(CLIENT_PORTAL_SCOPE_KEY);
 }
 
 export function setClientPortalScope(clientId: string | null) {
@@ -37,7 +39,11 @@ export interface PortalCandidate {
   status: string;
   detailsSubmitted?: boolean;
   createdAt: string;
-  subclient: (Pick<PortalSubclient, 'id' | 'name' | 'clientCode'> & { candidateFormConfig?: CandidateFormConfig }) | null;
+  subclient:
+    | (Pick<PortalSubclient, 'id' | 'name' | 'clientCode'> & {
+        candidateFormConfig?: CandidateFormConfig;
+      })
+    | null;
 }
 
 export interface PortalSubclient {
@@ -129,9 +135,23 @@ export interface PortalCandidateDetail extends PortalCandidate {
   }[];
   currentAddress: string | null;
   permanentAddress: string | null;
-  documents: { id: string; documentType: string; documentNumber: string | null; fileName: string; fileUrl: string; verificationStatus: string; uploadedAt: string }[];
+  documents: {
+    id: string;
+    documentType: string;
+    documentNumber: string | null;
+    fileName: string;
+    fileUrl: string;
+    verificationStatus: string;
+    uploadedAt: string;
+  }[];
   bgvCases: PortalCase[];
-  portalInvitation: { activatedAt: string | null; lastSentAt: string | null; expiresAt: string; revokedAt: string | null; reminderCount: number } | null;
+  portalInvitation: {
+    activatedAt: string | null;
+    lastSentAt: string | null;
+    expiresAt: string;
+    revokedAt: string | null;
+    reminderCount: number;
+  } | null;
   intakeProgress: {
     pending: { key: string; label: string; type: string }[];
     pendingCount: number;
@@ -161,12 +181,27 @@ export interface PortalCase {
   completedAt: string | null;
   createdAt: string;
   updatedAt?: string;
-  candidate: { fullName: string; firstName: string; middleName: string | null; lastName: string; candidateCode: string };
+  candidate: {
+    fullName: string;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    candidateCode: string;
+  };
 }
 
 export interface PortalCaseDetail extends PortalCase {
   updatedAt: string;
-  checks: { id: string; type: string; label: string; status: string; result: string | null; startedAt: string | null; completedAt: string | null; remarks: string | null }[];
+  checks: {
+    id: string;
+    type: string;
+    label: string;
+    status: string;
+    result: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    remarks: string | null;
+  }[];
 }
 
 export interface PortalReport {
@@ -175,7 +210,13 @@ export interface PortalReport {
   completedAt: string | null;
   verificationStatuses: string[];
   reportVerificationStatus: string;
-  candidate: { fullName: string; firstName: string; middleName: string | null; lastName: string; candidateCode: string };
+  candidate: {
+    fullName: string;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    candidateCode: string;
+  };
 }
 
 export interface PortalPage<T> {
@@ -188,7 +229,13 @@ export interface PortalDashboardSummary {
   period: 'monthly' | 'yearly';
   year: number;
   supportContact: { email: string | null; phone: string | null } | null;
-  permissions: { candidates: boolean; cases: boolean; reports: boolean; invoices: boolean; subclients: boolean };
+  permissions: {
+    candidates: boolean;
+    cases: boolean;
+    reports: boolean;
+    invoices: boolean;
+    subclients: boolean;
+  };
   counts: {
     candidates: number | null;
     cases: number | null;
@@ -198,7 +245,14 @@ export interface PortalDashboardSummary {
     invoices: number | null;
     subclients: number | null;
   };
-  monthlyActivity: { key: string; month: string; candidates?: number; cases?: number; reports?: number; invoices?: number }[];
+  monthlyActivity: {
+    key: string;
+    month: string;
+    candidates?: number;
+    cases?: number;
+    reports?: number;
+    invoices?: number;
+  }[];
   financialActivity: {
     key: string;
     label: string;
@@ -229,7 +283,10 @@ export interface PortalDashboardSummary {
     completedAt: string;
     candidate: PortalCase['candidate'];
   }[];
-  recentInvoices: Pick<PortalInvoice, 'id' | 'invoiceNumber' | 'status' | 'invoiceDate' | 'currency' | 'total'>[];
+  recentInvoices: Pick<
+    PortalInvoice,
+    'id' | 'invoiceNumber' | 'status' | 'invoiceDate' | 'currency' | 'total'
+  >[];
 }
 
 export interface PortalNotification {
@@ -269,7 +326,8 @@ export interface PortalInvoice {
 }
 
 export type ClientRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
-export type ClientRequestCategory = 'ACCOUNT' | 'CANDIDATE' | 'CASE' | 'REPORT' | 'INVOICE' | 'TECHNICAL_SUPPORT' | 'OTHER';
+export type ClientRequestCategory =
+  'ACCOUNT' | 'CANDIDATE' | 'CASE' | 'REPORT' | 'INVOICE' | 'TECHNICAL_SUPPORT' | 'OTHER';
 
 export interface ClientRequest {
   id: string;
@@ -293,13 +351,20 @@ export interface ClientRequestPage {
 }
 
 export class ClientPortalApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
     super(message);
     this.name = 'ClientPortalApiError';
   }
 }
 
-async function requestClientRequests<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
+async function requestClientRequests<T>(
+  path: string,
+  token: string | null,
+  init: RequestInit = {},
+): Promise<T> {
   try {
     const body = await authFetch(`/client-requests${path}`, token, init);
     return body?.data as T;
@@ -342,11 +407,7 @@ export async function updateClientRequest(
   });
 }
 
-async function request<T>(
-  path: string,
-  token: string | null,
-  init: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}/client-portal${path}`, {
     ...init,
     headers: {
@@ -358,15 +419,21 @@ async function request<T>(
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.success === false) {
-    const message = typeof body?.message === 'string'
-      ? body.message
-      : body?.message?.message ?? `Request failed (${response.status})`;
+    const message =
+      typeof body?.message === 'string'
+        ? body.message
+        : (body?.message?.message ?? `Request failed (${response.status})`);
     throw new ClientPortalApiError(message, response.status);
   }
   return body?.data as T;
 }
 
-async function list<T>(path: string, page: number, token: string | null, filters: PortalListFilters = {}): Promise<PortalPage<T>> {
+async function list<T>(
+  path: string,
+  page: number,
+  token: string | null,
+  filters: PortalListFilters = {},
+): Promise<PortalPage<T>> {
   const query = new URLSearchParams({ page: String(page), limit: '20' });
   Object.entries(filters).forEach(([key, value]) => {
     if (value) query.set(key, value);
@@ -388,7 +455,10 @@ export async function getPortalDashboard(
   year = new Date().getFullYear(),
 ): Promise<PortalDashboardSummary> {
   const query = new URLSearchParams({ period, year: String(year) });
-  const result = await request<{ data: PortalDashboardSummary }>(`/dashboard?${query.toString()}`, token);
+  const result = await request<{ data: PortalDashboardSummary }>(
+    `/dashboard?${query.toString()}`,
+    token,
+  );
   return result.data;
 }
 
@@ -397,10 +467,15 @@ export async function getPortalNotifications(token: string | null): Promise<Port
   return result.data;
 }
 
-export const listPortalCandidates = (page: number, token: string | null, filters?: PortalListFilters) =>
-  list<PortalCandidate>('/candidates', page, token, filters);
+export const listPortalCandidates = (
+  page: number,
+  token: string | null,
+  filters?: PortalListFilters,
+) => list<PortalCandidate>('/candidates', page, token, filters);
 
-export async function getPortalCandidateFormConfig(token: string | null): Promise<CandidateFormConfig> {
+export async function getPortalCandidateFormConfig(
+  token: string | null,
+): Promise<CandidateFormConfig> {
   const result = await request<{ data: CandidateFormConfig }>('/candidate-form-config', token);
   return result.data;
 }
@@ -410,7 +485,11 @@ export async function listPortalSubclients(token: string | null): Promise<Portal
   return result.data;
 }
 
-export async function createPortalSubclient(payload: Pick<PortalSubclient, 'name' | 'clientCode' | 'serviceRates' | 'packageRate'> & Partial<Pick<PortalSubclient, 'contactName' | 'contactEmail' | 'contactPhone'>>, token: string | null): Promise<PortalSubclient> {
+export async function createPortalSubclient(
+  payload: Pick<PortalSubclient, 'name' | 'clientCode' | 'serviceRates' | 'packageRate'> &
+    Partial<Pick<PortalSubclient, 'contactName' | 'contactEmail' | 'contactPhone'>>,
+  token: string | null,
+): Promise<PortalSubclient> {
   const result = await request<{ data: PortalSubclient }>('/subclients', token, {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -418,7 +497,15 @@ export async function createPortalSubclient(payload: Pick<PortalSubclient, 'name
   return result.data;
 }
 
-export async function updatePortalSubclient(id: string, payload: Pick<PortalSubclient, 'name' | 'clientCode' | 'serviceRates' | 'packageRate' | 'status'> & Partial<Pick<PortalSubclient, 'contactName' | 'contactEmail' | 'contactPhone'>>, token: string | null): Promise<PortalSubclient> {
+export async function updatePortalSubclient(
+  id: string,
+  payload: Pick<
+    PortalSubclient,
+    'name' | 'clientCode' | 'serviceRates' | 'packageRate' | 'status'
+  > &
+    Partial<Pick<PortalSubclient, 'contactName' | 'contactEmail' | 'contactPhone'>>,
+  token: string | null,
+): Promise<PortalSubclient> {
   const result = await request<{ data: PortalSubclient }>(`/subclients/${id}`, token, {
     method: 'PUT',
     body: JSON.stringify(payload),
@@ -426,20 +513,36 @@ export async function updatePortalSubclient(id: string, payload: Pick<PortalSubc
   return result.data;
 }
 
-export async function listSubclientPortalUsers(subclientId: string, token: string | null): Promise<SubclientPortalUser[]> {
-  const result = await request<{ data: SubclientPortalUser[] }>(`/subclients/${subclientId}/users`, token);
+export async function listSubclientPortalUsers(
+  subclientId: string,
+  token: string | null,
+): Promise<SubclientPortalUser[]> {
+  const result = await request<{ data: SubclientPortalUser[] }>(
+    `/subclients/${subclientId}/users`,
+    token,
+  );
   return result.data;
 }
 
 export async function inviteSubclientPortalUser(
   subclientId: string,
-  payload: { firstName: string; lastName: string; email: string; accountMethod: 'INVITATION' | 'PASSWORD'; password?: string },
+  payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    accountMethod: 'INVITATION' | 'PASSWORD';
+    password?: string;
+  },
   token: string | null,
 ): Promise<SubclientPortalUser> {
-  const result = await request<{ data: SubclientPortalUser }>(`/subclients/${subclientId}/users`, token, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  const result = await request<{ data: SubclientPortalUser }>(
+    `/subclients/${subclientId}/users`,
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
   return result.data;
 }
 
@@ -449,52 +552,89 @@ export async function updateSubclientPortalUser(
   status: 'ACTIVE' | 'INACTIVE',
   token: string | null,
 ): Promise<SubclientPortalUser> {
-  const result = await request<{ data: SubclientPortalUser }>(`/subclients/${subclientId}/users/${userId}`, token, {
-    method: 'PATCH',
-    body: JSON.stringify({ status }),
-  });
+  const result = await request<{ data: SubclientPortalUser }>(
+    `/subclients/${subclientId}/users/${userId}`,
+    token,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    },
+  );
   return result.data;
 }
 
-export async function getPortalCandidate(id: string, token: string | null): Promise<PortalCandidateDetail> {
+export async function getPortalCandidate(
+  id: string,
+  token: string | null,
+): Promise<PortalCandidateDetail> {
   const result = await request<{ data: PortalCandidateDetail }>(`/candidates/${id}`, token);
   return result.data;
 }
 
 export async function downloadPortalCandidatePdf(id: string, token: string | null): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/client-portal/candidates/${id}/form-pdf${scopedPortalQuery()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const response = await fetch(
+    `${API_BASE}/client-portal/candidates/${id}/form-pdf${scopedPortalQuery()}`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const message = typeof body?.message === 'string'
-      ? body.message
-      : body?.message?.message ?? `Could not download candidate PDF (${response.status})`;
+    const message =
+      typeof body?.message === 'string'
+        ? body.message
+        : (body?.message?.message ?? `Could not download candidate PDF (${response.status})`);
     throw new ClientPortalApiError(message, response.status);
   }
   return response.blob();
 }
 
-export async function invitePortalCandidate(id: string, token: string | null): Promise<{ emailSent: boolean; url: string | null; expiresAt: string }> {
-  const result = await request<{ data: { emailSent: boolean; url: string | null; expiresAt: string } }>(`/candidates/${id}/invitation`, token, {
+export async function invitePortalCandidate(
+  id: string,
+  token: string | null,
+): Promise<{ emailSent: boolean; url: string | null; expiresAt: string }> {
+  const result = await request<{
+    data: { emailSent: boolean; url: string | null; expiresAt: string };
+  }>(`/candidates/${id}/invitation`, token, {
     method: 'POST',
     body: JSON.stringify({}),
   });
   return result.data;
 }
 
-export async function getPortalCandidateAccess(id: string, token: string | null): Promise<PortalCandidateAccess | null> {
-  const result = await request<{ data: PortalCandidateAccess | null }>(`/candidates/${id}/portal-access`, token);
+export async function getPortalCandidateAccess(
+  id: string,
+  token: string | null,
+): Promise<PortalCandidateAccess | null> {
+  const result = await request<{ data: PortalCandidateAccess | null }>(
+    `/candidates/${id}/portal-access`,
+    token,
+  );
   return result.data;
 }
 
-export async function remindPortalCandidate(id: string, token: string | null): Promise<{ emailSent: boolean; lastSentAt: string | null }> {
-  const result = await request<{ data: { emailSent: boolean; lastSentAt: string | null } }>(`/candidates/${id}/invitation/remind`, token, { method: 'POST' });
+export async function remindPortalCandidate(
+  id: string,
+  token: string | null,
+): Promise<{ emailSent: boolean; lastSentAt: string | null }> {
+  const result = await request<{ data: { emailSent: boolean; lastSentAt: string | null } }>(
+    `/candidates/${id}/invitation/remind`,
+    token,
+    { method: 'POST' },
+  );
   return result.data;
 }
 
-export async function setPortalCandidateAccess(id: string, locked: boolean, token: string | null): Promise<PortalCandidateAccess> {
-  const result = await request<{ data: PortalCandidateAccess }>(`/candidates/${id}/portal-access`, token, { method: 'PATCH', body: JSON.stringify({ locked }) });
+export async function setPortalCandidateAccess(
+  id: string,
+  locked: boolean,
+  token: string | null,
+): Promise<PortalCandidateAccess> {
+  const result = await request<{ data: PortalCandidateAccess }>(
+    `/candidates/${id}/portal-access`,
+    token,
+    { method: 'PATCH', body: JSON.stringify({ locked }) },
+  );
   return result.data;
 }
 
@@ -506,21 +646,31 @@ export async function getPortalCase(id: string, token: string | null): Promise<P
   return result.data;
 }
 
-export const listPortalReports = (page: number, token: string | null, filters?: PortalListFilters) =>
-  list<PortalReport>('/reports', page, token, filters);
+export const listPortalReports = (
+  page: number,
+  token: string | null,
+  filters?: PortalListFilters,
+) => list<PortalReport>('/reports', page, token, filters);
 
-export const listPortalInvoices = (page: number, token: string | null, filters?: PortalListFilters) =>
-  list<PortalInvoice>('/invoices', page, token, filters);
+export const listPortalInvoices = (
+  page: number,
+  token: string | null,
+  filters?: PortalListFilters,
+) => list<PortalInvoice>('/invoices', page, token, filters);
 
 export async function downloadPortalInvoice(id: string, token: string | null): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/client-portal/invoices/${id}/pdf${scopedPortalQuery()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const response = await fetch(
+    `${API_BASE}/client-portal/invoices/${id}/pdf${scopedPortalQuery()}`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const message = typeof body?.message === 'string'
-      ? body.message
-      : body?.message?.message ?? `Could not download invoice (${response.status})`;
+    const message =
+      typeof body?.message === 'string'
+        ? body.message
+        : (body?.message?.message ?? `Could not download invoice (${response.status})`);
     throw new ClientPortalApiError(message, response.status);
   }
   return response.blob();
@@ -540,19 +690,27 @@ export async function savePortalCandidate(
 }
 
 export async function downloadPortalReport(id: string, token: string | null): Promise<Blob> {
-  const response = await fetch(`${API_BASE}/client-portal/reports/${id}/download${scopedPortalQuery()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const response = await fetch(
+    `${API_BASE}/client-portal/reports/${id}/download${scopedPortalQuery()}`,
+    {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    },
+  );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const message = typeof body?.message === 'string'
-      ? body.message
-      : body?.message?.message ?? `Could not download report (${response.status})`;
+    const message =
+      typeof body?.message === 'string'
+        ? body.message
+        : (body?.message?.message ?? `Could not download report (${response.status})`);
     throw new ClientPortalApiError(message, response.status);
   }
   return response.blob();
 }
 
-export function hasPortalPermission(permissions: string[], permission: ClientPortalPermission, companyAdmin = false): boolean {
+export function hasPortalPermission(
+  permissions: string[],
+  permission: ClientPortalPermission,
+  companyAdmin = false,
+): boolean {
   return companyAdmin || permissions.includes(permission);
 }

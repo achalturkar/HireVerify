@@ -15,7 +15,8 @@ const list = async ({ companyId, includeInactive = false }) => {
 const create = async ({ companyId, name }) => {
   requireCompany(companyId);
   const normalizedName = name.trim();
-  if (await repo.findByName(companyId, normalizedName)) throw new ConflictError('A verifier with this name already exists.');
+  if (await repo.findByName(companyId, normalizedName))
+    throw new ConflictError('A verifier with this name already exists.');
   return repo.create({ companyId, name: normalizedName });
 };
 
@@ -26,7 +27,8 @@ const update = async ({ companyId, id, payload }) => {
   const data = {};
   if (payload.name !== undefined) {
     const name = payload.name.trim();
-    if (await repo.findByName(companyId, name, id)) throw new ConflictError('A verifier with this name already exists.');
+    if (await repo.findByName(companyId, name, id))
+      throw new ConflictError('A verifier with this name already exists.');
     data.name = name;
   }
   if (payload.isActive !== undefined) data.isActive = payload.isActive;

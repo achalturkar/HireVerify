@@ -1,125 +1,109 @@
 export interface Company {
+  id: string;
 
-    id: string;
+  name: string;
 
-    name: string;
+  slug: string;
 
-    slug: string;
+  status: string;
 
-    status: string;
-
-    primaryColor: string | null;
-        logoUrl: string | null;
-
+  primaryColor: string | null;
+  logoUrl: string | null;
 }
 
 export interface Role {
+  id: string;
 
-    id: string;
+  name: string;
 
-    name: string;
+  isSuperAdmin: boolean;
 
-    isSuperAdmin: boolean;
-
-    isCompanyAdmin: boolean;
-    isClientUser: boolean;
-
+  isCompanyAdmin: boolean;
+  isClientUser: boolean;
 }
 
 export interface User {
+  id: string;
 
+  email: string;
+
+  firstName: string;
+
+  lastName: string;
+
+  phone: string | null;
+
+  companyId: string | null;
+  clientId: string | null;
+  client: {
     id: string;
+    name: string;
+    logoUrl: string | null;
+    parentClientId?: string | null;
+    clientCode?: string;
+    website?: string | null;
+    industry?: string | null;
+    contactName?: string | null;
+    contactEmail?: string | null;
+    contactPhone?: string | null;
+    supportEmail?: string | null;
+    supportPhone?: string | null;
+    addressLine1?: string | null;
+    addressLine2?: string | null;
+    city?: string | null;
+    state?: string | null;
+    country?: string | null;
+    postalCode?: string | null;
+  } | null;
 
-    email: string;
+  company: Company | null;
 
-    firstName: string;
+  role: Role;
 
-    lastName: string;
+  permissions: string[];
 
-    phone: string | null;
+  status: string;
 
-    companyId: string | null;
-    clientId: string | null;
-    client: {
-        id: string;
-        name: string;
-        logoUrl: string | null;
-        parentClientId?: string | null;
-        clientCode?: string;
-        website?: string | null;
-        industry?: string | null;
-        contactName?: string | null;
-        contactEmail?: string | null;
-        contactPhone?: string | null;
-        supportEmail?: string | null;
-        supportPhone?: string | null;
-        addressLine1?: string | null;
-        addressLine2?: string | null;
-        city?: string | null;
-        state?: string | null;
-        country?: string | null;
-        postalCode?: string | null;
-    } | null;
+  mustChangePassword: boolean;
 
-    company: Company | null;
-
-    role: Role;
-
-    permissions: string[];
-
-    status: string;
-
-    mustChangePassword: boolean;
-
-    lastLoginAt: string | null;
-
+  lastLoginAt: string | null;
 }
 
 export interface LoginSession {
+  user: User;
 
-    user: User;
+  accessToken: string;
 
-    accessToken: string;
-
-    refreshToken: string;
-    refreshExpiresAt?: string;
-    impersonation?: {
-        sessionId: string;
-        companyId: string;
-        expiresAt: string;
-        actorName: string;
-    };
-
+  refreshToken: string;
+  refreshExpiresAt?: string;
+  impersonation?: {
+    sessionId: string;
+    companyId: string;
+    expiresAt: string;
+    actorName: string;
+  };
 }
 
 export interface LoginResponse {
+  success: boolean;
 
-    success: boolean;
+  message: string;
 
+  data: {
     message: string;
 
-    data: {
-
-        message: string;
-
-        data: LoginSession;
-
-    };
-
+    data: LoginSession;
+  };
 }
 
 export interface MeResponse {
+  success: boolean;
 
-    success: boolean;
+  message: string;
 
+  data: {
     message: string;
 
-    data: {
-
-        message: string;
-
-        data: User;
-
-    };
-
+    data: User;
+  };
 }

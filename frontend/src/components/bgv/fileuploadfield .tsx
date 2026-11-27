@@ -11,7 +11,12 @@ interface Props {
   onUpload: (file: File) => Promise<void>;
 }
 
-export default function FileUploadField({ label = 'Attachment', documents, disabled, onUpload }: Props) {
+export default function FileUploadField({
+  label = 'Attachment',
+  documents,
+  disabled,
+  onUpload,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -58,7 +63,13 @@ export default function FileUploadField({ label = 'Attachment', documents, disab
         >
           <UploadCloud size={14} /> {uploading ? 'Uploading…' : 'Upload File'}
         </button>
-        <input ref={inputRef} type="file" className="hidden" onChange={handleChange} disabled={disabled} />
+        <input
+          ref={inputRef}
+          type="file"
+          className="hidden"
+          onChange={handleChange}
+          disabled={disabled}
+        />
       </div>
     </div>
   );

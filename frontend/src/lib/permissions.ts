@@ -11,7 +11,7 @@ import {
   Folder,
   ReceiptText,
   UserRound,
-} from 'lucide-react'
+} from 'lucide-react';
 
 export interface MenuItem {
   key: string;
@@ -51,7 +51,16 @@ const MODULE_ALIASES: Record<string, string> = {
 // Modules listed here (if present) are pinned to the top of the
 // Administration section, in this order. Anything else found in the user's
 // permissions is appended afterwards, alphabetically.
-const PRIORITY_ORDER = ['company', 'client', 'candidate', 'user', 'role', 'permission', 'invoice', 'auditlog'];
+const PRIORITY_ORDER = [
+  'company',
+  'client',
+  'candidate',
+  'user',
+  'role',
+  'permission',
+  'invoice',
+  'auditlog',
+];
 
 function normalizeModule(rawModule: string): string {
   const normalized = rawModule.toLowerCase().replace(/[^a-z0-9]/g, '');

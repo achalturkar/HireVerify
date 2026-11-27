@@ -29,13 +29,21 @@ const documentUpload = multer({
     const extension = path.extname(file.originalname).toLowerCase();
     const mimeType = file.mimetype.toLowerCase();
     const genericMime = mimeType === 'application/octet-stream';
-    const validType = (extension === '.pdf' && (mimeType === 'application/pdf' || genericMime))
-      || (extension === '.doc' && (mimeType === 'application/msword' || mimeType === 'application/vnd.ms-word' || genericMime))
-      || (extension === '.docx' && (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || genericMime))
-      || (['.jpg', '.jpeg'].includes(extension) && (mimeType === 'image/jpeg' || genericMime))
-      || (extension === '.png' && (mimeType === 'image/png' || genericMime));
+    const validType =
+      (extension === '.pdf' && (mimeType === 'application/pdf' || genericMime)) ||
+      (extension === '.doc' &&
+        (mimeType === 'application/msword' ||
+          mimeType === 'application/vnd.ms-word' ||
+          genericMime)) ||
+      (extension === '.docx' &&
+        (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+          genericMime)) ||
+      (['.jpg', '.jpeg'].includes(extension) && (mimeType === 'image/jpeg' || genericMime)) ||
+      (extension === '.png' && (mimeType === 'image/png' || genericMime));
     if (!validType) {
-      return cb(new BadRequestError('Use a PDF, DOC, DOCX, JPG, or PNG file with a matching extension.'));
+      return cb(
+        new BadRequestError('Use a PDF, DOC, DOCX, JPG, or PNG file with a matching extension.'),
+      );
     }
     return cb(null, true);
   },
@@ -43,7 +51,11 @@ const documentUpload = multer({
 const uploadCandidateDocument = (req, res, next) => {
   documentUpload.single('file')(req, res, (error) => {
     if (error instanceof multer.MulterError) {
-      return next(new BadRequestError(error.code === 'LIMIT_FILE_SIZE' ? 'Documents must be 10 MB or smaller.' : error.message));
+      return next(
+        new BadRequestError(
+          error.code === 'LIMIT_FILE_SIZE' ? 'Documents must be 10 MB or smaller.' : error.message,
+        ),
+      );
     }
     if (error) return next(error);
     next();
@@ -51,12 +63,48 @@ const uploadCandidateDocument = (req, res, next) => {
 };
 
 const router = express.Router();
-router.post('/invitations/:candidateId', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.update'), controller.issue);
-router.post('/invitations/:candidateId/extend', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.update'), controller.extend);
-router.post('/invitations/:candidateId/remind', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.update'), controller.remind);
-router.get('/invitations/:candidateId/status', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.view'), controller.status);
-router.patch('/invitations/:candidateId/lock', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.update'), controller.lock);
-router.post('/invitations/:candidateId/unlock-for-corrections', authenticate, requireRole({ companyAdmin: true }), authorize('candidate.update'), controller.unlockForCorrections);
+router.post(
+  '/invitations/:candidateId',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.update'),
+  controller.issue,
+);
+router.post(
+  '/invitations/:candidateId/extend',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.update'),
+  controller.extend,
+);
+router.post(
+  '/invitations/:candidateId/remind',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.update'),
+  controller.remind,
+);
+router.get(
+  '/invitations/:candidateId/status',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.view'),
+  controller.status,
+);
+router.patch(
+  '/invitations/:candidateId/lock',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.update'),
+  controller.lock,
+);
+router.post(
+  '/invitations/:candidateId/unlock-for-corrections',
+  authenticate,
+  requireRole({ companyAdmin: true }),
+  authorize('candidate.update'),
+  controller.unlockForCorrections,
+);
 router.use('/:token', (_req, res, next) => {
   res.set({ 'Cache-Control': 'private, no-store, max-age=0', Pragma: 'no-cache' });
   next();
@@ -65,7 +113,16 @@ router.get('/:token/forms/:formId', controller.downloadFormTemplate);
 router.get('/:token', controller.getPortal);
 router.patch('/:token/profile', controller.updateProfile);
 router.post('/:token/consent', controller.consent);
-router.post('/:token/documents', controller.validateUpload, uploadCandidateDocument, controller.uploadDocument);
-router.delete('/:token/documents/:documentId', controller.validateUpload, controller.deletePortalDocument);
+router.post(
+  '/:token/documents',
+  controller.validateUpload,
+  uploadCandidateDocument,
+  controller.uploadDocument,
+);
+router.delete(
+  '/:token/documents/:documentId',
+  controller.validateUpload,
+  controller.deletePortalDocument,
+);
 
 module.exports = router;

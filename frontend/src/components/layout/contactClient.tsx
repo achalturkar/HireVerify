@@ -19,13 +19,19 @@ import BrandMark from '@/src/components/ui/BrandMark';
 const PHONE_NUMBERS = [
   { label: 'Sales', number: '+91 96890 03720', href: 'tel:+919689003720', icon: MessageSquareText },
   { label: 'Support', number: '+91 83903 24344', href: 'tel:+918390324344', icon: ShieldCheck },
-  { label: 'WhatsApp', number: '+91 96890 03720', href: 'https://wa.me/919689003720', icon: MessageCircle },
+  {
+    label: 'WhatsApp',
+    number: '+91 96890 03720',
+    href: 'https://wa.me/919689003720',
+    icon: MessageCircle,
+  },
 ];
 
 const CONTACT_OPTIONS = [
   {
     title: 'Sales & quotations',
-    description: 'Discuss background verification checks, service scope, and pricing for your team.',
+    description:
+      'Discuss background verification checks, service scope, and pricing for your team.',
     phone: PHONE_NUMBERS[0],
     email: 'contact@brainhuntventures.com',
     icon: MessageSquareText,
@@ -80,7 +86,10 @@ export default function ContactClient() {
         throw new Error(data?.message || 'Could not send your message.');
       }
 
-      setStatus({ type: 'success', message: data?.message || 'Thanks! Your message has been sent successfully.' });
+      setStatus({
+        type: 'success',
+        message: data?.message || 'Thanks! Your message has been sent successfully.',
+      });
       setFormData({ name: '', email: '', phone: '', company: '', message: '' });
     } catch (error) {
       setStatus({
@@ -114,8 +123,8 @@ export default function ContactClient() {
                 Employee background verification, scoped to your hiring needs.
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-8 text-[var(--muted)]">
-                Tell us about your organization, candidate volume, and required checks. Our team can discuss
-                service scope, the information needed, and pricing.
+                Tell us about your organization, candidate volume, and required checks. Our team can
+                discuss service scope, the information needed, and pricing.
               </p>
 
               <div className="mt-8 flex flex-wrap gap-3">
@@ -153,7 +162,9 @@ export default function ContactClient() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-[var(--foreground)]">Primary contact</p>
-                  <p className="text-sm text-[var(--muted)]">Nagpur, India • Remote-friendly support</p>
+                  <p className="text-sm text-[var(--muted)]">
+                    Nagpur, India • Remote-friendly support
+                  </p>
                 </div>
               </div>
 
@@ -181,17 +192,24 @@ export default function ContactClient() {
 
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)]/70 p-4">
                   <p className="text-sm font-semibold text-[var(--foreground)]">Email</p>
-                  <a href="mailto:contact@brainhuntventures.com" className="mt-1 block text-sm text-[var(--primary)] hover:underline">
+                  <a
+                    href="mailto:contact@brainhuntventures.com"
+                    className="mt-1 block text-sm text-[var(--primary)] hover:underline"
+                  >
                     contact@brainhuntventures.com
                   </a>
-                  <a href="mailto:suhas@brainhuntventures.com" className="mt-1 block text-sm text-[var(--primary)] hover:underline">
+                  <a
+                    href="mailto:suhas@brainhuntventures.com"
+                    className="mt-1 block text-sm text-[var(--primary)] hover:underline"
+                  >
                     suhas@brainhuntventures.com
                   </a>
                 </div>
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)]/70 p-4">
                   <p className="text-sm font-semibold text-[var(--foreground)]">Address</p>
                   <p className="mt-1 text-sm text-[var(--muted)]">
-                    Plot No.3, 2nd Floor, Indraprastha Apartment, Dronacharya Nagar, Trimurti Nagar, Nagpur – 440022
+                    Plot No.3, 2nd Floor, Indraprastha Apartment, Dronacharya Nagar, Trimurti Nagar,
+                    Nagpur – 440022
                   </p>
                 </div>
               </div>
@@ -211,12 +229,18 @@ export default function ContactClient() {
                 <h3 className="mt-4 text-lg font-semibold text-[var(--foreground)]">{title}</h3>
                 <p className="mt-2 text-sm leading-7 text-[var(--muted)]">{description}</p>
                 <div className="mt-4 space-y-1.5 text-sm">
-                  <a href={phone.href} className="flex items-center gap-1.5 text-[var(--foreground)] hover:text-[var(--primary)] transition-colors">
+                  <a
+                    href={phone.href}
+                    className="flex items-center gap-1.5 text-[var(--foreground)] hover:text-[var(--primary)] transition-colors"
+                  >
                     <Phone size={13} className="text-[var(--primary)]" />
                     {phone.number}
                   </a>
                   {email && (
-                    <a href={`mailto:${email}`} className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--primary)] transition-colors">
+                    <a
+                      href={`mailto:${email}`}
+                      className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--primary)] transition-colors"
+                    >
                       <Mail size={13} />
                       {email}
                     </a>
@@ -244,15 +268,17 @@ export default function ContactClient() {
                     Request a background verification services quotation.
                   </h2>
                   <p className="mt-3 text-sm leading-7 text-[var(--muted)]">
-                    Tell us about your team, candidate volume, and required checks — such as employment,
-                    address, credit/CIBIL, reference, PAN, UAN, court, or others.
+                    Tell us about your team, candidate volume, and required checks — such as
+                    employment, address, credit/CIBIL, reference, PAN, UAN, court, or others.
                   </p>
                 </div>
               </div>
 
               {/* Prefer to call callout */}
               <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)]/70 p-6 shadow-sm">
-                <p className="text-sm font-semibold text-[var(--foreground)] mb-3">Prefer to talk it through?</p>
+                <p className="text-sm font-semibold text-[var(--foreground)] mb-3">
+                  Prefer to talk it through?
+                </p>
                 <div className="flex flex-col gap-2">
                   {PHONE_NUMBERS.map(({ label, number, href, icon: Icon }) => (
                     <a
@@ -271,8 +297,16 @@ export default function ContactClient() {
               </div>
             </div>
 
-            <form id="contact-form" aria-labelledby="contact-form-heading" onSubmit={handleSubmit} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)]/70 p-8 shadow-sm">
-              <h2 id="contact-form-heading" className="mb-5 text-xl font-semibold text-[var(--foreground)]">
+            <form
+              id="contact-form"
+              aria-labelledby="contact-form-heading"
+              onSubmit={handleSubmit}
+              className="rounded-3xl border border-[var(--border)] bg-[var(--surface)]/70 p-8 shadow-sm"
+            >
+              <h2
+                id="contact-form-heading"
+                className="mb-5 text-xl font-semibold text-[var(--foreground)]"
+              >
                 Contact HireVerify about your background verification needs
               </h2>
               {status && (

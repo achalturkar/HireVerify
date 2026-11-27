@@ -5,11 +5,16 @@ const { body } = require('express-validator');
 const strongPassword = (field) =>
   body(field)
     .isString()
-    .isLength({ min: 8, max: 128 }).withMessage(`${field} must be 8-128 chars`)
-    .matches(/[a-z]/).withMessage(`${field} must contain lowercase letter`)
-    .matches(/[A-Z]/).withMessage(`${field} must contain uppercase letter`)
-    .matches(/\d/).withMessage(`${field} must contain a digit`)
-    .matches(/[!@#$%^&*(),.?":{}|<>_\-\[\]\\/]/).withMessage(`${field} must contain a special char`);
+    .isLength({ min: 8, max: 128 })
+    .withMessage(`${field} must be 8-128 chars`)
+    .matches(/[a-z]/)
+    .withMessage(`${field} must contain lowercase letter`)
+    .matches(/[A-Z]/)
+    .withMessage(`${field} must contain uppercase letter`)
+    .matches(/\d/)
+    .withMessage(`${field} must contain a digit`)
+    .matches(/[!@#$%^&*(),.?":{}|<>_\-\[\]\\/]/)
+    .withMessage(`${field} must contain a special char`);
 
 const loginValidator = [
   body('email').isEmail().withMessage('Valid email required').normalizeEmail(),
@@ -33,9 +38,7 @@ const resetPasswordValidator = [
     .withMessage('Passwords must match'),
 ];
 
-const logoutValidator = [
-  body('refreshToken').optional().isString(),
-];
+const logoutValidator = [body('refreshToken').optional().isString()];
 
 const impersonationStartValidator = [
   body('companyId').isUUID().withMessage('Valid company ID required'),
@@ -48,7 +51,10 @@ const impersonationStartValidator = [
 ];
 
 const changePasswordValidator = [
-  body('currentPassword').isString().isLength({ min: 1 }).withMessage('Current password is required'),
+  body('currentPassword')
+    .isString()
+    .isLength({ min: 1 })
+    .withMessage('Current password is required'),
   strongPassword('newPassword'),
 ];
 

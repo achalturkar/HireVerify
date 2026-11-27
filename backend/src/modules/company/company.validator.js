@@ -10,7 +10,10 @@ const createValidator = [
   body('logoUrl').optional().isURL(),
   body('signatureUrl').optional().isURL(),
   body('stampUrl').optional().isURL(),
-  body('primaryColor').optional().isString().matches(/^#[0-9a-fA-F]{3,6}$/),
+  body('primaryColor')
+    .optional()
+    .isString()
+    .matches(/^#[0-9a-fA-F]{3,6}$/),
   body('address').optional().isString().isLength({ max: 1000 }),
   body('gstNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 30 }),
   body('panNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }),
@@ -35,7 +38,12 @@ const createValidator = [
 const updateValidator = [
   param('id').isUUID(),
   body('name').optional().isString().trim().isLength({ min: 2, max: 255 }),
-  body('shortCode').optional({ values: 'falsy' }).isString().trim().isLength({ min: 2, max: 10 }).matches(/^[A-Za-z0-9]+$/),
+  body('shortCode')
+    .optional({ values: 'falsy' })
+    .isString()
+    .trim()
+    .isLength({ min: 2, max: 10 })
+    .matches(/^[A-Za-z0-9]+$/),
   body('slug').optional().isString().trim().isLength({ min: 2, max: 255 }),
   body('contactEmail').optional().isEmail().normalizeEmail(),
   body('contactPhone').optional().isString().isLength({ max: 50 }),
@@ -45,7 +53,10 @@ const updateValidator = [
   body('removeLogo').optional().isBoolean(),
   body('removeSignature').optional().isBoolean(),
   body('removeStamp').optional().isBoolean(),
-  body('primaryColor').optional().isString().matches(/^#[0-9a-fA-F]{3,6}$/),
+  body('primaryColor')
+    .optional()
+    .isString()
+    .matches(/^#[0-9a-fA-F]{3,6}$/),
   body('address').optional().isString().isLength({ max: 1000 }),
   body('gstNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 30 }),
   body('panNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 20 }),

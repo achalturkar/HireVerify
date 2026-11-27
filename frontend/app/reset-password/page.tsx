@@ -71,7 +71,7 @@ function ResetPasswordForm() {
 
   const checks = useMemo(
     () => REQUIREMENTS.map((r) => ({ ...r, passed: r.test(newPassword) })),
-    [newPassword]
+    [newPassword],
   );
   const score = checks.filter((c) => c.passed).length;
   const strength = strengthMeta(score);
@@ -108,7 +108,11 @@ function ResetPasswordForm() {
       setMessage('Your password has been changed. Redirecting to login…');
       setTimeout(() => router.push('/login'), 1600);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : 'Failed to change password. Please try again.');
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to change password. Please try again.',
+      );
     } finally {
       setLoading(false);
     }
@@ -145,7 +149,9 @@ function ResetPasswordForm() {
             >
               Set a new password
             </h1>
-            <p className={`text-[13.5px] mt-1.5 ${textMuted}`}>Create a secure password and sign in again.</p>
+            <p className={`text-[13.5px] mt-1.5 ${textMuted}`}>
+              Create a secure password and sign in again.
+            </p>
           </div>
 
           <style>{`
@@ -167,7 +173,9 @@ function ResetPasswordForm() {
 
           {message ? (
             /* Success state */
-            <div className={`rounded-2xl border ${cardBorder} ${cardBg} px-6 py-8 text-center pop-in`}>
+            <div
+              className={`rounded-2xl border ${cardBorder} ${cardBg} px-6 py-8 text-center pop-in`}
+            >
               <span className="mx-auto w-12 h-12 rounded-full bg-[#3FDCC0]/15 text-[#3FDCC0] flex items-center justify-center mb-4">
                 <CheckCircle2 size={24} />
               </span>
@@ -220,7 +228,10 @@ function ResetPasswordForm() {
                   <div className="pt-1">
                     <div className="flex items-center gap-1.5 mb-2">
                       {Array.from({ length: 5 }).map((_, i) => (
-                        <div key={i} className={`h-1 flex-1 rounded-full overflow-hidden ${trackBg}`}>
+                        <div
+                          key={i}
+                          className={`h-1 flex-1 rounded-full overflow-hidden ${trackBg}`}
+                        >
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{
@@ -244,7 +255,11 @@ function ResetPasswordForm() {
                           ) : (
                             <X size={11} className={`shrink-0 ${textFaint}`} />
                           )}
-                          <span className={`text-[11px] ${c.passed ? 'text-[#3FDCC0]' : textFaint}`}>{c.label}</span>
+                          <span
+                            className={`text-[11px] ${c.passed ? 'text-[#3FDCC0]' : textFaint}`}
+                          >
+                            {c.label}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -271,13 +286,12 @@ function ResetPasswordForm() {
                     }`}
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                    {confirmTouched && (
-                      passwordsMatch ? (
+                    {confirmTouched &&
+                      (passwordsMatch ? (
                         <Check size={14} className="text-[#3FDCC0]" />
                       ) : (
                         <X size={14} className="text-[#FF6B6B]" />
-                      )
-                    )}
+                      ))}
                   </span>
                 </div>
                 {passwordsMismatch && (

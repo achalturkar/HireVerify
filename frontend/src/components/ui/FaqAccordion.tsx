@@ -33,7 +33,9 @@ export default function FaqAccordion({ items }: { items: FaqItem[] }) {
               style={{ gridTemplateRows: open ? '1fr' : '0fr' }}
             >
               <div className="overflow-hidden">
-                <p className="px-5 sm:px-6 pb-4.5 text-[13.5px] text-[#8891B8] leading-relaxed">{item.answer}</p>
+                <p className="px-5 sm:px-6 pb-4.5 text-[13.5px] text-[#8891B8] leading-relaxed">
+                  {item.answer}
+                </p>
               </div>
             </div>
           </div>

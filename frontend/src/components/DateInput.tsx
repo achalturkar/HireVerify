@@ -13,7 +13,12 @@ const parseDate = (value: string) => {
   if (!match) return null;
   const [, day, month, year] = match;
   const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCDate() !== Number(day)) return null;
+  if (
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day)
+  )
+    return null;
   return `${year}-${month}-${day}`;
 };
 
@@ -32,7 +37,10 @@ export default function DateInput({
   max?: string;
   required?: boolean;
 }) {
-  const [draft, setDraft] = useState(() => ({ sourceValue: value, displayValue: formatDate(value) }));
+  const [draft, setDraft] = useState(() => ({
+    sourceValue: value,
+    displayValue: formatDate(value),
+  }));
   const displayValue = draft.sourceValue === value ? draft.displayValue : formatDate(value);
   const textRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
@@ -52,7 +60,9 @@ export default function DateInput({
     setDraft({ sourceValue: value, displayValue: nextValue });
     const parsed = parseDate(nextValue);
     if (!nextValue || !parsed) {
-      textRef.current?.setCustomValidity(nextValue ? 'Enter a valid date in DD/MM/YYYY format.' : '');
+      textRef.current?.setCustomValidity(
+        nextValue ? 'Enter a valid date in DD/MM/YYYY format.' : '',
+      );
       if (!nextValue) onChange('');
       return;
     }
@@ -85,7 +95,11 @@ export default function DateInput({
         aria-label={ariaLabel}
         className={`${className} pr-10`}
       />
-      <CalendarDays aria-hidden="true" size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+      <CalendarDays
+        aria-hidden="true"
+        size={16}
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+      />
       <input
         ref={pickerRef}
         type="date"

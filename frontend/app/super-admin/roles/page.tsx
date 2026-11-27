@@ -1,7 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, Plus, Pencil, Trash2, ChevronLeft, ChevronRight, ShieldCheck, Lock, Building2 } from 'lucide-react';
+import {
+  Search,
+  Plus,
+  Pencil,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  ShieldCheck,
+  Lock,
+  Building2,
+} from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
 
 import { listRoles, createRole, updateRole, deleteRole, ApiError } from '@/src/lib/api/roles';
@@ -17,7 +27,12 @@ export default function RolesPage() {
   const isSuperAdmin = Boolean(currentUser?.role?.isSuperAdmin);
 
   const [roles, setRoles] = useState<Role[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 });
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -50,7 +65,13 @@ export default function RolesPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await listRoles(accessToken, { page, limit: PAGE_SIZE, search, sortBy: 'createdAt', sortOrder: 'desc' });
+      const res = await listRoles(accessToken, {
+        page,
+        limit: PAGE_SIZE,
+        search,
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      });
       setRoles(res.items);
       setMeta(res.meta);
     } catch (err) {
@@ -62,7 +83,9 @@ export default function RolesPage() {
 
   useEffect(() => {
     const task = Promise.resolve().then(fetchRoles);
-    return () => { void task; };
+    return () => {
+      void task;
+    };
   }, [fetchRoles]);
 
   useEffect(() => {
@@ -104,12 +127,15 @@ export default function RolesPage() {
     setFormError(null);
     try {
       if (modalMode === 'create') {
-        const created = await createRole({
-          name: values.name,
-          description: values.description || undefined,
-          companyId: isSuperAdmin ? values.companyId : undefined,
-          permissionIds: values.permissionIds,
-        }, accessToken);
+        const created = await createRole(
+          {
+            name: values.name,
+            description: values.description || undefined,
+            companyId: isSuperAdmin ? values.companyId : undefined,
+            permissionIds: values.permissionIds,
+          },
+          accessToken,
+        );
         setBanner({ text: `Role "${created.name}" was created.`, tone: 'success' });
       } else if (activeRole) {
         const updated = await updateRole(accessToken, activeRole.id, {
@@ -123,7 +149,9 @@ export default function RolesPage() {
       setActiveRole(null);
       fetchRoles();
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+      setFormError(
+        err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -166,7 +194,10 @@ export default function RolesPage() {
           >
             Access Control
           </p>
-          <h1 className="text-[26px] font-semibold tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+          <h1
+            className="text-[26px] font-semibold tracking-tight"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
             Roles
           </h1>
           <p className="text-[13.5px] text-[#8891B8] mt-1">
@@ -229,7 +260,10 @@ export default function RolesPage() {
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={isSuperAdmin ? 5 : 4} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
+                <td
+                  colSpan={isSuperAdmin ? 5 : 4}
+                  className="px-5 py-10 text-center text-[13px] text-[#565F8C]"
+                >
                   Loading roles…
                 </td>
               </tr>
@@ -237,7 +271,10 @@ export default function RolesPage() {
 
             {!loading && loadError && (
               <tr>
-                <td colSpan={isSuperAdmin ? 5 : 4} className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]">
+                <td
+                  colSpan={isSuperAdmin ? 5 : 4}
+                  className="px-5 py-10 text-center text-[13px] text-[#FF6B6B]"
+                >
                   {loadError}
                 </td>
               </tr>
@@ -245,7 +282,10 @@ export default function RolesPage() {
 
             {!loading && !loadError && roles.length === 0 && (
               <tr>
-                <td colSpan={isSuperAdmin ? 5 : 4} className="px-5 py-10 text-center text-[13px] text-[#565F8C]">
+                <td
+                  colSpan={isSuperAdmin ? 5 : 4}
+                  className="px-5 py-10 text-center text-[13px] text-[#565F8C]"
+                >
                   No roles match this search.
                 </td>
               </tr>
@@ -262,7 +302,9 @@ export default function RolesPage() {
                       <div className="flex items-center gap-2.5">
                         <span
                           className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                            isProtected ? 'bg-[#F2AE55]/15 text-[#F2AE55]' : 'bg-[var(--primary)]/15 text-[var(--primary)]'
+                            isProtected
+                              ? 'bg-[#F2AE55]/15 text-[#F2AE55]'
+                              : 'bg-[var(--primary)]/15 text-[var(--primary)]'
                           }`}
                         >
                           <ShieldCheck size={15} />
@@ -277,7 +319,9 @@ export default function RolesPage() {
                             )}
                           </div>
                           {role.description && (
-                            <p className="text-[11.5px] text-[#565F8C] truncate max-w-xs">{role.description}</p>
+                            <p className="text-[11.5px] text-[#565F8C] truncate max-w-xs">
+                              {role.description}
+                            </p>
                           )}
                         </div>
                       </div>
@@ -295,10 +339,14 @@ export default function RolesPage() {
                         className="text-[12px] text-[#8891B8]"
                         style={{ fontFamily: 'var(--font-mono)' }}
                       >
-                        {role.permissions.length} permission{role.permissions.length === 1 ? '' : 's'}
+                        {role.permissions.length} permission
+                        {role.permissions.length === 1 ? '' : 's'}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-[12.5px] text-[#8891B8]" style={{ fontFamily: 'var(--font-mono)' }}>
+                    <td
+                      className="px-5 py-3 text-[12.5px] text-[#8891B8]"
+                      style={{ fontFamily: 'var(--font-mono)' }}
+                    >
                       {new Date(role.createdAt).toLocaleDateString(undefined, {
                         month: 'short',
                         day: 'numeric',
@@ -311,8 +359,20 @@ export default function RolesPage() {
                           onClick={() => openEdit(role)}
                           disabled={editDisabled}
                           className="w-7 h-7 rounded-md flex items-center justify-center text-[#8891B8] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[#8891B8]"
-                          aria-label={editDisabled ? `View ${role.name}` : role.isCompanyAdmin ? `Edit permissions for ${role.name}` : `Edit ${role.name}`}
-                          title={editDisabled ? 'Protected role' : role.isCompanyAdmin ? 'Edit permissions' : 'Edit role'}
+                          aria-label={
+                            editDisabled
+                              ? `View ${role.name}`
+                              : role.isCompanyAdmin
+                                ? `Edit permissions for ${role.name}`
+                                : `Edit ${role.name}`
+                          }
+                          title={
+                            editDisabled
+                              ? 'Protected role'
+                              : role.isCompanyAdmin
+                                ? 'Edit permissions'
+                                : 'Edit role'
+                          }
                         >
                           {editDisabled ? <Lock size={13} /> : <Pencil size={13} />}
                         </button>
@@ -346,7 +406,10 @@ export default function RolesPage() {
             >
               <ChevronLeft size={14} />
             </button>
-            <span className="text-[12.5px] text-[#AAB2D4] px-2" style={{ fontFamily: 'var(--font-mono)' }}>
+            <span
+              className="text-[12.5px] text-[#AAB2D4] px-2"
+              style={{ fontFamily: 'var(--font-mono)' }}
+            >
               {meta.page} / {Math.max(1, meta.totalPages)}
             </span>
             <button

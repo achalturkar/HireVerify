@@ -3,7 +3,9 @@ export interface VerificationStatusSummary {
   className: string;
 }
 
-export function getVerificationStatus(statuses: readonly string[] | undefined): VerificationStatusSummary {
+export function getVerificationStatus(
+  statuses: readonly string[] | undefined,
+): VerificationStatusSummary {
   if (!statuses?.length) {
     return { label: 'NOT STARTED', className: 'bg-[var(--surface-muted)] text-[var(--muted)]' };
   }
@@ -23,10 +25,16 @@ export function getVerificationStatus(statuses: readonly string[] | undefined): 
     };
   }
   if (completed === total) {
-    return { label: `COMPLETED · ${completed}/${total}`, className: 'bg-emerald-500/10 text-emerald-700' };
+    return {
+      label: `COMPLETED · ${completed}/${total}`,
+      className: 'bg-emerald-500/10 text-emerald-700',
+    };
   }
   if (active) {
-    return { label: `IN PROGRESS · ${completed}/${total}`, className: 'bg-amber-500/10 text-amber-700' };
+    return {
+      label: `IN PROGRESS · ${completed}/${total}`,
+      className: 'bg-amber-500/10 text-amber-700',
+    };
   }
   if (queued) {
     return { label: `QUEUED · ${completed}/${total}`, className: 'bg-sky-500/10 text-sky-700' };
@@ -35,9 +43,15 @@ export function getVerificationStatus(statuses: readonly string[] | undefined): 
     return { label: 'CANCELLED', className: 'bg-[var(--surface-muted)] text-[var(--muted)]' };
   }
   if (pending) {
-    return { label: `PENDING · ${completed}/${total}`, className: 'bg-amber-500/10 text-amber-700' };
+    return {
+      label: `PENDING · ${completed}/${total}`,
+      className: 'bg-amber-500/10 text-amber-700',
+    };
   }
-  return { label: `${completed}/${total} COMPLETED`, className: 'bg-[var(--surface-muted)] text-[var(--muted)]' };
+  return {
+    label: `${completed}/${total} COMPLETED`,
+    className: 'bg-[var(--surface-muted)] text-[var(--muted)]',
+  };
 }
 
 export function getReportVerificationStatus(status: string | undefined): VerificationStatusSummary {

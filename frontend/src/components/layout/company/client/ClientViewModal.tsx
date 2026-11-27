@@ -1,17 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import {
-  X,
-  Mail,
-  Phone,
-  Globe,
-  Building2,
-  MapPin,
-  Calendar,
-  FileText,
-  Pencil,
-} from 'lucide-react';
+import { X, Mail, Phone, Globe, Building2, MapPin, Calendar, FileText, Pencil } from 'lucide-react';
 import type { Client, ClientStatus } from '@/src/types/client';
 
 function initials(name: string) {
@@ -30,7 +20,9 @@ function StatusBadge({ status }: { status: ClientStatus }) {
     INACTIVE: 'bg-[var(--surface-muted)] text-[var(--muted)]',
   };
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ${styles[status]}`}
+    >
       {status}
     </span>
   );
@@ -66,11 +58,19 @@ function Field({
   );
   return (
     <div className="min-w-0">
-      <p className="text-[11px] uppercase tracking-wide text-[var(--muted)] mb-1" style={{ fontFamily: 'var(--font-mono)' }}>
+      <p
+        className="text-[11px] uppercase tracking-wide text-[var(--muted)] mb-1"
+        style={{ fontFamily: 'var(--font-mono)' }}
+      >
         {label}
       </p>
       {href ? (
-        <a href={href} target="_blank" rel="noreferrer" className="hover:text-[#3FDCC0] transition-colors">
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="hover:text-[#3FDCC0] transition-colors"
+        >
           {content}
         </a>
       ) : (
@@ -82,7 +82,10 @@ function Field({
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[11px] uppercase tracking-[0.1em] text-[#3FDCC0] mb-3" style={{ fontFamily: 'var(--font-mono)' }}>
+    <p
+      className="text-[11px] uppercase tracking-[0.1em] text-[#3FDCC0] mb-3"
+      style={{ fontFamily: 'var(--font-mono)' }}
+    >
       {children}
     </p>
   );
@@ -143,7 +146,10 @@ export default function ClientViewModal({
               >
                 {client.name}
               </h2>
-              <p className="text-[12px] text-[var(--muted)] truncate" style={{ fontFamily: 'var(--font-mono)' }}>
+              <p
+                className="text-[12px] text-[var(--muted)] truncate"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 {client.clientCode}
                 {client.industry ? ` · ${client.industry}` : ''}
               </p>
@@ -178,7 +184,11 @@ export default function ClientViewModal({
           {isSuperAdmin && (
             <div>
               <SectionTitle>Company</SectionTitle>
-              <Field label="Assessment partner" value={client.company?.name ?? '—'} icon={Building2} />
+              <Field
+                label="Assessment partner"
+                value={client.company?.name ?? '—'}
+                icon={Building2}
+              />
             </div>
           )}
 
@@ -187,9 +197,24 @@ export default function ClientViewModal({
               <SectionTitle>Contact</SectionTitle>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Field label="Contact name" value={client.contactName} />
-                <Field label="Email" value={client.contactEmail} icon={Mail} href={client.contactEmail ? `mailto:${client.contactEmail}` : undefined} />
-                <Field label="Phone" value={client.contactPhone} icon={Phone} href={client.contactPhone ? `tel:${client.contactPhone}` : undefined} />
-                <Field label="Website" value={client.website} icon={Globe} href={client.website ?? undefined} />
+                <Field
+                  label="Email"
+                  value={client.contactEmail}
+                  icon={Mail}
+                  href={client.contactEmail ? `mailto:${client.contactEmail}` : undefined}
+                />
+                <Field
+                  label="Phone"
+                  value={client.contactPhone}
+                  icon={Phone}
+                  href={client.contactPhone ? `tel:${client.contactPhone}` : undefined}
+                />
+                <Field
+                  label="Website"
+                  value={client.website}
+                  icon={Globe}
+                  href={client.website ?? undefined}
+                />
               </div>
             </div>
           )}

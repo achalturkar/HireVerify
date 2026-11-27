@@ -41,7 +41,11 @@ const invoiceBody = [
   body('billingPeriodTo').optional({ values: 'falsy' }).isISO8601({ strict: true }),
   body('coveredCaseIds').optional().isArray({ max: 500 }),
   body('coveredCaseIds.*').optional().isUUID(),
-  body('purchaseOrderNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 100 }),
+  body('purchaseOrderNumber')
+    .optional({ values: 'falsy' })
+    .isString()
+    .trim()
+    .isLength({ max: 100 }),
   body('notes').optional({ values: 'falsy' }).isString().isLength({ max: 3000 }),
   body('terms').optional({ values: 'falsy' }).isString().isLength({ max: 3000 }),
   body('items').isArray({ min: 1, max: 500 }),
@@ -52,7 +56,11 @@ const invoiceBody = [
   body('items.*.taxPercent').optional().isFloat({ min: 0, max: 100 }),
   body('items.*.isPeriodSummary').optional().isBoolean(),
   body('items.*.caseId').optional({ values: 'falsy' }).isUUID(),
-  body('items.*.candidateName').optional({ values: 'falsy' }).isString().trim().isLength({ max: 255 }),
+  body('items.*.candidateName')
+    .optional({ values: 'falsy' })
+    .isString()
+    .trim()
+    .isLength({ max: 255 }),
   body('items.*.serviceCode').optional({ values: 'falsy' }).isString().trim().isLength({ max: 30 }),
 ];
 
@@ -81,9 +89,20 @@ const paymentValidator = [
   ...idParamValidator,
   body('amount').isFloat({ gt: 0, max: 100000000 }),
   body('paymentDate').isISO8601({ strict: true }),
-  body('method').optional({ values: 'falsy' }).isIn(['BANK_TRANSFER', 'UPI', 'CARD', 'CASH', 'CHEQUE', 'OTHER']),
+  body('method')
+    .optional({ values: 'falsy' })
+    .isIn(['BANK_TRANSFER', 'UPI', 'CARD', 'CASH', 'CHEQUE', 'OTHER']),
   body('reference').optional({ values: 'falsy' }).isString().trim().isLength({ max: 120 }),
   body('notes').optional({ values: 'falsy' }).isString().isLength({ max: 1000 }),
 ];
 
-module.exports = { idParamValidator, listValidator, completedCasesValidator, invoiceBody, profileValidator, emailValidator, paymentValidator, statusValidator };
+module.exports = {
+  idParamValidator,
+  listValidator,
+  completedCasesValidator,
+  invoiceBody,
+  profileValidator,
+  emailValidator,
+  paymentValidator,
+  statusValidator,
+};

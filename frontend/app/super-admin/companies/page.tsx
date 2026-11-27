@@ -60,10 +60,7 @@ const emptyForm: CreateCompanyForm = {
   adminPassword: '',
 };
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API ||
-  '/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API || '/api/v1';
 const MAX_LOGO_SIZE_BYTES = 500 * 1024;
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'];
 
@@ -194,9 +191,7 @@ export default function CompaniesPage() {
       if (fetchId !== fetchIdRef.current) return; // stale response, ignore
 
       setCompanies(Array.isArray(result?.data) ? result.data : []);
-      setMeta(
-        result?.meta ?? { page, limit: 20, total: result?.data?.length ?? 0, totalPages: 1 }
-      );
+      setMeta(result?.meta ?? { page, limit: 20, total: result?.data?.length ?? 0, totalPages: 1 });
     } catch (err: any) {
       if (fetchId !== fetchIdRef.current) return;
       setListError(err.message || 'Could not load companies.');
@@ -364,10 +359,7 @@ export default function CompaniesPage() {
   }
 
   return (
-    <div
-      className="min-h-screen text-[#F2F4FA]"
-      style={{ fontFamily: 'var(--font-body)' }}
-    >
+    <div className="min-h-screen text-[#F2F4FA]" style={{ fontFamily: 'var(--font-body)' }}>
       <div className="max-w-6xl mx-auto px-6 py-10">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
@@ -386,7 +378,14 @@ export default function CompaniesPage() {
             onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-[10px] bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-[14px] px-4 py-[11px] hover:brightness-[1.08] active:translate-y-px transition self-start sm:self-auto"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
@@ -397,7 +396,15 @@ export default function CompaniesPage() {
         {/* Filters */}
         <div className="flex flex-col sm:flex-row gap-3 mb-5">
           <div className="flex-1 flex items-center rounded-[10px] border border-white/[0.09] bg-[#1B2145] focus-within:border-[var(--primary)] transition-colors">
-            <svg className="ml-3.5 flex-shrink-0 text-[#565F8C]" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg
+              className="ml-3.5 flex-shrink-0 text-[#565F8C]"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
               <circle cx="11" cy="11" r="8" />
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
@@ -494,7 +501,7 @@ export default function CompaniesPage() {
                 <div>
                   <span
                     className={`inline-flex items-center rounded-full border text-[11.5px] font-medium px-2.5 py-1 ${statusStyles(
-                      c.status
+                      c.status,
                     )}`}
                   >
                     {c.status.charAt(0) + c.status.slice(1).toLowerCase()}
@@ -602,7 +609,14 @@ export default function CompaniesPage() {
                 aria-label="Close"
                 className="w-8 h-8 flex items-center justify-center rounded-lg text-[#8891B8] hover:text-[#F2F4FA] hover:bg-white/[0.06] transition"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
@@ -680,15 +694,19 @@ export default function CompaniesPage() {
                       {logoFile ? 'Change logo' : 'Choose logo'}
                     </label>
                   </div>
-                  {logoError && (
-                    <p className="mt-3 text-[12px] text-[#FF6B6B]">{logoError}</p>
-                  )}
+                  {logoError && <p className="mt-3 text-[12px] text-[#FF6B6B]">{logoError}</p>}
                   {logoPreview ? (
                     <div className="mt-4 flex items-center gap-3 rounded-[10px] border border-white/[0.08] bg-[#141A38] p-3">
-                      <img src={logoPreview} alt="Company logo preview" className="h-14 w-14 rounded-[8px] object-cover" />
+                      <img
+                        src={logoPreview}
+                        alt="Company logo preview"
+                        className="h-14 w-14 rounded-[8px] object-cover"
+                      />
                       <div className="min-w-0">
                         <p className="text-[13px] font-medium text-[#F2F4FA]">{logoFile?.name}</p>
-                        <p className="text-[12px] text-[#565F8C]">{Math.round((logoFile?.size || 0) / 1024)} KB</p>
+                        <p className="text-[12px] text-[#565F8C]">
+                          {Math.round((logoFile?.size || 0) / 1024)} KB
+                        </p>
                       </div>
                     </div>
                   ) : (
@@ -761,11 +779,21 @@ export default function CompaniesPage() {
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4">
           <div className="w-full max-w-[440px] rounded-[14px] border border-white/[0.1] bg-[#141A38] p-6">
             <div className="w-10 h-10 rounded-full bg-[var(--primary)]/[0.12] flex items-center justify-center mb-4">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2.5">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="var(--primary)"
+                strokeWidth="2.5"
+              >
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
-            <h2 className="text-lg font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-lg font-semibold mb-1.5"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {credentialsModal.companyName} created
             </h2>
             <p className="text-[13.5px] text-[#8891B8] mb-5">
@@ -773,12 +801,16 @@ export default function CompaniesPage() {
             </p>
 
             <div className="rounded-[10px] border border-white/[0.09] bg-[#1B2145] px-4 py-3 mb-2">
-              <p className="text-[11px] uppercase tracking-[0.08em] text-[#565F8C] mb-1">Admin email</p>
+              <p className="text-[11px] uppercase tracking-[0.08em] text-[#565F8C] mb-1">
+                Admin email
+              </p>
               <p className="text-[14px]">{credentialsModal.email}</p>
             </div>
             <div className="rounded-[10px] border border-white/[0.09] bg-[#1B2145] px-4 py-3 mb-5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] uppercase tracking-[0.08em] text-[#565F8C] mb-1">Password</p>
+                <p className="text-[11px] uppercase tracking-[0.08em] text-[#565F8C] mb-1">
+                  Password
+                </p>
                 <p className="text-[14px] truncate" style={{ fontFamily: 'var(--font-mono)' }}>
                   {credentialsModal.password}
                 </p>
@@ -805,7 +837,10 @@ export default function CompaniesPage() {
       {confirmDelete && (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 px-4">
           <div className="w-full max-w-[400px] rounded-[14px] border border-white/[0.1] bg-[#141A38] p-6">
-            <h2 className="text-lg font-semibold mb-1.5" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-lg font-semibold mb-1.5"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               Delete {confirmDelete.name}?
             </h2>
             <p className="text-[13.5px] text-[#8891B8] mb-5">

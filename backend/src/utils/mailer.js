@@ -35,10 +35,12 @@ const smtpConfig = {
  */
 const validateSmtpConfig = () => {
   const missing = ['host', 'port', 'user', 'password', 'fromEmail', 'fromName'].filter(
-    (key) => !smtpConfig[key]
+    (key) => !smtpConfig[key],
   );
   if (missing.length) {
-    logger.error(`Mailer: missing required SMTP config: ${missing.join(', ')}. Emails will not send.`);
+    logger.error(
+      `Mailer: missing required SMTP config: ${missing.join(', ')}. Emails will not send.`,
+    );
     return false;
   }
 
@@ -48,7 +50,7 @@ const validateSmtpConfig = () => {
         `("${smtpConfig.user}"). Most providers (including Gmail) will reject or mangle sends ` +
         `where the From address isn't the authenticated account or a verified alias on it. ` +
         `If mail silently isn't arriving, this is almost always why — set SMTP_FROM_EMAIL to ` +
-        `the same address as SMTP_USER, or add it as a verified "Send mail as" alias in Gmail.`
+        `the same address as SMTP_USER, or add it as a verified "Send mail as" alias in Gmail.`,
     );
   }
 
@@ -89,10 +91,17 @@ const sendMail = async ({ to, subject, html, text, attachments, replyTo }) => {
     throw new Error('No recipient email provided');
   }
   if (!configIsValid) {
-    throw new Error('SMTP is not configured correctly — see startup logs for the missing/invalid fields.');
+    throw new Error(
+      'SMTP is not configured correctly — see startup logs for the missing/invalid fields.',
+    );
   }
 
-  const mailText = text || html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const mailText =
+    text ||
+    html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
   try {
     const info = await transporter.sendMail({
@@ -189,20 +198,25 @@ const buildClientPortalInviteEmail = ({ name, clientName, resetUrl, expiresIn })
   }),
 });
 
-const escapeHtml = (value) => String(value || '')
-  .replaceAll('&', '&amp;')
-  .replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;')
-  .replaceAll('"', '&quot;')
-  .replaceAll("'", '&#39;');
+const escapeHtml = (value) =>
+  String(value || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 
 const buildBgvReportsEmail = ({ clientName, companyName, reports }) => {
-  const reportRows = reports.map((report) => `
+  const reportRows = reports
+    .map(
+      (report) => `
     <tr>
       <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(report.candidateName)}</td>
       <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(report.caseNumber)}</td>
       <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(report.completedDate)}</td>
-    </tr>`).join('');
+    </tr>`,
+    )
+    .join('');
   const countLabel = `${reports.length} completed background verification ${reports.length === 1 ? 'report is' : 'reports are'}`;
   return {
     subject: `${companyName} | ${countLabel} ready for review`,
@@ -212,7 +226,8 @@ const buildBgvReportsEmail = ({ clientName, companyName, reports }) => {
         <table style="width:100%;border-collapse:collapse;margin:8px 0 18px;"><thead><tr style="background:#F5F7FA;"><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Candidate</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Case number</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Completed</th></tr></thead><tbody>${reportRows}</tbody></table>
         <p style="margin:0;font-size:14px;color:${BRAND_MUTED};">Please contact us if you need any clarification regarding these reports.</p>`,
       signOffName: companyName,
-      footerNote: 'This email and its attachments are confidential and intended only for the recipient.',
+      footerNote:
+        'This email and its attachments are confidential and intended only for the recipient.',
     }),
   };
 };
@@ -255,7 +270,14 @@ const buildCompanyAdminWelcomeEmail = ({ companyName, adminName, email, password
   }),
 });
 
-const buildCandidatePortalEmail = ({ candidateName, companyName, clientName, portalUrl, reminder = false, pendingCount = 0 }) => ({
+const buildCandidatePortalEmail = ({
+  candidateName,
+  companyName,
+  clientName,
+  portalUrl,
+  reminder = false,
+  pendingCount = 0,
+}) => ({
   subject: reminder
     ? `${companyName} | Please complete your background verification`
     : `${companyName} | Your background verification portal is ready`,

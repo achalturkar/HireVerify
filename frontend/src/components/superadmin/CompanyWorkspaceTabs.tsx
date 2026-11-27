@@ -33,7 +33,16 @@ import type { Permission } from '@/src/types/permission';
 import type { Role } from '@/src/types/role';
 import type { PaginationMeta, User } from '@/src/types/user';
 
-type TabId = 'company' | 'users' | 'clients' | 'candidates' | 'invoices' | 'bgv' | 'roles' | 'permissions' | 'audit';
+type TabId =
+  | 'company'
+  | 'users'
+  | 'clients'
+  | 'candidates'
+  | 'invoices'
+  | 'bgv'
+  | 'roles'
+  | 'permissions'
+  | 'audit';
 type DataTab = Exclude<TabId, 'company'>;
 
 interface TabDefinition {
@@ -110,7 +119,10 @@ function WorkspaceTable<T extends { id: string }>({
         <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] uppercase text-[var(--muted)]">
           <tr>
             {columns.map((column) => (
-              <th key={column.label} className={`px-4 py-3 font-semibold ${column.className ?? ''}`}>
+              <th
+                key={column.label}
+                className={`px-4 py-3 font-semibold ${column.className ?? ''}`}
+              >
                 {column.label}
               </th>
             ))}
@@ -120,7 +132,10 @@ function WorkspaceTable<T extends { id: string }>({
           {rows.map((row) => (
             <tr key={row.id} className="hover:bg-[var(--surface-muted)]/60">
               {columns.map((column) => (
-                <td key={column.label} className={`px-4 py-3 text-[13px] text-[var(--foreground)] ${column.className ?? ''}`}>
+                <td
+                  key={column.label}
+                  className={`px-4 py-3 text-[13px] text-[var(--foreground)] ${column.className ?? ''}`}
+                >
                   {column.render(row)}
                 </td>
               ))}
@@ -157,22 +172,37 @@ export default function CompanyWorkspaceTabs({
       let result: WorkspaceData;
       switch (tab) {
         case 'users': {
-          const response = await listUsers(accessToken, { page, limit: PAGE_SIZE, companyId, sortBy: 'createdAt', sortOrder: 'desc' });
+          const response = await listUsers(accessToken, {
+            page,
+            limit: PAGE_SIZE,
+            companyId,
+            sortBy: 'createdAt',
+            sortOrder: 'desc',
+          });
           result = { tab, ...response };
           break;
         }
         case 'clients': {
-          const response = await listPlatformClients({ page, limit: PAGE_SIZE, companyId }, accessToken);
+          const response = await listPlatformClients(
+            { page, limit: PAGE_SIZE, companyId },
+            accessToken,
+          );
           result = { tab, items: response.items, meta: response.meta };
           break;
         }
         case 'candidates': {
-          const response = await listPlatformCandidates({ page, limit: PAGE_SIZE, companyId }, accessToken);
+          const response = await listPlatformCandidates(
+            { page, limit: PAGE_SIZE, companyId },
+            accessToken,
+          );
           result = { tab, items: response.items, meta: response.meta };
           break;
         }
         case 'invoices': {
-          const response = await listPlatformInvoices({ page, limit: PAGE_SIZE, companyId }, accessToken);
+          const response = await listPlatformInvoices(
+            { page, limit: PAGE_SIZE, companyId },
+            accessToken,
+          );
           result = { tab, items: response.items, meta: response.meta };
           break;
         }
@@ -182,19 +212,33 @@ export default function CompanyWorkspaceTabs({
           break;
         }
         case 'roles': {
-          const response = await listRoles(accessToken, { page, limit: PAGE_SIZE, companyId, sortBy: 'name', sortOrder: 'asc' });
+          const response = await listRoles(accessToken, {
+            page,
+            limit: PAGE_SIZE,
+            companyId,
+            sortBy: 'name',
+            sortOrder: 'asc',
+          });
           result = { tab, ...response };
           break;
         }
         case 'permissions': {
           const [roleResponse, permissions] = await Promise.all([
-            listRoles(accessToken, { page: 1, limit: 100, companyId, sortBy: 'name', sortOrder: 'asc' }),
+            listRoles(accessToken, {
+              page: 1,
+              limit: 100,
+              companyId,
+              sortBy: 'name',
+              sortOrder: 'asc',
+            }),
             listPermissions(accessToken),
           ]);
           const items = permissions.map((permission) => ({
             permission,
             roles: roleResponse.items
-              .filter((role) => role.permissions.some((assigned) => assigned.key === permission.key))
+              .filter((role) =>
+                role.permissions.some((assigned) => assigned.key === permission.key),
+              )
               .map((role) => role.name),
           }));
           result = {
@@ -245,7 +289,17 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<User>
             rows={currentData.items}
             columns={[
-              { label: 'User', render: (user) => <div><p className="font-medium">{user.firstName} {user.lastName}</p><p className="mt-0.5 text-[11px] text-[var(--muted)]">{user.email}</p></div> },
+              {
+                label: 'User',
+                render: (user) => (
+                  <div>
+                    <p className="font-medium">
+                      {user.firstName} {user.lastName}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">{user.email}</p>
+                  </div>
+                ),
+              },
               { label: 'Role', render: (user) => user.role?.name ?? '—' },
               { label: 'Status', render: (user) => <StatusLabel value={user.status} /> },
               { label: 'Last Login', render: (user) => formatDate(user.lastLoginAt) },
@@ -258,8 +312,26 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<PlatformClient>
             rows={currentData.items}
             columns={[
-              { label: 'Client', render: (client) => <div><p className="font-medium">{client.name}</p><p className="mt-0.5 text-[11px] text-[var(--muted)]">{client.clientCode}</p></div> },
-              { label: 'Contact', render: (client) => <div>{client.contactName || '—'}<p className="mt-0.5 text-[11px] text-[var(--muted)]">{client.contactEmail || ''}</p></div> },
+              {
+                label: 'Client',
+                render: (client) => (
+                  <div>
+                    <p className="font-medium">{client.name}</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">{client.clientCode}</p>
+                  </div>
+                ),
+              },
+              {
+                label: 'Contact',
+                render: (client) => (
+                  <div>
+                    {client.contactName || '—'}
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                      {client.contactEmail || ''}
+                    </p>
+                  </div>
+                ),
+              },
               { label: 'Candidates', render: (client) => client._count.candidates },
               { label: 'BGV Cases', render: (client) => client._count.bgvCases },
               { label: 'Status', render: (client) => <StatusLabel value={client.status} /> },
@@ -271,7 +343,19 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<PlatformCandidate>
             rows={currentData.items}
             columns={[
-              { label: 'Candidate', render: (candidate) => <div><p className="font-medium">{candidate.firstName} {candidate.lastName}</p><p className="mt-0.5 text-[11px] text-[var(--muted)]">{candidate.candidateCode}</p></div> },
+              {
+                label: 'Candidate',
+                render: (candidate) => (
+                  <div>
+                    <p className="font-medium">
+                      {candidate.firstName} {candidate.lastName}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                      {candidate.candidateCode}
+                    </p>
+                  </div>
+                ),
+              },
               { label: 'Email', render: (candidate) => candidate.email || '—' },
               { label: 'Client', render: (candidate) => candidate.client?.name ?? '—' },
               { label: 'Status', render: (candidate) => <StatusLabel value={candidate.status} /> },
@@ -284,10 +368,19 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<Invoice>
             rows={currentData.items}
             columns={[
-              { label: 'Invoice', render: (invoice) => <span className="font-medium">{invoice.invoiceNumber}</span> },
+              {
+                label: 'Invoice',
+                render: (invoice) => <span className="font-medium">{invoice.invoiceNumber}</span>,
+              },
               { label: 'Client', render: (invoice) => invoice.clientName },
-              { label: 'Total', render: (invoice) => formatAmount(invoice.total, invoice.currency) },
-              { label: 'Balance Due', render: (invoice) => formatAmount(invoice.balanceDue, invoice.currency) },
+              {
+                label: 'Total',
+                render: (invoice) => formatAmount(invoice.total, invoice.currency),
+              },
+              {
+                label: 'Balance Due',
+                render: (invoice) => formatAmount(invoice.balanceDue, invoice.currency),
+              },
               { label: 'Due Date', render: (invoice) => formatDate(invoice.dueDate) },
               { label: 'Status', render: (invoice) => <StatusLabel value={invoice.status} /> },
             ]}
@@ -298,8 +391,15 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<BGVCase>
             rows={currentData.items}
             columns={[
-              { label: 'Case', render: (item) => <span className="font-medium">{item.caseNumber}</span> },
-              { label: 'Candidate', render: (item) => item.candidate ? `${item.candidate.firstName} ${item.candidate.lastName}` : '—' },
+              {
+                label: 'Case',
+                render: (item) => <span className="font-medium">{item.caseNumber}</span>,
+              },
+              {
+                label: 'Candidate',
+                render: (item) =>
+                  item.candidate ? `${item.candidate.firstName} ${item.candidate.lastName}` : '—',
+              },
               { label: 'Client', render: (item) => item.client?.name ?? '—' },
               { label: 'Status', render: (item) => <StatusLabel value={item.status} /> },
               { label: 'Result', render: (item) => <StatusLabel value={item.overallResult} /> },
@@ -312,8 +412,22 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<Role>
             rows={currentData.items}
             columns={[
-              { label: 'Role', render: (role) => <div><p className="font-medium">{role.name}</p><p className="mt-0.5 text-[11px] text-[var(--muted)]">{role.description || 'No description'}</p></div> },
-              { label: 'Type', render: (role) => role.isCompanyAdmin ? 'Company Admin' : role.isSystem ? 'System' : 'Custom' },
+              {
+                label: 'Role',
+                render: (role) => (
+                  <div>
+                    <p className="font-medium">{role.name}</p>
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                      {role.description || 'No description'}
+                    </p>
+                  </div>
+                ),
+              },
+              {
+                label: 'Type',
+                render: (role) =>
+                  role.isCompanyAdmin ? 'Company Admin' : role.isSystem ? 'System' : 'Custom',
+              },
               { label: 'Permissions', render: (role) => role.permissions.length },
               { label: 'Updated', render: (role) => formatDate(role.updatedAt) },
             ]}
@@ -326,8 +440,21 @@ export default function CompanyWorkspaceTabs({
             columns={[
               { label: 'Module', render: (item) => item.permission.module },
               { label: 'Action', render: (item) => <StatusLabel value={item.permission.action} /> },
-              { label: 'Permission Key', render: (item) => <span className="font-mono text-[11px]">{item.permission.key}</span> },
-              { label: 'Assigned To Roles', render: (item) => item.roles.length ? item.roles.join(', ') : <span className="text-[var(--muted)]">Not assigned</span> },
+              {
+                label: 'Permission Key',
+                render: (item) => (
+                  <span className="font-mono text-[11px]">{item.permission.key}</span>
+                ),
+              },
+              {
+                label: 'Assigned To Roles',
+                render: (item) =>
+                  item.roles.length ? (
+                    item.roles.join(', ')
+                  ) : (
+                    <span className="text-[var(--muted)]">Not assigned</span>
+                  ),
+              },
             ]}
           />
         );
@@ -336,9 +463,31 @@ export default function CompanyWorkspaceTabs({
           <WorkspaceTable<AuditLog>
             rows={currentData.items}
             columns={[
-              { label: 'Action', render: (log) => <span className="font-medium">{log.action}</span> },
-              { label: 'Entity', render: (log) => <div>{log.entity}<p className="mt-0.5 text-[11px] text-[var(--muted)]">{log.entityId || ''}</p></div> },
-              { label: 'Actor', render: (log) => log.user ? <div>{log.user.firstName} {log.user.lastName}<p className="mt-0.5 text-[11px] text-[var(--muted)]">{log.user.email}</p></div> : 'System' },
+              {
+                label: 'Action',
+                render: (log) => <span className="font-medium">{log.action}</span>,
+              },
+              {
+                label: 'Entity',
+                render: (log) => (
+                  <div>
+                    {log.entity}
+                    <p className="mt-0.5 text-[11px] text-[var(--muted)]">{log.entityId || ''}</p>
+                  </div>
+                ),
+              },
+              {
+                label: 'Actor',
+                render: (log) =>
+                  log.user ? (
+                    <div>
+                      {log.user.firstName} {log.user.lastName}
+                      <p className="mt-0.5 text-[11px] text-[var(--muted)]">{log.user.email}</p>
+                    </div>
+                  ) : (
+                    'System'
+                  ),
+              },
               { label: 'Date', render: (log) => formatDate(log.createdAt) },
             ]}
           />
@@ -348,7 +497,11 @@ export default function CompanyWorkspaceTabs({
 
   return (
     <section className="space-y-5">
-      <div role="tablist" aria-label="Company information" className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
+      <div
+        role="tablist"
+        aria-label="Company information"
+        className="flex gap-1 overflow-x-auto border-b border-[var(--border)]"
+      >
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -371,21 +524,30 @@ export default function CompanyWorkspaceTabs({
       {activeTab === 'company' ? (
         <div role="tabpanel">{children}</div>
       ) : (
-        <div role="tabpanel" className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+        <div
+          role="tabpanel"
+          className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]"
+        >
           <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
             <div>
-              <h2 className="text-[16px] font-semibold text-[var(--foreground)]">{TABS.find((tab) => tab.id === activeTab)?.label}</h2>
+              <h2 className="text-[16px] font-semibold text-[var(--foreground)]">
+                {TABS.find((tab) => tab.id === activeTab)?.label}
+              </h2>
               <p className="mt-1 text-[12px] text-[var(--muted)]">Records for this company</p>
             </div>
             {meta && <span className="text-[12px] text-[var(--muted)]">{meta.total} total</span>}
           </div>
 
           {loading ? (
-            <div className="px-5 py-12 text-center text-[13px] text-[var(--muted)]">Loading company data…</div>
+            <div className="px-5 py-12 text-center text-[13px] text-[var(--muted)]">
+              Loading company data…
+            </div>
           ) : error ? (
             <div className="px-5 py-12 text-center text-[13px] text-[var(--danger)]">{error}</div>
           ) : !currentData || currentData.items.length === 0 ? (
-            <div className="px-5 py-12 text-center text-[13px] text-[var(--muted)]">No records found for this company.</div>
+            <div className="px-5 py-12 text-center text-[13px] text-[var(--muted)]">
+              No records found for this company.
+            </div>
           ) : (
             <>
               {renderTable()}

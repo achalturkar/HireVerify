@@ -1,7 +1,4 @@
-﻿const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API ||
-  "/api/v1";
+﻿const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API || '/api/v1';
 
 export class ApiError extends Error {
   status: number;
@@ -18,7 +15,10 @@ const extractApiMessage = (payload: any): string | null => {
   if (payload == null) return null;
   if (typeof payload === 'string') return payload;
   if (Array.isArray(payload)) {
-    return payload.map((item) => extractApiMessage(item)).filter(Boolean).join(', ');
+    return payload
+      .map((item) => extractApiMessage(item))
+      .filter(Boolean)
+      .join(', ');
   }
   if (typeof payload === 'object') {
     if (typeof payload.message === 'string') return payload.message;
@@ -31,14 +31,11 @@ const extractApiMessage = (payload: any): string | null => {
   return String(payload);
 };
 
-export async function apiFetch<T>(
-  url: string,
-  options: RequestInit = {}
-): Promise<T> {
+export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${url}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
   });
@@ -46,7 +43,8 @@ export async function apiFetch<T>(
   const json = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const message = extractApiMessage(json?.message ?? json) ?? `Request failed (${response.status})`;
+    const message =
+      extractApiMessage(json?.message ?? json) ?? `Request failed (${response.status})`;
     const errors = json?.errors ?? null;
     throw new ApiError(message, response.status, errors);
   }

@@ -1,37 +1,25 @@
 'use client';
 
-import { ReactNode } from "react";
+import { ReactNode } from 'react';
 
-import { useAuth } from "@/src/hooks/useAuth";
+import { useAuth } from '@/src/hooks/useAuth';
 
-interface Props{
+interface Props {
+  permission: string;
 
-permission:string;
-
-children:ReactNode;
-
+  children: ReactNode;
 }
 
 export default function PermissionGuard({
+  permission,
 
-permission,
+  children,
+}: Props) {
+  const { permissions } = useAuth();
 
-children
+  if (!permissions.includes(permission)) {
+    return null;
+  }
 
-}:Props){
-
-const{
-
-permissions
-
-}=useAuth();
-
-if(!permissions.includes(permission)){
-
-return null;
-
-}
-
-return children;
-
+  return children;
 }

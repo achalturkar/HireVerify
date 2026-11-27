@@ -5,7 +5,12 @@ const repo = require('./candidate.repository');
 
 const { NotFoundError, ConflictError, BadRequestError } = require('../../utils/errors');
 const { parseDateValue } = require('../../utils/date');
-const { IDENTITY_FIELDS, normalizeConfig, normalizeIdentityValue, validateIdentityValues } = require('../client/candidate-intake-config');
+const {
+  IDENTITY_FIELDS,
+  normalizeConfig,
+  normalizeIdentityValue,
+  validateIdentityValues,
+} = require('../client/candidate-intake-config');
 const { normalizeCandidateName, hasCandidateName } = require('../../utils/candidate-name');
 const { createCandidateFormPdf } = require('./candidate-form.pdf');
 const candidatePortalService = require('../candidate-portal/candidate-portal.service');
@@ -14,32 +19,38 @@ const toDto = (candidate) => ({
   id: candidate.id,
   companyId: candidate.companyId,
   clientId: candidate.clientId,
-  client: candidate.client ? {
-    id: candidate.client.id,
-    name: candidate.client.name,
-    clientCode: candidate.client.clientCode,
-    contactEmail: candidate.client.contactEmail,
-    contactPhone: candidate.client.contactPhone,
-    supportEmail: candidate.client.supportEmail,
-    supportPhone: candidate.client.supportPhone,
-    logoUrl: candidate.client.logoUrl,
-    candidateFormConfig: normalizeConfig(candidate.client.candidateFormConfig),
-  } : null,
-  company: candidate.company ? {
-    name: candidate.company.name,
-    logoUrl: candidate.company.logoUrl,
-    primaryColor: candidate.company.primaryColor,
-  } : null,
+  client: candidate.client
+    ? {
+        id: candidate.client.id,
+        name: candidate.client.name,
+        clientCode: candidate.client.clientCode,
+        contactEmail: candidate.client.contactEmail,
+        contactPhone: candidate.client.contactPhone,
+        supportEmail: candidate.client.supportEmail,
+        supportPhone: candidate.client.supportPhone,
+        logoUrl: candidate.client.logoUrl,
+        candidateFormConfig: normalizeConfig(candidate.client.candidateFormConfig),
+      }
+    : null,
+  company: candidate.company
+    ? {
+        name: candidate.company.name,
+        logoUrl: candidate.company.logoUrl,
+        primaryColor: candidate.company.primaryColor,
+      }
+    : null,
   subclientId: candidate.subclientId || null,
-  subclient: candidate.subclient ? {
-    id: candidate.subclient.id,
-    name: candidate.subclient.name,
-    clientCode: candidate.subclient.clientCode,
-    supportEmail: candidate.subclient.supportEmail,
-    supportPhone: candidate.subclient.supportPhone,
-    serviceRates: candidate.subclient.serviceRates,
-    candidateFormConfig: normalizeConfig(candidate.subclient.candidateFormConfig),
-  } : null,
+  subclient: candidate.subclient
+    ? {
+        id: candidate.subclient.id,
+        name: candidate.subclient.name,
+        clientCode: candidate.subclient.clientCode,
+        supportEmail: candidate.subclient.supportEmail,
+        supportPhone: candidate.subclient.supportPhone,
+        serviceRates: candidate.subclient.serviceRates,
+        candidateFormConfig: normalizeConfig(candidate.subclient.candidateFormConfig),
+      }
+    : null,
   candidateCode: candidate.candidateCode,
   portalLinkExpiryDays: normalizeConfig(candidate.client?.candidateFormConfig).invitationExpiryDays,
   fullName: candidate.fullName,
@@ -81,6 +92,7 @@ const toDto = (candidate) => ({
   employerHrPhone: candidate.employerHrPhone,
   employerHrEmail: candidate.employerHrEmail,
   employmentHistory: candidate.employmentHistory || [],
+  referenceChecks: candidate.referenceChecks || [],
   currentAddress: candidate.currentAddress,
   permanentAddress: candidate.permanentAddress,
   addressVerificationLocations: candidate.addressVerificationLocations || [],
@@ -90,7 +102,17 @@ const toDto = (candidate) => ({
   createdAt: candidate.createdAt,
   updatedAt: candidate.updatedAt,
   bgvCaseCount: candidate._count?.bgvCases,
-  documents: candidate.documents?.map((document) => ({ id: document.id, documentType: document.documentType, documentNumber: document.documentNumber, fileName: document.fileName, fileUrl: document.fileUrl, verificationStatus: document.verificationStatus, uploadedAt: document.uploadedAt })) || [],
+  documents:
+    candidate.documents?.map((document) => ({
+      id: document.id,
+      verificationId: document.verificationId,
+      documentType: document.documentType,
+      documentNumber: document.documentNumber,
+      fileName: document.fileName,
+      fileUrl: document.fileUrl,
+      verificationStatus: document.verificationStatus,
+      uploadedAt: document.uploadedAt,
+    })) || [],
   consents: candidate.consents || [],
   portalInvitation: candidate.portalInvitation || null,
   intakeProgress: candidatePortalService.getCandidateProgress(candidate),
@@ -127,10 +149,17 @@ const assertClientBelongsToCompany = async (clientId, companyId) => {
 const assertSubclientBelongsToClient = async (subclientId, clientId, companyId) => {
   if (!subclientId) return null;
   const subclient = await prisma.client.findFirst({
-    where: { id: subclientId, parentClientId: clientId, companyId, isDeleted: false, status: 'ACTIVE' },
+    where: {
+      id: subclientId,
+      parentClientId: clientId,
+      companyId,
+      isDeleted: false,
+      status: 'ACTIVE',
+    },
     select: { id: true },
   });
-  if (!subclient) throw new BadRequestError('Select an active subclient under the selected client.');
+  if (!subclient)
+    throw new BadRequestError('Select an active subclient under the selected client.');
   return subclient;
 };
 
@@ -172,7 +201,8 @@ const create = async ({ payload, companyId, currentUser }) => {
     panNumber: normalizeIdentityValue('panNumber', payload.panNumber) || null,
     uanNumber: normalizeIdentityValue('uanNumber', payload.uanNumber) || null,
     passportNumber: normalizeIdentityValue('passportNumber', payload.passportNumber) || null,
-    drivingLicenseNumber: normalizeIdentityValue('drivingLicenseNumber', payload.drivingLicenseNumber) || null,
+    drivingLicenseNumber:
+      normalizeIdentityValue('drivingLicenseNumber', payload.drivingLicenseNumber) || null,
     voterIdNumber: normalizeIdentityValue('voterIdNumber', payload.voterIdNumber) || null,
     highestQualification: payload.highestQualification || null,
     courseName: payload.courseName || null,
@@ -207,7 +237,8 @@ const getById = async ({ id, companyId }) => {
 
 const buildFormPdf = async ({ id, companyId, clientId }) => {
   const candidate = await repo.findById(id, companyId);
-  if (!candidate || (clientId && candidate.clientId !== clientId)) throw new NotFoundError('Candidate not found');
+  if (!candidate || (clientId && candidate.clientId !== clientId))
+    throw new NotFoundError('Candidate not found');
   return createCandidateFormPdf(toDto(candidate));
 };
 
@@ -223,17 +254,27 @@ const list = async ({ companyId, query }) => {
     status: derivedStatusFilter ? ['INVITED', 'IN_PROGRESS', 'DETAILS_SUBMITTED'] : query.status,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
-    sortBy: ['candidateCode', 'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt'].includes(query.sortBy)
+    sortBy: [
+      'candidateCode',
+      'firstName',
+      'lastName',
+      'email',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ].includes(query.sortBy)
       ? query.sortBy
       : 'createdAt',
     sortOrder: ['asc', 'desc'].includes(query.sortOrder) ? query.sortOrder : 'desc',
     includeDeleted: query.includeDeleted === 'true',
   });
 
-  const items = result.items.map((candidate) => toDto({
-    ...candidate,
-    status: candidatePortalService.getCandidateIntakeStatus(candidate),
-  }));
+  const items = result.items.map((candidate) =>
+    toDto({
+      ...candidate,
+      status: candidatePortalService.getCandidateIntakeStatus(candidate),
+    }),
+  );
   const matchingItems = derivedStatusFilter
     ? items.filter((candidate) => candidate.status === query.status)
     : items;
@@ -257,13 +298,23 @@ const listForExport = async ({ companyId, query }) => {
     status: derivedStatusFilter ? ['IN_PROGRESS', 'DETAILS_SUBMITTED', 'INVITED'] : query.status,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
-    sortBy: ['candidateCode', 'firstName', 'lastName', 'email', 'status', 'createdAt', 'updatedAt'].includes(query.sortBy)
+    sortBy: [
+      'candidateCode',
+      'firstName',
+      'lastName',
+      'email',
+      'status',
+      'createdAt',
+      'updatedAt',
+    ].includes(query.sortBy)
       ? query.sortBy
       : 'createdAt',
     sortOrder: ['asc', 'desc'].includes(query.sortOrder) ? query.sortOrder : 'desc',
   });
-  const matchingCandidates = candidates.filter((candidate) =>
-    !derivedStatusFilter || candidatePortalService.getCandidateIntakeStatus(candidate) === query.status,
+  const matchingCandidates = candidates.filter(
+    (candidate) =>
+      !derivedStatusFilter ||
+      candidatePortalService.getCandidateIntakeStatus(candidate) === query.status,
   );
   return matchingCandidates.map((candidate) => {
     const status = candidatePortalService.getCandidateIntakeStatus(candidate);
@@ -286,20 +337,34 @@ const update = async ({ id, companyId, payload, currentUser }) => {
     select: { id: true },
   });
   if (payload.status === 'COMPLETED' && !completedCase) {
-    throw new BadRequestError('A candidate can be marked completed only after a BGV case is completed.');
+    throw new BadRequestError(
+      'A candidate can be marked completed only after a BGV case is completed.',
+    );
   }
-  if (payload.status === 'DETAILS_SUBMITTED'
-    && ((existing.bgvCases?.length || 0) > 0 || candidatePortalService.getCandidateProgress(existing).pendingCount > 0)) {
-    throw new BadRequestError('Candidate details can be marked submitted only after all required form details, documents, and consent are complete.');
+  if (
+    payload.status === 'DETAILS_SUBMITTED' &&
+    ((existing.bgvCases?.length || 0) > 0 ||
+      candidatePortalService.getCandidateProgress(existing).pendingCount > 0)
+  ) {
+    throw new BadRequestError(
+      'Candidate details can be marked submitted only after all required form details, documents, and consent are complete.',
+    );
   }
-  const isCompanyRemarkOnly = Object.keys(payload).length === 1 && Object.prototype.hasOwnProperty.call(payload, 'companyRemark');
-  if (completedCase && !isCompanyRemarkOnly) throw new ConflictError('Candidate details cannot be changed after the BGV case is completed.');
+  const isCompanyRemarkOnly =
+    Object.keys(payload).length === 1 &&
+    Object.prototype.hasOwnProperty.call(payload, 'companyRemark');
+  if (completedCase && !isCompanyRemarkOnly)
+    throw new ConflictError('Candidate details cannot be changed after the BGV case is completed.');
 
   if (payload.clientId && payload.clientId !== existing.clientId) {
     await assertClientBelongsToCompany(payload.clientId, companyId);
   }
   if (payload.subclientId !== undefined) {
-    await assertSubclientBelongsToClient(payload.subclientId, payload.clientId || existing.clientId, companyId);
+    await assertSubclientBelongsToClient(
+      payload.subclientId,
+      payload.clientId || existing.clientId,
+      companyId,
+    );
   } else if (payload.clientId && payload.clientId !== existing.clientId && existing.subclientId) {
     await assertSubclientBelongsToClient(existing.subclientId, payload.clientId, companyId);
   }
@@ -309,27 +374,107 @@ const update = async ({ id, companyId, payload, currentUser }) => {
 
   const data = {};
   if (hasCandidateName(payload)) Object.assign(data, normalizeCandidateName(payload, existing));
-  ['clientId', 'subclientId', 'email', 'phone', 'dateOfBirth', 'gender', 'fatherName', 'motherName', 'maritalStatus', 'spouseName', 'childrenCount', 'candidateNotes', 'companyRemark', 'aadhaarNumber', 'panNumber', 'uanNumber', 'passportNumber', 'drivingLicenseNumber', 'voterIdNumber', 'highestQualification', 'courseName', 'institutionName', 'universityName', 'yearOfPassing', 'gradeOrPercentage', 'employeeId', 'employeeDesignation', 'employeeDepartment', 'employmentType', 'joiningDate', 'workLocation', 'currentEmployer', 'employerHrName', 'employerHrPhone', 'employerHrEmail', 'currentAddress', 'permanentAddress', 'status']
-    .forEach((field) => {
-      if (payload[field] !== undefined) {
-        if (field === 'clientId' && !payload[field]) return;
-        data[field] = field === 'subclientId'
+  [
+    'clientId',
+    'subclientId',
+    'email',
+    'phone',
+    'dateOfBirth',
+    'gender',
+    'fatherName',
+    'motherName',
+    'maritalStatus',
+    'spouseName',
+    'childrenCount',
+    'candidateNotes',
+    'companyRemark',
+    'aadhaarNumber',
+    'panNumber',
+    'uanNumber',
+    'passportNumber',
+    'drivingLicenseNumber',
+    'voterIdNumber',
+    'highestQualification',
+    'courseName',
+    'institutionName',
+    'universityName',
+    'yearOfPassing',
+    'gradeOrPercentage',
+    'employeeId',
+    'employeeDesignation',
+    'employeeDepartment',
+    'employmentType',
+    'joiningDate',
+    'workLocation',
+    'currentEmployer',
+    'employerHrName',
+    'employerHrPhone',
+    'employerHrEmail',
+    'currentAddress',
+    'permanentAddress',
+    'status',
+  ].forEach((field) => {
+    if (payload[field] !== undefined) {
+      if (field === 'clientId' && !payload[field]) return;
+      data[field] =
+        field === 'subclientId'
           ? payload[field] || null
           : IDENTITY_FIELDS.some((identityField) => identityField.key === field)
-          ? normalizeIdentityValue(field, payload[field]) || null
-          : field === 'email'
-          ? (payload[field]?.trim().toLowerCase() || null)
-          : field === 'employerHrEmail'
-            ? (payload[field]?.trim().toLowerCase() || null)
-          : ['dateOfBirth', 'joiningDate'].includes(field)
-            ? normalizeDateOfBirth(payload[field])
-            : payload[field];
-      }
-    });
+            ? normalizeIdentityValue(field, payload[field]) || null
+            : field === 'email'
+              ? payload[field]?.trim().toLowerCase() || null
+              : field === 'employerHrEmail'
+                ? payload[field]?.trim().toLowerCase() || null
+                : ['dateOfBirth', 'joiningDate'].includes(field)
+                  ? normalizeDateOfBirth(payload[field])
+                  : payload[field];
+    }
+  });
   data.updatedById = currentUser?.id || null;
 
   await repo.update(id, data);
   return toDto(await repo.findById(id, companyId));
+};
+
+const updateForm = async ({ id, companyId, payload, currentUser }) => {
+  const updatedCompanyId = await candidatePortalService.updateProfileByCompany({
+    candidateId: id,
+    companyId,
+    payload,
+    currentUser,
+  });
+  return getById({ id, companyId: updatedCompanyId });
+};
+
+const addFormDocument = async ({
+  id,
+  companyId,
+  file,
+  documentType,
+  documentNumber,
+  customFormId,
+  documentCategory,
+}) => {
+  const { companyId: candidateCompanyId, document } =
+    await candidatePortalService.addDocumentByCompany({
+      candidateId: id,
+      companyId,
+      file,
+      documentType,
+      documentNumber,
+      customFormId,
+      documentCategory,
+    });
+  return { candidate: await getById({ id, companyId: companyId || candidateCompanyId }), document };
+};
+
+const deleteFormDocument = async ({ id, companyId, documentId }) => {
+  const candidateCompanyId = await candidatePortalService.deleteCandidateDocumentByCompany({
+    candidateId: id,
+    companyId,
+    documentId,
+  });
+  return getById({ id, companyId: companyId || candidateCompanyId });
 };
 
 const remove = async ({ id, companyId }) => {
@@ -341,4 +486,15 @@ const remove = async ({ id, companyId }) => {
   await repo.softDelete(id);
 };
 
-module.exports = { create, getById, buildFormPdf, list, listForExport, update, remove };
+module.exports = {
+  create,
+  getById,
+  buildFormPdf,
+  list,
+  listForExport,
+  update,
+  updateForm,
+  addFormDocument,
+  deleteFormDocument,
+  remove,
+};

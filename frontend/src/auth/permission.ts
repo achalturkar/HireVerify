@@ -1,43 +1,23 @@
 export function hasPermission(
+  permissions: string[],
 
-    permissions: string[],
-
-    permission: string
-
+  permission: string,
 ) {
-
-    return permissions.includes(permission);
-
+  return permissions.includes(permission);
 }
 
 export function hasAnyPermission(
+  permissions: string[],
 
-    permissions: string[],
-
-    required: string[]
-
+  required: string[],
 ) {
-
-    return required.some(permission =>
-
-        permissions.includes(permission)
-
-    );
-
+  return required.some((permission) => permissions.includes(permission));
 }
 
 export function hasAllPermissions(
+  permissions: string[],
 
-    permissions: string[],
-
-    required: string[]
-
+  required: string[],
 ) {
-
-    return required.every(permission =>
-
-        permissions.includes(permission)
-
-    );
-
+  return required.every((permission) => permissions.includes(permission));
 }

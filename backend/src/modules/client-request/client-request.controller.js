@@ -23,7 +23,11 @@ const listRequests = asyncHandler(async (req, res) => {
 });
 
 const updateRequest = asyncHandler(async (req, res) => {
-  const data = await service.update({ currentUser: req.user, id: req.params.id, payload: req.body });
+  const data = await service.update({
+    currentUser: req.user,
+    id: req.params.id,
+    payload: req.body,
+  });
   return success(res, data, 'Client request updated.');
 });
 

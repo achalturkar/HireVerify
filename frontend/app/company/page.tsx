@@ -23,7 +23,16 @@ import { getCompany, updateCompany } from '@/src/lib/api/companies';
 
 const MAX_IMAGE_SIZE_BYTES = 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml'];
-const primaryColorPalette = ['#0E8C78', '#1F417A', '#2563EB', '#7C3AED', '#C2410C', '#BE123C', '#374151', '#0F766E'];
+const primaryColorPalette = [
+  '#0E8C78',
+  '#1F417A',
+  '#2563EB',
+  '#7C3AED',
+  '#C2410C',
+  '#BE123C',
+  '#374151',
+  '#0F766E',
+];
 
 function getImageValidationError(file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase();
@@ -112,12 +121,13 @@ function useTimeTheme() {
   const theme = TIME_THEMES[period];
 
   const timeLabel = useMemo(
-    () => now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    [now]
+    () =>
+      now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    [now],
   );
   const dateLabel = useMemo(
     () => now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }),
-    [now]
+    [now],
   );
 
   return { now, period, theme, timeLabel, dateLabel };
@@ -138,7 +148,10 @@ function SectionHeading({
         <Icon size={15} />
       </div>
       <div>
-        <h2 className="text-[13.5px] font-semibold text-[#F2F4FA]" style={{ fontFamily: 'var(--font-display)' }}>
+        <h2
+          className="text-[13.5px] font-semibold text-[#F2F4FA]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
           {title}
         </h2>
         {description && <p className="text-[11.5px] text-[#565F8C]">{description}</p>}
@@ -217,26 +230,27 @@ export default function CompanyPage() {
     loadCompany();
   }, [companyId, accessToken]);
 
-  const handleImageSelection = (field: ImageField) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    if (!file) {
-      setImageFiles((f) => ({ ...f, [field]: null }));
+  const handleImageSelection =
+    (field: ImageField) => (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0] ?? null;
+      if (!file) {
+        setImageFiles((f) => ({ ...f, [field]: null }));
+        setImageErrors((e) => ({ ...e, [field]: null }));
+        return;
+      }
+
+      const validationError = getImageValidationError(file);
+      if (validationError) {
+        setImageFiles((f) => ({ ...f, [field]: null }));
+        setImageErrors((e) => ({ ...e, [field]: validationError }));
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      setImageFiles((f) => ({ ...f, [field]: file }));
+      setImagePreviews((p) => ({ ...p, [field]: objectUrl }));
       setImageErrors((e) => ({ ...e, [field]: null }));
-      return;
-    }
-
-    const validationError = getImageValidationError(file);
-    if (validationError) {
-      setImageFiles((f) => ({ ...f, [field]: null }));
-      setImageErrors((e) => ({ ...e, [field]: validationError }));
-      return;
-    }
-
-    const objectUrl = URL.createObjectURL(file);
-    setImageFiles((f) => ({ ...f, [field]: file }));
-    setImagePreviews((p) => ({ ...p, [field]: objectUrl }));
-    setImageErrors((e) => ({ ...e, [field]: null }));
-  };
+    };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -288,9 +302,24 @@ export default function CompanyPage() {
     hint: string;
     fallbackIcon: React.ReactNode;
   }> = [
-    { field: 'logo', label: 'Company logo', hint: 'PNG, JPG, WEBP, or SVG up to 1 MB.', fallbackIcon: <Building2 size={26} /> },
-    { field: 'signature', label: 'Signatory signature', hint: 'Signature of the authorized signatory.', fallbackIcon: <PenTool size={26} /> },
-    { field: 'stamp', label: 'Company stamp', hint: 'Official company seal / stamp.', fallbackIcon: <Stamp size={26} /> },
+    {
+      field: 'logo',
+      label: 'Company logo',
+      hint: 'PNG, JPG, WEBP, or SVG up to 1 MB.',
+      fallbackIcon: <Building2 size={26} />,
+    },
+    {
+      field: 'signature',
+      label: 'Signatory signature',
+      hint: 'Signature of the authorized signatory.',
+      fallbackIcon: <PenTool size={26} />,
+    },
+    {
+      field: 'stamp',
+      label: 'Company stamp',
+      hint: 'Official company seal / stamp.',
+      fallbackIcon: <Stamp size={26} />,
+    },
   ];
 
   return (
@@ -311,11 +340,16 @@ export default function CompanyPage() {
               <GreetingIcon size={22} className="text-white" />
             </div>
             <div>
-              <p className={`text-[11px] uppercase tracking-[0.16em] mb-0.5 flex items-center gap-1.5 ${theme.textMuted}`}>
+              <p
+                className={`text-[11px] uppercase tracking-[0.16em] mb-0.5 flex items-center gap-1.5 ${theme.textMuted}`}
+              >
                 <Sparkles size={11} />
                 {period}
               </p>
-              <h1 className="text-[22px] sm:text-[25px] font-semibold text-white tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+              <h1
+                className="text-[22px] sm:text-[25px] font-semibold text-white tracking-tight"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
                 {theme.greeting}
                 {user?.firstName ? `, ${user.firstName}` : ''}
               </h1>
@@ -326,7 +360,10 @@ export default function CompanyPage() {
           <div className="flex sm:flex-col items-center sm:items-end gap-3 sm:gap-1 shrink-0">
             <div className="flex items-center gap-1.5 rounded-xl bg-white/15 backdrop-blur-sm px-3.5 py-2">
               <Clock size={14} className="text-white/80" />
-              <span className="text-[18px] font-semibold text-white tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+              <span
+                className="text-[18px] font-semibold text-white tabular-nums"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
                 {timeLabel}
               </span>
             </div>
@@ -336,13 +373,21 @@ export default function CompanyPage() {
       </div>
 
       <div>
-        <p className="text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0] mb-1.5" style={{ fontFamily: 'var(--font-mono)' }}>
+        <p
+          className="text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0] mb-1.5"
+          style={{ fontFamily: 'var(--font-mono)' }}
+        >
           Company Profile
         </p>
-        <h2 className="text-[20px] font-semibold tracking-tight text-[#F2F4FA]" style={{ fontFamily: 'var(--font-display)' }}>
+        <h2
+          className="text-[20px] font-semibold tracking-tight text-[#F2F4FA]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
           Your company details
         </h2>
-        <p className="text-[13.5px] text-[#8891B8] mt-1">Update branding, contact info, logo, signature, and stamp.</p>
+        <p className="text-[13.5px] text-[#8891B8] mt-1">
+          Update branding, contact info, logo, signature, and stamp.
+        </p>
       </div>
 
       {banner && (
@@ -357,10 +402,17 @@ export default function CompanyPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="rounded-2xl border border-white/[0.08] bg-[#161C3A] p-6 space-y-8">
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-2xl border border-white/[0.08] bg-[#161C3A] p-6 space-y-8"
+      >
         {/* Branding */}
         <div>
-          <SectionHeading icon={Palette} title="Branding assets" description="Shown on invites, certificates, and generated reports." />
+          <SectionHeading
+            icon={Palette}
+            title="Branding assets"
+            description="Shown on invites, certificates, and generated reports."
+          />
           <div className="grid gap-4 sm:grid-cols-3">
             {imageUploadBoxes.map(({ field, label, hint, fallbackIcon }) => (
               <div
@@ -390,7 +442,9 @@ export default function CompanyPage() {
                   />
                 </label>
                 <p className="mt-2 text-[11.5px] text-[#8891B8]">{hint}</p>
-                {imageErrors[field] && <p className="mt-2 text-[12px] text-[#FF6B6B]">{imageErrors[field]}</p>}
+                {imageErrors[field] && (
+                  <p className="mt-2 text-[12px] text-[#FF6B6B]">{imageErrors[field]}</p>
+                )}
               </div>
             ))}
           </div>
@@ -398,10 +452,16 @@ export default function CompanyPage() {
 
         {/* Company info */}
         <div>
-          <SectionHeading icon={Building2} title="Company information" description="Core details and your accent color." />
+          <SectionHeading
+            icon={Building2}
+            title="Company information"
+            description="Core details and your accent color."
+          />
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">Company name</label>
+              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">
+                Company name
+              </label>
               <input
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -418,9 +478,14 @@ export default function CompanyPage() {
               />
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">Contact email</label>
+              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">
+                Contact email
+              </label>
               <div className="relative">
-                <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#565F8C]" />
+                <Mail
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#565F8C]"
+                />
                 <input
                   type="email"
                   value={form.contactEmail}
@@ -430,9 +495,14 @@ export default function CompanyPage() {
               </div>
             </div>
             <div>
-              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">Contact phone</label>
+              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">
+                Contact phone
+              </label>
               <div className="relative">
-                <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#565F8C]" />
+                <Phone
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#565F8C]"
+                />
                 <input
                   value={form.contactPhone}
                   onChange={(e) => setForm((f) => ({ ...f, contactPhone: e.target.value }))}
@@ -441,12 +511,16 @@ export default function CompanyPage() {
               </div>
             </div>
             <div className="md:col-span-2">
-              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">Primary color</label>
+              <label className="block text-[12px] font-medium text-[#AAB2D4] mb-1.5">
+                Primary color
+              </label>
               <div className="flex gap-2">
                 <input
                   type="color"
                   value={/^#[0-9a-f]{6}$/i.test(form.primaryColor) ? form.primaryColor : '#3FDCC0'}
-                  onChange={(e) => setForm((f) => ({ ...f, primaryColor: e.target.value.toUpperCase() }))}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, primaryColor: e.target.value.toUpperCase() }))
+                  }
                   className="h-11 w-12 cursor-pointer rounded-lg border border-white/[0.08] bg-[#0F1330] p-1"
                   aria-label="Choose primary color"
                 />
@@ -465,14 +539,18 @@ export default function CompanyPage() {
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, primaryColor: color }))}
                     className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 ${
-                      form.primaryColor.toUpperCase() === color ? 'border-[#F2F4FA] ring-2 ring-[#3FDCC0]/40' : 'border-white/20'
+                      form.primaryColor.toUpperCase() === color
+                        ? 'border-[#F2F4FA] ring-2 ring-[#3FDCC0]/40'
+                        : 'border-white/20'
                     }`}
                     style={{ backgroundColor: color }}
                     aria-label={`Select ${color}`}
                     title={color}
                   />
                 ))}
-                <span className="text-[11px] text-[#8891B8]">Choose a palette color or enter a hex code.</span>
+                <span className="text-[11px] text-[#8891B8]">
+                  Choose a palette color or enter a hex code.
+                </span>
               </div>
             </div>
           </div>
@@ -480,7 +558,11 @@ export default function CompanyPage() {
 
         {/* Address */}
         <div>
-          <SectionHeading icon={MapPin} title="Registered address" description="Appears on formal documents and reports." />
+          <SectionHeading
+            icon={MapPin}
+            title="Registered address"
+            description="Appears on formal documents and reports."
+          />
           <div className="relative">
             <MapPin size={14} className="absolute left-3 top-3 text-[#565F8C]" />
             <textarea

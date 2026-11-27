@@ -8,7 +8,11 @@ interface GeneratedPasswordDialogProps {
   onClose: () => void;
 }
 
-export function GeneratedPasswordDialog({ email, password, onClose }: GeneratedPasswordDialogProps) {
+export function GeneratedPasswordDialog({
+  email,
+  password,
+  onClose,
+}: GeneratedPasswordDialogProps) {
   const [copied, setCopied] = useState(false);
 
   if (!email || !password) return null;
@@ -26,11 +30,15 @@ export function GeneratedPasswordDialog({ email, password, onClose }: GeneratedP
       <div className="relative w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl">
         <h3 className="text-[14px] font-semibold text-[var(--foreground)]">User created</h3>
         <p className="mt-1.5 text-[13px] text-[var(--muted)]">
-          A welcome email was sent to <span className="font-medium text-[var(--foreground)]">{email}</span>. Here's
-          the generated password in case they need it directly — it won't be shown again.
+          A welcome email was sent to{' '}
+          <span className="font-medium text-[var(--foreground)]">{email}</span>. Here's the
+          generated password in case they need it directly — it won't be shown again.
         </p>
         <div className="mt-3 flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2">
-          <code className="flex-1 truncate text-[13px] text-[var(--foreground)]" style={{ fontFamily: 'var(--font-mono)' }}>
+          <code
+            className="flex-1 truncate text-[13px] text-[var(--foreground)]"
+            style={{ fontFamily: 'var(--font-mono)' }}
+          >
             {password}
           </code>
           <button

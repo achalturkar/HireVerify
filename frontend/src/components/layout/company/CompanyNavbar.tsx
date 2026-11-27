@@ -13,16 +13,10 @@ function titleFromPath(pathname: string): string {
   const segments = pathname.split('/').filter(Boolean);
   const last = segments[segments.length - 1] || 'dashboard';
 
-  return last
-    .replace(/-/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return last.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export default function CompanyNavbar({
-  onOpenMobileMenu,
-}: {
-  onOpenMobileMenu: () => void;
-}) {
+export default function CompanyNavbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
   const { user, logout } = useAuth();
   const { accessToken } = useAuth();
   const pathname = usePathname();
@@ -36,18 +30,18 @@ export default function CompanyNavbar({
 
   useEffect(() => {
     if (!accessToken) return;
-    void listRecentAuditLogs(accessToken).then(setNotifications).catch(() => setNotifications([]));
+    void listRecentAuditLogs(accessToken)
+      .then(setNotifications)
+      .catch(() => setNotifications([]));
   }, [accessToken]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(e.target as Node)
-      ) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
-      if (notificationsRef.current && !notificationsRef.current.contains(e.target as Node)) setNotificationsOpen(false);
+      if (notificationsRef.current && !notificationsRef.current.contains(e.target as Node))
+        setNotificationsOpen(false);
     }
 
     document.addEventListener('mousedown', handleClickOutside);
@@ -72,7 +66,6 @@ export default function CompanyNavbar({
 
   return (
     <header className="sticky top-0 z-30 flex items-center gap-4 h-16 px-4 md:px-6 border-b border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur">
-      
       <button
         onClick={onOpenMobileMenu}
         className="md:hidden text-[var(--muted)] hover:text-[var(--foreground)]"
@@ -92,18 +85,73 @@ export default function CompanyNavbar({
         <ThemeToggle />
 
         <div className="relative" ref={notificationsRef}>
-          <button type="button" onClick={() => setNotificationsOpen((value) => !value)} aria-label="Recent activity" title="Recent activity" className="relative flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]">
+          <button
+            type="button"
+            onClick={() => setNotificationsOpen((value) => !value)}
+            aria-label="Recent activity"
+            title="Recent activity"
+            className="relative flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+          >
             <Bell size={18} />
-            {notifications.length > 0 && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#F2AE55]" />}
+            {notifications.length > 0 && (
+              <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#F2AE55]" />
+            )}
           </button>
-          {notificationsOpen && <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3"><div><p className="text-[13px] font-semibold">Recent activity</p><p className="text-[11px] text-[var(--muted)]">Latest company events</p></div><button type="button" onClick={() => { setNotificationsOpen(false); router.push('/company/audit'); }} className="text-[11px] font-semibold text-[var(--primary)]">View all</button></div>
-            {notifications.length === 0 ? <p className="px-4 py-6 text-center text-[12px] text-[var(--muted)]">No recent activity.</p> : <div className="divide-y divide-[var(--border)]">{notifications.map((item) => <button type="button" key={item.id} onClick={() => { setNotificationsOpen(false); router.push('/company/audit'); }} className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]"><span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]"><ClipboardList size={14} /></span><span className="min-w-0"><span className="block truncate text-[12px] font-semibold">{item.action.replaceAll('_', ' ')}</span><span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">{item.user ? `${item.user.firstName} ${item.user.lastName}` : 'System'} · {new Date(item.createdAt).toLocaleString()}</span></span></button>)}</div>}
-          </div>}
+          {notificationsOpen && (
+            <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+                <div>
+                  <p className="text-[13px] font-semibold">Recent activity</p>
+                  <p className="text-[11px] text-[var(--muted)]">Latest company events</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotificationsOpen(false);
+                    router.push('/company/audit');
+                  }}
+                  className="text-[11px] font-semibold text-[var(--primary)]"
+                >
+                  View all
+                </button>
+              </div>
+              {notifications.length === 0 ? (
+                <p className="px-4 py-6 text-center text-[12px] text-[var(--muted)]">
+                  No recent activity.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--border)]">
+                  {notifications.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        router.push('/company/audit');
+                      }}
+                      className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]"
+                    >
+                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                        <ClipboardList size={14} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12px] font-semibold">
+                          {item.action.replaceAll('_', ' ')}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-[var(--muted)]">
+                          {item.user ? `${item.user.firstName} ${item.user.lastName}` : 'System'} ·{' '}
+                          {new Date(item.createdAt).toLocaleString()}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="relative" ref={menuRef}>
-          
           <button
             onClick={() => setMenuOpen((v) => !v)}
             className="flex items-center gap-2.5 rounded-lg pl-2 pr-2.5 py-1.5 hover:bg-[var(--surface-muted)] transition-colors"
@@ -120,30 +168,23 @@ export default function CompanyNavbar({
                 {user?.firstName} {user?.lastName}
               </p>
 
-              <p className="text-[11px] text-[var(--muted)] leading-tight">
-                {user?.role?.name}
-              </p>
+              <p className="text-[11px] text-[var(--muted)] leading-tight">{user?.role?.name}</p>
             </div>
 
             <ChevronDown
               size={14}
-              className={`text-[#8891B8] transition-transform ${
-                menuOpen ? 'rotate-180' : ''
-              }`}
+              className={`text-[#8891B8] transition-transform ${menuOpen ? 'rotate-180' : ''}`}
             />
           </button>
 
           {menuOpen && (
             <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl overflow-hidden">
-              
               <div className="px-4 py-3 border-b border-[var(--border)]">
                 <p className="text-[13px] font-medium text-[var(--foreground)] truncate">
                   {user?.firstName} {user?.lastName}
                 </p>
 
-                <p className="text-[12px] text-[var(--muted)] truncate">
-                  {user?.email}
-                </p>
+                <p className="text-[12px] text-[var(--muted)] truncate">{user?.email}</p>
               </div>
 
               {/* Account Settings */}
@@ -170,7 +211,6 @@ export default function CompanyNavbar({
                 <LogOut size={16} />
                 Sign out
               </button>
-
             </div>
           )}
         </div>

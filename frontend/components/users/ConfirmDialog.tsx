@@ -21,7 +21,10 @@ export default function ConfirmDialog({
 }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-[#060819]/70 backdrop-blur-sm" onClick={submitting ? undefined : onCancel} />
+      <div
+        className="absolute inset-0 bg-[#060819]/70 backdrop-blur-sm"
+        onClick={submitting ? undefined : onCancel}
+      />
       <div className="relative w-full max-w-sm rounded-2xl border border-white/[0.08] bg-[#161C3A] shadow-2xl shadow-black/40 p-5">
         <h2 className="text-[15px] font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
           {title}

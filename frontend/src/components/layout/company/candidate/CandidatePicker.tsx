@@ -70,7 +70,7 @@ export default function CandidatePicker({
     [accessToken],
   );
 
-//   Debounced search whenever the dropdown is open and query changes
+  //   Debounced search whenever the dropdown is open and query changes
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => runSearch(query), 300);
@@ -170,7 +170,9 @@ export default function CandidatePicker({
               placeholder="Type a name or email…"
               className="w-full bg-transparent text-[13px] text-[var(--foreground)] placeholder:text-[var(--muted)] outline-none"
             />
-            {loading && <Loader2 size={13} className="animate-spin text-[var(--primary)] shrink-0" />}
+            {loading && (
+              <Loader2 size={13} className="animate-spin text-[var(--primary)] shrink-0" />
+            )}
           </div>
 
           <div className="max-h-64 overflow-y-auto">

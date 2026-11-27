@@ -45,7 +45,7 @@ export default function RoleFormModal({
   const [description, setDescription] = useState(role?.description ?? '');
   const [companyId, setCompanyId] = useState(role?.companyId ?? '');
   const [permissionIds, setPermissionIds] = useState<string[]>(
-    role?.permissions?.map((p) => p.id) ?? []
+    role?.permissions?.map((p) => p.id) ?? [],
   );
 
   const [allPermissions, setAllPermissions] = useState<Permission[]>([]);
@@ -105,7 +105,7 @@ export default function RoleFormModal({
     const ids = modulePermissions.map((p) => p.id);
     const allSelected = ids.every((id) => permissionIds.includes(id));
     setPermissionIds((prev) =>
-      allSelected ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids]))
+      allSelected ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids])),
     );
   };
 
@@ -140,7 +140,10 @@ export default function RoleFormModal({
               <ShieldCheck size={16} />
             </span>
             <div>
-              <h2 className="text-[15px] font-semibold text-[#F2F4FA]" style={{ fontFamily: 'var(--font-display)' }}>
+              <h2
+                className="text-[15px] font-semibold text-[#F2F4FA]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
                 {mode === 'create' ? 'Create role' : 'Edit role'}
               </h2>
               {isProtected ? (
@@ -150,7 +153,9 @@ export default function RoleFormModal({
                     : 'Only Super Admins can change Company Admin permissions'}
                 </p>
               ) : isCompanyAdminRole ? (
-                <p className="text-[11.5px] text-[#565F8C]">Company Admin identity is locked; permissions can be edited.</p>
+                <p className="text-[11.5px] text-[#565F8C]">
+                  Company Admin identity is locked; permissions can be edited.
+                </p>
               ) : null}
             </div>
           </div>
@@ -261,7 +266,8 @@ export default function RoleFormModal({
                   {grouped.map(({ module, permissions: items }) => {
                     const ids = items.map((p) => p.id);
                     const allSelected = ids.every((id) => permissionIds.includes(id));
-                    const someSelected = !allSelected && ids.some((id) => permissionIds.includes(id));
+                    const someSelected =
+                      !allSelected && ids.some((id) => permissionIds.includes(id));
                     return (
                       <div key={module} className="px-4 py-3">
                         <label className="flex items-center gap-2.5 cursor-pointer select-none mb-2">
@@ -275,7 +281,9 @@ export default function RoleFormModal({
                             onChange={() => toggleModule(items)}
                             className="w-3.5 h-3.5 rounded accent-[var(--primary)]"
                           />
-                          <span className="text-[13px] font-medium text-[#F2F4FA]">{moduleLabel(module)}</span>
+                          <span className="text-[13px] font-medium text-[#F2F4FA]">
+                            {moduleLabel(module)}
+                          </span>
                         </label>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 pl-6">
                           {items.map((p) => (

@@ -42,7 +42,10 @@ export interface AuditLogResult {
   meta: { page: number; limit: number; total: number; totalPages: number };
 }
 
-export async function listAuditLogs(params: AuditLogParams, accessToken: string | null): Promise<AuditLogResult> {
+export async function listAuditLogs(
+  params: AuditLogParams,
+  accessToken: string | null,
+): Promise<AuditLogResult> {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value) query.set(key, String(value));

@@ -87,8 +87,12 @@ export function RoleTable({
   if (!roles.length) {
     return (
       <div className="flex flex-col items-center justify-center border border-dashed border-[var(--border)] m-4 rounded-lg py-16 text-center">
-        <p className="text-[13.5px] font-medium text-[var(--foreground)]">No roles match your filters</p>
-        <p className="mt-1 text-[13px] text-[var(--muted)]">Try a different search term, or create a new role.</p>
+        <p className="text-[13.5px] font-medium text-[var(--foreground)]">
+          No roles match your filters
+        </p>
+        <p className="mt-1 text-[13px] text-[var(--muted)]">
+          Try a different search term, or create a new role.
+        </p>
       </div>
     );
   }
@@ -102,7 +106,13 @@ export function RoleTable({
             style={{ fontFamily: 'var(--font-mono)' }}
           >
             <th className="px-5 py-3 font-medium">
-              <SortHeader label="Role" field="name" sortBy={sortBy} sortOrder={sortOrder} onSortChange={onSortChange} />
+              <SortHeader
+                label="Role"
+                field="name"
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={onSortChange}
+              />
             </th>
             {showCompanyColumn && <th className="px-5 py-3 font-medium">Company</th>}
             <th className="px-5 py-3 font-medium">Permissions</th>
@@ -122,16 +132,27 @@ export function RoleTable({
           {roles.map((role) => {
             const protectedRole = role.isSuperAdmin || role.isCompanyAdmin;
             const viewOnly = role.isSuperAdmin || (role.isCompanyAdmin && !isSuperAdmin);
-            const editLabel = viewOnly ? `View ${role.name}` : role.isCompanyAdmin ? `Edit permissions for ${role.name}` : `Edit ${role.name}`;
+            const editLabel = viewOnly
+              ? `View ${role.name}`
+              : role.isCompanyAdmin
+                ? `Edit permissions for ${role.name}`
+                : `Edit ${role.name}`;
             return (
-              <tr key={role.id} className="border-t border-[var(--border)] hover:bg-[var(--surface-muted)] transition-colors">
+              <tr
+                key={role.id}
+                className="border-t border-[var(--border)] hover:bg-[var(--surface-muted)] transition-colors"
+              >
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-[13.5px] font-medium text-[var(--foreground)]">{role.name}</span>
+                    <span className="text-[13.5px] font-medium text-[var(--foreground)]">
+                      {role.name}
+                    </span>
                     <RoleBadge role={role} />
                   </div>
                   {role.description && (
-                    <p className="mt-0.5 max-w-sm truncate text-[12px] text-[var(--muted)]">{role.description}</p>
+                    <p className="mt-0.5 max-w-sm truncate text-[12px] text-[var(--muted)]">
+                      {role.description}
+                    </p>
                   )}
                 </td>
                 {showCompanyColumn && (
@@ -140,9 +161,13 @@ export function RoleTable({
                   </td>
                 )}
                 <td className="px-5 py-3 text-[13px] text-[var(--muted)]">
-                  {role.permissions.length} {role.permissions.length === 1 ? 'permission' : 'permissions'}
+                  {role.permissions.length}{' '}
+                  {role.permissions.length === 1 ? 'permission' : 'permissions'}
                 </td>
-                <td className="px-5 py-3 text-[12.5px] text-[var(--muted)]" style={{ fontFamily: 'var(--font-mono)' }}>
+                <td
+                  className="px-5 py-3 text-[12.5px] text-[var(--muted)]"
+                  style={{ fontFamily: 'var(--font-mono)' }}
+                >
                   {new Date(role.createdAt).toLocaleDateString(undefined, {
                     year: 'numeric',
                     month: 'short',

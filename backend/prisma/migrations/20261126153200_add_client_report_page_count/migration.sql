@@ -1,0 +1,2 @@
+ALTER TABLE "clients"
+ADD COLUMN "report_page_count" INTEGER NOT NULL DEFAULT 2;

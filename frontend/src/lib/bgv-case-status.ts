@@ -12,7 +12,10 @@ const statusClasses: Record<BGVCaseStatus, string> = {
 };
 
 export function bgvCaseStatusClass(status: string) {
-  return statusClasses[status as BGVCaseStatus] ?? 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted)]';
+  return (
+    statusClasses[status as BGVCaseStatus] ??
+    'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted)]'
+  );
 }
 
 export function bgvCaseStatusLabel(status: string) {

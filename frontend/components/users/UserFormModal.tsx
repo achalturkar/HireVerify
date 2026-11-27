@@ -151,7 +151,9 @@ export default function UserFormModal({
               required={mode === 'create'}
             />
             {mode === 'edit' && (
-              <p className="text-[11px] text-[#565F8C] mt-1">Email can&apos;t be changed after creation.</p>
+              <p className="text-[11px] text-[#565F8C] mt-1">
+                Email can&apos;t be changed after creation.
+              </p>
             )}
           </div>
 

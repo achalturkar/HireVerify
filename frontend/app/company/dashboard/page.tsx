@@ -245,8 +245,19 @@ interface CompanyStats {
   // from real-but-limited data / empty states to full detail on their own.
   usersByRole?: { name: string; value: number }[];
   clientsByStatus?: { name: string; value: number }[];
-  upcomingSchedule?: { time: string; title: string; subtitle: string; status: 'confirmed' | 'tentative' | 'due' }[];
-  recentActivity?: { id: string; label: string; actor: string; timestamp: string; kind: 'success' | 'info' | 'warning' }[];
+  upcomingSchedule?: {
+    time: string;
+    title: string;
+    subtitle: string;
+    status: 'confirmed' | 'tentative' | 'due';
+  }[];
+  recentActivity?: {
+    id: string;
+    label: string;
+    actor: string;
+    timestamp: string;
+    kind: 'success' | 'info' | 'warning';
+  }[];
 }
 
 interface ActionCounts {
@@ -257,12 +268,48 @@ interface ActionCounts {
   overdueInvoices: number | null;
 }
 
-const QUICK_LINKS: { label: string; href: string; description: string; icon: LucideIcon; accent: string }[] = [
-  { label: 'Clients', href: '/company/clients', description: 'Manage client accounts', icon: Contact, accent: ACCENTS.sky },
-  { label: 'Users', href: '/company/users', description: 'Team members & roles', icon: Users, accent: ACCENTS.violet },
-  { label: 'BGV Cases', href: '/company/bgv-cases', description: 'Track verification cases', icon: FileCheck2, accent: ACCENTS.teal },
-  { label: 'Reports', href: '/company/reports', description: 'Approved client reports', icon: FileBarChart, accent: ACCENTS.amber },
-  { label: 'Settings', href: '/company/settings', description: 'Workspace configuration', icon: SettingsIcon, accent: ACCENTS.slate },
+const QUICK_LINKS: {
+  label: string;
+  href: string;
+  description: string;
+  icon: LucideIcon;
+  accent: string;
+}[] = [
+  {
+    label: 'Clients',
+    href: '/company/clients',
+    description: 'Manage client accounts',
+    icon: Contact,
+    accent: ACCENTS.sky,
+  },
+  {
+    label: 'Users',
+    href: '/company/users',
+    description: 'Team members & roles',
+    icon: Users,
+    accent: ACCENTS.violet,
+  },
+  {
+    label: 'BGV Cases',
+    href: '/company/bgv-cases',
+    description: 'Track verification cases',
+    icon: FileCheck2,
+    accent: ACCENTS.teal,
+  },
+  {
+    label: 'Reports',
+    href: '/company/reports',
+    description: 'Approved client reports',
+    icon: FileBarChart,
+    accent: ACCENTS.amber,
+  },
+  {
+    label: 'Settings',
+    href: '/company/settings',
+    description: 'Workspace configuration',
+    icon: SettingsIcon,
+    accent: ACCENTS.slate,
+  },
 ];
 
 export default function CompanyDashboardPage() {
@@ -306,7 +353,14 @@ export default function CompanyDashboardPage() {
       setActionCountsLoading(true);
       setActionCountsError(null);
       try {
-        const [reviewCases, activeChecks, completedCases, sentInvoices, partialInvoices, overdueInvoices] = await Promise.allSettled([
+        const [
+          reviewCases,
+          activeChecks,
+          completedCases,
+          sentInvoices,
+          partialInvoices,
+          overdueInvoices,
+        ] = await Promise.allSettled([
           listBGVCases({ page: 1, limit: 1, status: 'UNDER_REVIEW' }, accessToken),
           listVerifications(undefined, accessToken, undefined, 'IN_PROGRESS'),
           listBGVCases({ page: 1, limit: 1, status: 'COMPLETED' }, accessToken),
@@ -315,21 +369,38 @@ export default function CompanyDashboardPage() {
           listInvoices({ page: 1, limit: 1, status: 'OVERDUE' }, accessToken),
         ]);
         if (mounted) {
-          const failures = [reviewCases, activeChecks, completedCases, sentInvoices, partialInvoices, overdueInvoices]
-            .filter((result) => result.status === 'rejected').length;
+          const failures = [
+            reviewCases,
+            activeChecks,
+            completedCases,
+            sentInvoices,
+            partialInvoices,
+            overdueInvoices,
+          ].filter((result) => result.status === 'rejected').length;
           setActionCounts({
-            awaitingReview: reviewCases.status === 'fulfilled' ? reviewCases.value.meta.total : null,
-            checksInProgress: activeChecks.status === 'fulfilled' ? activeChecks.value.length : null,
-            completedReports: completedCases.status === 'fulfilled' ? completedCases.value.meta.total : null,
-            outstandingInvoices: sentInvoices.status === 'fulfilled' && partialInvoices.status === 'fulfilled'
-              ? sentInvoices.value.meta.total + partialInvoices.value.meta.total
-              : null,
-            overdueInvoices: overdueInvoices.status === 'fulfilled' ? overdueInvoices.value.meta.total : null,
+            awaitingReview:
+              reviewCases.status === 'fulfilled' ? reviewCases.value.meta.total : null,
+            checksInProgress:
+              activeChecks.status === 'fulfilled' ? activeChecks.value.length : null,
+            completedReports:
+              completedCases.status === 'fulfilled' ? completedCases.value.meta.total : null,
+            outstandingInvoices:
+              sentInvoices.status === 'fulfilled' && partialInvoices.status === 'fulfilled'
+                ? sentInvoices.value.meta.total + partialInvoices.value.meta.total
+                : null,
+            overdueInvoices:
+              overdueInvoices.status === 'fulfilled' ? overdueInvoices.value.meta.total : null,
           });
-          if (failures) setActionCountsError('Some action counts could not be loaded. Check your access or try refreshing the dashboard.');
+          if (failures)
+            setActionCountsError(
+              'Some action counts could not be loaded. Check your access or try refreshing the dashboard.',
+            );
         }
       } catch (error) {
-        if (mounted) setActionCountsError(error instanceof Error ? error.message : 'Could not load dashboard actions.');
+        if (mounted)
+          setActionCountsError(
+            error instanceof Error ? error.message : 'Could not load dashboard actions.',
+          );
       } finally {
         if (mounted) setActionCountsLoading(false);
       }
@@ -342,10 +413,7 @@ export default function CompanyDashboardPage() {
 
   const period = getPeriod(now.getHours());
   const theme = PERIODS[period];
-  const quote = useMemo(
-    () => theme.quotes[now.getDate() % theme.quotes.length],
-    [theme, now]
-  );
+  const quote = useMemo(() => theme.quotes[now.getDate() % theme.quotes.length], [theme, now]);
 
   const dateLabel = now.toLocaleDateString(undefined, {
     weekday: 'long',
@@ -420,19 +488,23 @@ export default function CompanyDashboardPage() {
     const out: string[] = [];
     if (completionRate !== null) {
       out.push(
-        `Verification completion is at ${completionRate}% across ${stats.bgvCases} tracked case${stats.bgvCases === 1 ? '' : 's'}.`
+        `Verification completion is at ${completionRate}% across ${stats.bgvCases} tracked case${stats.bgvCases === 1 ? '' : 's'}.`,
       );
     }
     if (stats.pendingCases) {
       out.push(
-        `${stats.pendingCases} case${stats.pendingCases === 1 ? ' is' : 's are'} still pending out of ${stats.bgvCases ?? 0} total.`
+        `${stats.pendingCases} case${stats.pendingCases === 1 ? ' is' : 's are'} still pending out of ${stats.bgvCases ?? 0} total.`,
       );
     }
     if (stats.clients && stats.users) {
-      out.push(`Your workspace supports ${stats.clients} client account${stats.clients === 1 ? '' : 's'} with a team of ${stats.users}.`);
+      out.push(
+        `Your workspace supports ${stats.clients} client account${stats.clients === 1 ? '' : 's'} with a team of ${stats.users}.`,
+      );
     }
     if (stats.reports && stats.completedCases) {
-      out.push(`${stats.reports} report${stats.reports === 1 ? '' : 's'} issued against ${stats.completedCases} completed case${stats.completedCases === 1 ? '' : 's'}.`);
+      out.push(
+        `${stats.reports} report${stats.reports === 1 ? '' : 's'} issued against ${stats.completedCases} completed case${stats.completedCases === 1 ? '' : 's'}.`,
+      );
     }
     return out.slice(0, 3);
   }, [stats, completionRate]);
@@ -472,14 +544,26 @@ export default function CompanyDashboardPage() {
                 className="absolute -right-6 -top-6 h-16 w-16 rounded-full opacity-0 group-hover:opacity-[0.14] transition-opacity pointer-events-none"
                 style={{ background: link.accent }}
               />
-              <div className="relative w-8 h-8 rounded-lg flex items-center justify-center mb-3" style={chipStyle(link.accent)}>
+              <div
+                className="relative w-8 h-8 rounded-lg flex items-center justify-center mb-3"
+                style={chipStyle(link.accent)}
+              >
                 <link.icon size={15} />
               </div>
-              <p className="relative text-[13px] font-medium flex items-center gap-1" style={{ color: t.textPrimary }}>
+              <p
+                className="relative text-[13px] font-medium flex items-center gap-1"
+                style={{ color: t.textPrimary }}
+              >
                 {link.label}
-                <ArrowRight size={12} className="opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" style={{ color: link.accent }} />
+                <ArrowRight
+                  size={12}
+                  className="opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+                  style={{ color: link.accent }}
+                />
               </p>
-              <p className="relative text-[11px] mt-0.5" style={{ color: t.textFaint }}>{link.description}</p>
+              <p className="relative text-[11px] mt-0.5" style={{ color: t.textFaint }}>
+                {link.description}
+              </p>
             </Link>
           </motion.div>
         ))}
@@ -487,45 +571,164 @@ export default function CompanyDashboardPage() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard title="Total Users" value={stats?.users} icon={Users} accent={ACCENTS.violet} loading={loading} t={t} />
-        <StatCard title="Clients" value={stats?.clients} icon={Contact} accent={ACCENTS.sky} loading={loading} t={t} />
-        <StatCard title="BGV Cases" value={stats?.bgvCases} icon={FileCheck2} accent={ACCENTS.teal} loading={loading} t={t} />
-        <StatCard title="Completed Cases" value={stats?.completedCases} icon={CheckCircle2} accent={ACCENTS.amber} loading={loading} t={t} />
-        <StatCard title="Reports Generated" value={stats?.reports} icon={FileBarChart} accent={ACCENTS.rose} loading={loading} t={t} />
+        <StatCard
+          title="Total Users"
+          value={stats?.users}
+          icon={Users}
+          accent={ACCENTS.violet}
+          loading={loading}
+          t={t}
+        />
+        <StatCard
+          title="Clients"
+          value={stats?.clients}
+          icon={Contact}
+          accent={ACCENTS.sky}
+          loading={loading}
+          t={t}
+        />
+        <StatCard
+          title="BGV Cases"
+          value={stats?.bgvCases}
+          icon={FileCheck2}
+          accent={ACCENTS.teal}
+          loading={loading}
+          t={t}
+        />
+        <StatCard
+          title="Completed Cases"
+          value={stats?.completedCases}
+          icon={CheckCircle2}
+          accent={ACCENTS.amber}
+          loading={loading}
+          t={t}
+        />
+        <StatCard
+          title="Reports Generated"
+          value={stats?.reports}
+          icon={FileBarChart}
+          accent={ACCENTS.rose}
+          loading={loading}
+          t={t}
+        />
       </div>
 
       <section aria-labelledby="action-queue-title" className="space-y-3">
         <div>
-          <h2 id="action-queue-title" className="text-[16px] font-semibold" style={{ color: t.textPrimary }}>Action queue</h2>
-          <p className="mt-1 text-[12px]" style={{ color: t.textMuted }}>Open an item to continue work that needs attention.</p>
+          <h2
+            id="action-queue-title"
+            className="text-[16px] font-semibold"
+            style={{ color: t.textPrimary }}
+          >
+            Action queue
+          </h2>
+          <p className="mt-1 text-[12px]" style={{ color: t.textMuted }}>
+            Open an item to continue work that needs attention.
+          </p>
         </div>
-        {actionCountsError && <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[12px] text-rose-600">{actionCountsError}</p>}
+        {actionCountsError && (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-[12px] text-rose-600"
+          >
+            {actionCountsError}
+          </p>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {[
-            { title: 'Cases awaiting review', value: actionCounts?.awaitingReview, description: 'Cases in review', href: '/company/bgv-cases?status=UNDER_REVIEW', icon: FileCheck2, accent: ACCENTS.amber },
-            { title: 'Checks in progress', value: actionCounts?.checksInProgress, description: 'Active verification checks', href: '/company/verifications', icon: Clock, accent: ACCENTS.sky },
-            { title: 'Completed reports', value: actionCounts?.completedReports, description: 'Open the report queue', href: '/company/reports', icon: FileBarChart, accent: ACCENTS.teal },
-            { title: 'Outstanding invoices', value: actionCounts?.outstandingInvoices, description: 'Sent or partially paid', href: '/company/invoices?tab=invoices', icon: Receipt, accent: ACCENTS.violet },
-            { title: 'Overdue invoices', value: actionCounts?.overdueInvoices, description: 'Past their due date', href: '/company/invoices?status=OVERDUE', icon: CalendarClock, accent: ACCENTS.rose },
+            {
+              title: 'Cases awaiting review',
+              value: actionCounts?.awaitingReview,
+              description: 'Cases in review',
+              href: '/company/bgv-cases?status=UNDER_REVIEW',
+              icon: FileCheck2,
+              accent: ACCENTS.amber,
+            },
+            {
+              title: 'Checks in progress',
+              value: actionCounts?.checksInProgress,
+              description: 'Active verification checks',
+              href: '/company/verifications',
+              icon: Clock,
+              accent: ACCENTS.sky,
+            },
+            {
+              title: 'Completed reports',
+              value: actionCounts?.completedReports,
+              description: 'Open the report queue',
+              href: '/company/reports',
+              icon: FileBarChart,
+              accent: ACCENTS.teal,
+            },
+            {
+              title: 'Outstanding invoices',
+              value: actionCounts?.outstandingInvoices,
+              description: 'Sent or partially paid',
+              href: '/company/invoices?tab=invoices',
+              icon: Receipt,
+              accent: ACCENTS.violet,
+            },
+            {
+              title: 'Overdue invoices',
+              value: actionCounts?.overdueInvoices,
+              description: 'Past their due date',
+              href: '/company/invoices?status=OVERDUE',
+              icon: CalendarClock,
+              accent: ACCENTS.rose,
+            },
           ].map((item) => (
-            <Link key={item.title} href={item.href} className="group rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md" style={cardStyle(t)}>
+            <Link
+              key={item.title}
+              href={item.href}
+              className="group rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md"
+              style={cardStyle(t)}
+            >
               <div className="flex items-start justify-between gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={chipStyle(item.accent)}><item.icon size={17} /></span>
-                <ArrowRight size={15} className="mt-1 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100" style={{ color: item.accent }} />
+                <span
+                  className="flex h-9 w-9 items-center justify-center rounded-lg"
+                  style={chipStyle(item.accent)}
+                >
+                  <item.icon size={17} />
+                </span>
+                <ArrowRight
+                  size={15}
+                  className="mt-1 opacity-50 transition group-hover:translate-x-0.5 group-hover:opacity-100"
+                  style={{ color: item.accent }}
+                />
               </div>
-              <p className="mt-4 text-[12px] font-medium" style={{ color: t.textMuted }}>{item.title}</p>
-              <p className="mt-1 text-[26px] font-semibold tabular-nums" style={{ color: t.textPrimary }}>
-                {actionCountsLoading ? <span className="inline-block h-7 w-10 animate-pulse rounded" style={{ background: t.skeleton }} /> : item.value ?? '—'}
+              <p className="mt-4 text-[12px] font-medium" style={{ color: t.textMuted }}>
+                {item.title}
               </p>
-              <p className="mt-1 text-[10px]" style={{ color: t.textFaint }}>{item.description}</p>
+              <p
+                className="mt-1 text-[26px] font-semibold tabular-nums"
+                style={{ color: t.textPrimary }}
+              >
+                {actionCountsLoading ? (
+                  <span
+                    className="inline-block h-7 w-10 animate-pulse rounded"
+                    style={{ background: t.skeleton }}
+                  />
+                ) : (
+                  (item.value ?? '—')
+                )}
+              </p>
+              <p className="mt-1 text-[10px]" style={{ color: t.textFaint }}>
+                {item.description}
+              </p>
             </Link>
           ))}
         </div>
-        <p className="text-[11px]" style={{ color: t.textFaint }}>Overdue work tasks are not included yet because tasks do not currently have due dates; overdue invoices are tracked separately.</p>
+        <p className="text-[11px]" style={{ color: t.textFaint }}>
+          Overdue work tasks are not included yet because tasks do not currently have due dates;
+          overdue invoices are tracked separately.
+        </p>
       </section>
 
       {/* Secondary metrics strip */}
-      <div className="rounded-2xl px-5 py-4 flex flex-wrap items-center gap-x-8 gap-y-3" style={cardStyle(t)}>
+      <div
+        className="rounded-2xl px-5 py-4 flex flex-wrap items-center gap-x-8 gap-y-3"
+        style={cardStyle(t)}
+      >
         <MiniStat label="Candidates" value={stats?.candidates} loading={loading} t={t} />
         <span className="hidden sm:block h-6 w-px" style={{ background: t.divide }} />
         <MiniStat label="Pending Cases" value={stats?.pendingCases} loading={loading} t={t} />
@@ -574,11 +777,20 @@ export default function CompanyDashboardPage() {
 
       {/* Company snapshot */}
       <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-        <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.teal)}>
+        <div
+          className="px-5 py-4 border-b flex items-center gap-2.5"
+          style={{ borderColor: t.cardBorder }}
+        >
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+            style={chipStyle(ACCENTS.teal)}
+          >
             <Building2 size={15} />
           </div>
-          <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+          <h2
+            className="text-[14px] font-semibold"
+            style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+          >
             Company Snapshot
           </h2>
         </div>
@@ -592,16 +804,30 @@ export default function CompanyDashboardPage() {
 
       {/* Logged-in user */}
       <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-        <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.amber)}>
+        <div
+          className="px-5 py-4 border-b flex items-center gap-2.5"
+          style={{ borderColor: t.cardBorder }}
+        >
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+            style={chipStyle(ACCENTS.amber)}
+          >
             <ShieldCheck size={15} />
           </div>
-          <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+          <h2
+            className="text-[14px] font-semibold"
+            style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+          >
             Your Account
           </h2>
         </div>
         <dl>
-          <Row label="Name" value={`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || '—'} t={t} first />
+          <Row
+            label="Name"
+            value={`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || '—'}
+            t={t}
+            first
+          />
           <Row label="Email" value={user?.email || '—'} t={t} />
           <Row label="Role" value={user?.role?.name || '—'} t={t} />
           <Row
@@ -613,7 +839,10 @@ export default function CompanyDashboardPage() {
                 style={
                   user?.status === 'ACTIVE'
                     ? chipStyle(ACCENTS.teal)
-                    : { background: `${ACCENTS.rose}1f`, color: isDark ? ACCENTS.rose : ACCENTS.roseTextLight }
+                    : {
+                        background: `${ACCENTS.rose}1f`,
+                        color: isDark ? ACCENTS.rose : ACCENTS.roseTextLight,
+                      }
                 }
               >
                 {user?.status || '—'}
@@ -717,7 +946,10 @@ function HeroGreeting({
             <div className="relative w-9 h-9 shrink-0">
               <span
                 className="absolute inset-[-4px] rounded-xl animate-[spin_7s_linear_infinite] opacity-70"
-                style={{ background: `conic-gradient(from 0deg, ${theme.accent}66, transparent 55%)`, filter: 'blur(3px)' }}
+                style={{
+                  background: `conic-gradient(from 0deg, ${theme.accent}66, transparent 55%)`,
+                  filter: 'blur(3px)',
+                }}
                 aria-hidden="true"
               />
               <motion.div
@@ -725,7 +957,11 @@ function HeroGreeting({
                 animate={{ rotate: 0, scale: 1 }}
                 transition={{ type: 'spring', stiffness: 200, damping: 12 }}
                 className="relative w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: t.cardBg, color: theme.accent, border: `1px solid ${theme.accent}33` }}
+                style={{
+                  background: t.cardBg,
+                  color: theme.accent,
+                  border: `1px solid ${theme.accent}33`,
+                }}
               >
                 <Icon size={18} />
               </motion.div>
@@ -746,7 +982,9 @@ function HeroGreeting({
           >
             {theme.greeting}, {firstName} {lastName}
           </h1>
-          <p className="text-[13.5px] mt-1" style={{ color: t.textMuted }}>{quote}</p>
+          <p className="text-[13.5px] mt-1" style={{ color: t.textMuted }}>
+            {quote}
+          </p>
           {role && (
             <span
               className="inline-flex items-center mt-3 rounded-full px-2.5 py-1 text-[11px] font-medium"
@@ -773,7 +1011,9 @@ function HeroGreeting({
             <span className="flex items-center gap-1.5 text-[11px]" style={{ color: t.textMuted }}>
               <Calendar size={11} /> Date
             </span>
-            <span className="text-[13px] font-medium" style={{ color: t.textPrimary }}>{dateLabel}</span>
+            <span className="text-[13px] font-medium" style={{ color: t.textPrimary }}>
+              {dateLabel}
+            </span>
           </div>
         </div>
       </div>
@@ -809,37 +1049,66 @@ function StatCard({
 }) {
   const animated = useCountUp(value);
   return (
-    <div className="group relative overflow-hidden rounded-2xl p-5 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200" style={cardStyle(t)}>
+    <div
+      className="group relative overflow-hidden rounded-2xl p-5 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200"
+      style={cardStyle(t)}
+    >
       <div
         className="absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-[0.08] group-hover:opacity-[0.14] transition-opacity pointer-events-none"
         style={{ background: accent }}
       />
-      <div className="relative w-9 h-9 rounded-lg flex items-center justify-center mb-4" style={chipStyle(accent)}>
+      <div
+        className="relative w-9 h-9 rounded-lg flex items-center justify-center mb-4"
+        style={chipStyle(accent)}
+      >
         <Icon size={17} />
       </div>
       {loading ? (
-        <div className="relative h-[26px] w-14 rounded animate-pulse" style={{ background: t.skeleton }} />
+        <div
+          className="relative h-[26px] w-14 rounded animate-pulse"
+          style={{ background: t.skeleton }}
+        />
       ) : (
-        <p className="relative text-[26px] font-semibold tracking-tight tabular-nums" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+        <p
+          className="relative text-[26px] font-semibold tracking-tight tabular-nums"
+          style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+        >
           {animated ?? '—'}
         </p>
       )}
-      <p className="relative text-[12.5px] mt-1" style={{ color: t.textMuted }}>{title}</p>
+      <p className="relative text-[12.5px] mt-1" style={{ color: t.textMuted }}>
+        {title}
+      </p>
     </div>
   );
 }
 
-function MiniStat({ label, value, loading, t }: { label: string; value?: number; loading: boolean; t: Tokens }) {
+function MiniStat({
+  label,
+  value,
+  loading,
+  t,
+}: {
+  label: string;
+  value?: number;
+  loading: boolean;
+  t: Tokens;
+}) {
   return (
     <div className="flex items-baseline gap-2">
       {loading ? (
         <div className="h-[18px] w-8 rounded animate-pulse" style={{ background: t.skeleton }} />
       ) : (
-        <span className="text-[16px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+        <span
+          className="text-[16px] font-semibold"
+          style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+        >
           {value ?? '—'}
         </span>
       )}
-      <span className="text-[11.5px]" style={{ color: t.textFaint }}>{label}</span>
+      <span className="text-[11.5px]" style={{ color: t.textFaint }}>
+        {label}
+      </span>
     </div>
   );
 }
@@ -848,7 +1117,17 @@ function MiniStat({ label, value, loading, t }: { label: string; value?: number;
    AI insight widget — typewriter over real, computed sentences
 ------------------------------------------------------------------- */
 
-function AIInsightCard({ insights, loading, isDark, t }: { insights: string[]; loading: boolean; isDark: boolean; t: Tokens }) {
+function AIInsightCard({
+  insights,
+  loading,
+  isDark,
+  t,
+}: {
+  insights: string[];
+  loading: boolean;
+  isDark: boolean;
+  t: Tokens;
+}) {
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState('');
 
@@ -889,26 +1168,41 @@ function AIInsightCard({ insights, loading, isDark, t }: { insights: string[]; l
               className="h-1 rounded-full transition-all duration-300"
               style={{
                 width: i === index % insights.length ? 14 : 5,
-                background: i === index % insights.length ? ACCENTS.teal : `color-mix(in srgb, ${ACCENTS.teal} 30%, transparent)`,
+                background:
+                  i === index % insights.length
+                    ? ACCENTS.teal
+                    : `color-mix(in srgb, ${ACCENTS.teal} 30%, transparent)`,
               }}
             />
           ))}
         </div>
       )}
       <div className="flex items-start gap-3">
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.teal)}>
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(ACCENTS.teal)}
+        >
           <Sparkles size={15} />
         </div>
         <div className="min-h-[20px] flex-1 pr-10">
-          <p className="text-[11px] uppercase tracking-[0.1em] mb-1" style={{ fontFamily: 'var(--font-mono)', color: t.textFaint }}>
+          <p
+            className="text-[11px] uppercase tracking-[0.1em] mb-1"
+            style={{ fontFamily: 'var(--font-mono)', color: t.textFaint }}
+          >
             Insight
           </p>
           {loading ? (
-            <div className="h-[16px] w-2/3 rounded animate-pulse" style={{ background: t.skeleton }} />
+            <div
+              className="h-[16px] w-2/3 rounded animate-pulse"
+              style={{ background: t.skeleton }}
+            />
           ) : (
             <p className="text-[13.5px]" style={{ color: t.textPrimary }}>
               {typed}
-              <span className="inline-block w-[2px] h-[14px] ml-0.5 align-middle animate-pulse" style={{ background: ACCENTS.teal }} />
+              <span
+                className="inline-block w-[2px] h-[14px] ml-0.5 align-middle animate-pulse"
+                style={{ background: ACCENTS.teal }}
+              />
             </p>
           )}
         </div>
@@ -944,15 +1238,26 @@ function PieCard({
 
   return (
     <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(accent)}>
+      <div
+        className="px-5 py-4 border-b flex items-center gap-2.5"
+        style={{ borderColor: t.cardBorder }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(accent)}
+        >
           <FileCheck2 size={15} />
         </div>
         <div>
-          <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+          <h2
+            className="text-[14px] font-semibold"
+            style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+          >
             {title}
           </h2>
-          <p className="text-[11.5px]" style={{ color: t.textFaint }}>{description}</p>
+          <p className="text-[11.5px]" style={{ color: t.textFaint }}>
+            {description}
+          </p>
         </div>
       </div>
 
@@ -960,7 +1265,10 @@ function PieCard({
         {loading ? (
           <div className="h-[220px] rounded-xl animate-pulse" style={{ background: t.skeleton }} />
         ) : total === 0 ? (
-          <div className="h-[220px] flex items-center justify-center text-[12.5px] text-center px-6" style={{ color: t.textFaint }}>
+          <div
+            className="h-[220px] flex items-center justify-center text-[12.5px] text-center px-6"
+            style={{ color: t.textFaint }}
+          >
             {emptyLabel}
           </div>
         ) : (
@@ -1025,22 +1333,36 @@ function PerformanceOverview({
 }) {
   return (
     <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.amber)}>
+      <div
+        className="px-5 py-4 border-b flex items-center gap-2.5"
+        style={{ borderColor: t.cardBorder }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(ACCENTS.amber)}
+        >
           <Activity size={15} />
         </div>
         <div>
-          <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+          <h2
+            className="text-[14px] font-semibold"
+            style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+          >
             Performance Overview
           </h2>
-          <p className="text-[11.5px]" style={{ color: t.textFaint }}>Key ratios derived from current case data</p>
+          <p className="text-[11.5px]" style={{ color: t.textFaint }}>
+            Key ratios derived from current case data
+          </p>
         </div>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 p-5">
         {(loading ? Array.from({ length: 4 }) : kpis).map((kpi: any, i: number) => (
           <div key={i} className="flex flex-col items-center">
             {loading ? (
-              <div className="h-[110px] w-[110px] rounded-full animate-pulse" style={{ background: t.skeleton }} />
+              <div
+                className="h-[110px] w-[110px] rounded-full animate-pulse"
+                style={{ background: t.skeleton }}
+              />
             ) : (
               <ResponsiveContainer width={110} height={110}>
                 <RadialBarChart
@@ -1054,7 +1376,12 @@ function PerformanceOverview({
                   endAngle={-270}
                 >
                   <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
-                  <RadialBar background={{ fill: t.divide }} dataKey="value" cornerRadius={8} fill={kpi.fill} />
+                  <RadialBar
+                    background={{ fill: t.divide }}
+                    dataKey="value"
+                    cornerRadius={8}
+                    fill={kpi.fill}
+                  />
                   <text
                     x="50%"
                     y="50%"
@@ -1068,7 +1395,14 @@ function PerformanceOverview({
               </ResponsiveContainer>
             )}
             <p className="text-[11.5px] text-center mt-1" style={{ color: t.textMuted }}>
-              {loading ? <span className="inline-block h-[12px] w-16 rounded animate-pulse" style={{ background: t.skeleton }} /> : kpi.label}
+              {loading ? (
+                <span
+                  className="inline-block h-[12px] w-16 rounded animate-pulse"
+                  style={{ background: t.skeleton }}
+                />
+              ) : (
+                kpi.label
+              )}
             </p>
           </div>
         ))}
@@ -1088,23 +1422,44 @@ function ScheduleCard({
   t,
   isDark,
 }: {
-  items?: { time: string; title: string; subtitle: string; status: 'confirmed' | 'tentative' | 'due' }[];
+  items?: {
+    time: string;
+    title: string;
+    subtitle: string;
+    status: 'confirmed' | 'tentative' | 'due';
+  }[];
   loading: boolean;
   t: Tokens;
   isDark: boolean;
 }) {
   const statusStyle = (status: string): React.CSSProperties => {
     if (status === 'confirmed') return chipStyle(ACCENTS.teal);
-    if (status === 'tentative') return { background: `${ACCENTS.amber}1f`, color: isDark ? ACCENTS.amber : ACCENTS.amberTextLight };
-    return { background: `${ACCENTS.rose}1f`, color: isDark ? ACCENTS.rose : ACCENTS.roseTextLight };
+    if (status === 'tentative')
+      return {
+        background: `${ACCENTS.amber}1f`,
+        color: isDark ? ACCENTS.amber : ACCENTS.amberTextLight,
+      };
+    return {
+      background: `${ACCENTS.rose}1f`,
+      color: isDark ? ACCENTS.rose : ACCENTS.roseTextLight,
+    };
   };
   return (
     <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.sky)}>
+      <div
+        className="px-5 py-4 border-b flex items-center gap-2.5"
+        style={{ borderColor: t.cardBorder }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(ACCENTS.sky)}
+        >
           <CalendarClock size={15} />
         </div>
-        <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+        <h2
+          className="text-[14px] font-semibold"
+          style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+        >
           Today's Schedule
         </h2>
       </div>
@@ -1112,11 +1467,17 @@ function ScheduleCard({
         {loading ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-[44px] rounded-xl animate-pulse" style={{ background: t.skeleton }} />
+              <div
+                key={i}
+                className="h-[44px] rounded-xl animate-pulse"
+                style={{ background: t.skeleton }}
+              />
             ))}
           </div>
         ) : !items || items.length === 0 ? (
-          <div className="py-8 text-center text-[12.5px]" style={{ color: t.textFaint }}>Nothing scheduled for today.</div>
+          <div className="py-8 text-center text-[12.5px]" style={{ color: t.textFaint }}>
+            Nothing scheduled for today.
+          </div>
         ) : (
           <ul className="space-y-1">
             {items.map((item, i) => (
@@ -1125,12 +1486,24 @@ function ScheduleCard({
                 className="flex items-center gap-3 py-2.5"
                 style={i < items.length - 1 ? { borderBottom: `1px solid ${t.divide}` } : undefined}
               >
-                <span className="text-[11.5px] w-16 shrink-0 tabular-nums" style={{ color: t.textFaint }}>{item.time}</span>
+                <span
+                  className="text-[11.5px] w-16 shrink-0 tabular-nums"
+                  style={{ color: t.textFaint }}
+                >
+                  {item.time}
+                </span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-medium truncate" style={{ color: t.textPrimary }}>{item.title}</p>
-                  <p className="text-[11.5px] truncate" style={{ color: t.textFaint }}>{item.subtitle}</p>
+                  <p className="text-[13px] font-medium truncate" style={{ color: t.textPrimary }}>
+                    {item.title}
+                  </p>
+                  <p className="text-[11.5px] truncate" style={{ color: t.textFaint }}>
+                    {item.subtitle}
+                  </p>
                 </div>
-                <span className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium" style={statusStyle(item.status)}>
+                <span
+                  className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                  style={statusStyle(item.status)}
+                >
                   {item.status}
                 </span>
               </li>
@@ -1147,7 +1520,13 @@ function ActivityCard({
   loading,
   t,
 }: {
-  items?: { id: string; label: string; actor: string; timestamp: string; kind: 'success' | 'info' | 'warning' }[];
+  items?: {
+    id: string;
+    label: string;
+    actor: string;
+    timestamp: string;
+    kind: 'success' | 'info' | 'warning';
+  }[];
   loading: boolean;
   t: Tokens;
 }) {
@@ -1158,11 +1537,20 @@ function ActivityCard({
   };
   return (
     <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.violet)}>
+      <div
+        className="px-5 py-4 border-b flex items-center gap-2.5"
+        style={{ borderColor: t.cardBorder }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(ACCENTS.violet)}
+        >
           <ClipboardList size={15} />
         </div>
-        <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+        <h2
+          className="text-[14px] font-semibold"
+          style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+        >
           Recent Activity
         </h2>
       </div>
@@ -1170,21 +1558,35 @@ function ActivityCard({
         {loading ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-[36px] rounded-xl animate-pulse" style={{ background: t.skeleton }} />
+              <div
+                key={i}
+                className="h-[36px] rounded-xl animate-pulse"
+                style={{ background: t.skeleton }}
+              />
             ))}
           </div>
         ) : !items || items.length === 0 ? (
-          <div className="py-8 text-center text-[12.5px]" style={{ color: t.textFaint }}>No recent activity to show yet.</div>
+          <div className="py-8 text-center text-[12.5px]" style={{ color: t.textFaint }}>
+            No recent activity to show yet.
+          </div>
         ) : (
           <ul className="relative pl-4">
-            <span className="absolute left-[5px] top-1 bottom-1 w-px" style={{ background: t.divide }} />
+            <span
+              className="absolute left-[5px] top-1 bottom-1 w-px"
+              style={{ background: t.divide }}
+            />
             {items.map((item) => (
               <li key={item.id} className="relative pb-4 last:pb-0">
-                <span className="absolute -left-4 top-1 w-2 h-2 rounded-full" style={{ background: dotColor[item.kind] }} />
+                <span
+                  className="absolute -left-4 top-1 w-2 h-2 rounded-full"
+                  style={{ background: dotColor[item.kind] }}
+                />
                 <p className="text-[13px]" style={{ color: t.textPrimary }}>
                   <span className="font-medium">{item.actor}</span> {item.label}
                 </p>
-                <p className="text-[11px]" style={{ color: t.textFaint }}>{item.timestamp}</p>
+                <p className="text-[11px]" style={{ color: t.textFaint }}>
+                  {item.timestamp}
+                </p>
               </li>
             ))}
           </ul>
@@ -1229,11 +1631,20 @@ function MilestonesCard({
 
   return (
     <div className="rounded-2xl overflow-hidden" style={cardStyle(t)}>
-      <div className="px-5 py-4 border-b flex items-center gap-2.5" style={{ borderColor: t.cardBorder }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={chipStyle(ACCENTS.teal)}>
+      <div
+        className="px-5 py-4 border-b flex items-center gap-2.5"
+        style={{ borderColor: t.cardBorder }}
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          style={chipStyle(ACCENTS.teal)}
+        >
           <Trophy size={15} />
         </div>
-        <h2 className="text-[14px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}>
+        <h2
+          className="text-[14px] font-semibold"
+          style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
+        >
           Milestones
         </h2>
       </div>
@@ -1241,11 +1652,17 @@ function MilestonesCard({
         {milestones.map((m, i) => (
           <div key={i}>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="flex items-center gap-1.5 text-[12.5px]" style={{ color: t.textPrimary }}>
+              <span
+                className="flex items-center gap-1.5 text-[12.5px]"
+                style={{ color: t.textPrimary }}
+              >
                 <m.icon size={13} style={{ color: m.celebratory ? ACCENTS.teal : t.textFaint }} />
                 {m.label}
               </span>
-              <span className="text-[12px] tabular-nums font-medium" style={{ color: m.celebratory ? ACCENTS.teal : t.textMuted }}>
+              <span
+                className="text-[12px] tabular-nums font-medium"
+                style={{ color: m.celebratory ? ACCENTS.teal : t.textMuted }}
+              >
                 {loading ? '—' : `${m.value}%`}
               </span>
             </div>
@@ -1268,14 +1685,28 @@ function MilestonesCard({
   );
 }
 
-function Row({ label, value, t, first }: { label: string; value: React.ReactNode; t: Tokens; first?: boolean }) {
+function Row({
+  label,
+  value,
+  t,
+  first,
+}: {
+  label: string;
+  value: React.ReactNode;
+  t: Tokens;
+  first?: boolean;
+}) {
   return (
     <div
       className="flex items-center justify-between px-5 py-3.5"
       style={first ? undefined : { borderTop: `1px solid ${t.divide}` }}
     >
-      <dt className="text-[13px]" style={{ color: t.textMuted }}>{label}</dt>
-      <dd className="text-[13.5px]" style={{ color: t.textPrimary }}>{value}</dd>
+      <dt className="text-[13px]" style={{ color: t.textMuted }}>
+        {label}
+      </dt>
+      <dd className="text-[13.5px]" style={{ color: t.textPrimary }}>
+        {value}
+      </dd>
     </div>
   );
 }

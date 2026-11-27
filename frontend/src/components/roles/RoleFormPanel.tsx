@@ -49,7 +49,11 @@ export function RoleFormPanel({
     setError(null);
     setFieldErrors({});
     if (mode === 'edit' && role) {
-      setForm({ name: role.name ?? '', description: role.description ?? '', companyId: role.companyId ?? '' });
+      setForm({
+        name: role.name ?? '',
+        description: role.description ?? '',
+        companyId: role.companyId ?? '',
+      });
       setSelectedIds(new Set((role.permissions ?? []).map((p) => p.id)));
     } else {
       setForm(emptyState);
@@ -69,8 +73,10 @@ export function RoleFormPanel({
   function validate(): boolean {
     const errs: Record<string, string> = {};
     if (form.name.trim().length < 2) errs.name = 'Name must be at least 2 characters.';
-    if (form.description.length > 1000) errs.description = 'Description must be 1000 characters or fewer.';
-    if (mode === 'create' && isSuperAdmin && !form.companyId) errs.companyId = 'Choose a company for this role.';
+    if (form.description.length > 1000)
+      errs.description = 'Description must be 1000 characters or fewer.';
+    if (mode === 'create' && isSuperAdmin && !form.companyId)
+      errs.companyId = 'Choose a company for this role.';
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   }
@@ -126,13 +132,22 @@ export function RoleFormPanel({
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-[var(--foreground)]" style={{ fontFamily: 'var(--font-display)' }}>
+            <h2
+              className="text-[15px] font-semibold text-[var(--foreground)]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {title}
             </h2>
             {isProtected ? (
-              <p className="mt-0.5 text-[12px] text-amber-500">{isSuperAdminRole ? 'Super Admin role — name and permissions are locked.' : 'Only Super Admins can change Company Admin permissions.'}</p>
+              <p className="mt-0.5 text-[12px] text-amber-500">
+                {isSuperAdminRole
+                  ? 'Super Admin role — name and permissions are locked.'
+                  : 'Only Super Admins can change Company Admin permissions.'}
+              </p>
             ) : isCompanyAdminRole ? (
-              <p className="mt-0.5 text-[12px] text-amber-500">Company Admin identity is locked; permissions can be managed.</p>
+              <p className="mt-0.5 text-[12px] text-amber-500">
+                Company Admin identity is locked; permissions can be managed.
+              </p>
             ) : null}
           </div>
           <button
@@ -171,7 +186,10 @@ export function RoleFormPanel({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="role-description" className="text-[13px] font-medium text-[var(--foreground)]">
+            <label
+              htmlFor="role-description"
+              className="text-[13px] font-medium text-[var(--foreground)]"
+            >
               Description <span className="font-normal text-[var(--muted)]">(optional)</span>
             </label>
             <textarea
@@ -183,12 +201,17 @@ export function RoleFormPanel({
               placeholder="What this role is for"
               maxLength={1000}
             />
-            {fieldErrors.description && <p className="text-[12px] text-red-500">{fieldErrors.description}</p>}
+            {fieldErrors.description && (
+              <p className="text-[12px] text-red-500">{fieldErrors.description}</p>
+            )}
           </div>
 
           {mode === 'create' && isSuperAdmin && (
             <div className="space-y-1.5">
-              <label htmlFor="role-company" className="text-[13px] font-medium text-[var(--foreground)]">
+              <label
+                htmlFor="role-company"
+                className="text-[13px] font-medium text-[var(--foreground)]"
+              >
                 Company
               </label>
               <select
@@ -204,7 +227,9 @@ export function RoleFormPanel({
                   </option>
                 ))}
               </select>
-              {fieldErrors.companyId && <p className="text-[12px] text-red-500">{fieldErrors.companyId}</p>}
+              {fieldErrors.companyId && (
+                <p className="text-[12px] text-red-500">{fieldErrors.companyId}</p>
+              )}
             </div>
           )}
 

@@ -13,6 +13,7 @@ const sharp = require('sharp');
 
 const PAGE_LEFT = 48;
 const PAGE_WIDTH = 499; // usable content width (A4 minus 48pt margins each side)
+const CONTENT_TOP = 100;
 const FOOTER_Y = 770;
 const CONTENT_BOTTOM = 735; // ensureSpace threshold before the footer rule
 
@@ -33,9 +34,17 @@ const COLORS = {
 };
 
 const hexColor = (value) => {
-  const match = String(value || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  const match = String(value || '')
+    .trim()
+    .match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
   if (!match) return null;
-  const hex = match[1].length === 3 ? match[1].split('').map((part) => part + part).join('') : match[1];
+  const hex =
+    match[1].length === 3
+      ? match[1]
+          .split('')
+          .map((part) => part + part)
+          .join('')
+      : match[1];
   return `#${hex.toUpperCase()}`;
 };
 
@@ -43,7 +52,13 @@ const mixColor = (first, second, secondWeight) => {
   const toRgb = (color) => [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16));
   const firstRgb = toRgb(first);
   const secondRgb = toRgb(second);
-  return `#${firstRgb.map((value, index) => Math.round(value + (secondRgb[index] - value) * secondWeight).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  return `#${firstRgb
+    .map((value, index) =>
+      Math.round(value + (secondRgb[index] - value) * secondWeight)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`.toUpperCase();
 };
 
 const reportColors = (primaryColor) => {
@@ -57,7 +72,42 @@ const reportColors = (primaryColor) => {
 
 const colorsFor = (doc) => doc.reportColors || COLORS;
 
-const REPORT_CHECK_ORDER = ['IDENTITY', 'ADDRESS', 'ADDRESS_PHYSICAL', 'UAN', 'EDUCATION', 'EMPLOYMENT', 'GAP', 'REFERENCE', 'CV', 'SOCIAL_MEDIA', 'COURT', 'CIBIL', 'TWENTY_SIX_AS', 'POLICE', 'POLICE_RECORD', 'PAN', 'DOCUMENT', 'DOCUMENT_FORGERY'];
+const googleMapsHref = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    const hostname = url.hostname.toLowerCase();
+    const isGoogleMapsUrl =
+      hostname === 'maps.app.goo.gl' ||
+      (hostname === 'goo.gl' && url.pathname.startsWith('/maps')) ||
+      hostname === 'maps.google.com' ||
+      (['google.com', 'www.google.com'].includes(hostname) && url.pathname.startsWith('/maps'));
+    return url.protocol === 'https:' && isGoogleMapsUrl ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
+const REPORT_CHECK_ORDER = [
+  'IDENTITY',
+  'ADDRESS',
+  'ADDRESS_PHYSICAL',
+  'UAN',
+  'EDUCATION',
+  'EMPLOYMENT',
+  'GAP',
+  'REFERENCE',
+  'CV',
+  'SOCIAL_MEDIA',
+  'COURT',
+  'CIBIL',
+  'TWENTY_SIX_AS',
+  'POLICE',
+  'POLICE_RECORD',
+  'PAN',
+  'DOCUMENT',
+  'DOCUMENT_FORGERY',
+];
 
 /* ================================================================== */
 /*  Asset loading                                                       */
@@ -86,7 +136,12 @@ const readAsset = (assetUrl) =>
 
 const isWebp = (asset) => {
   if (typeof asset === 'string') return path.extname(asset).toLowerCase() === '.webp';
-  return Buffer.isBuffer(asset) && asset.length >= 12 && asset.subarray(0, 4).toString() === 'RIFF' && asset.subarray(8, 12).toString() === 'WEBP';
+  return (
+    Buffer.isBuffer(asset) &&
+    asset.length >= 12 &&
+    asset.subarray(0, 4).toString() === 'RIFF' &&
+    asset.subarray(8, 12).toString() === 'WEBP'
+  );
 };
 
 const normalizeLogo = async (asset) => {
@@ -119,7 +174,11 @@ const renderPdfPages = async (asset) => {
   const pages = [];
   for (let pageNumber = 1; pageNumber <= pdf.countPages(); pageNumber += 1) {
     const page = pdf.loadPage(pageNumber - 1);
-    pages.push(await normalizeImage(Buffer.from(page.toPixmap(Matrix.scale(1.5, 1.5), ColorSpace.DeviceRGB).asJPEG(90))));
+    pages.push(
+      await normalizeImage(
+        Buffer.from(page.toPixmap(Matrix.scale(1.5, 1.5), ColorSpace.DeviceRGB).asJPEG(90)),
+      ),
+    );
   }
   return pages;
 };
@@ -136,7 +195,9 @@ const renderPdfPages = async (asset) => {
  * UNABLE TO VERIFY (gray).
  */
 const statusColor = (value) => {
-  const normalized = String(value || '').toUpperCase().replaceAll('_', ' ');
+  const normalized = String(value || '')
+    .toUpperCase()
+    .replaceAll('_', ' ');
   if (normalized.includes('MAJOR')) return COLORS.red;
   if (normalized.includes('MINOR')) return COLORS.amber;
   if (normalized.includes('UNABLE')) return COLORS.gray;
@@ -145,12 +206,20 @@ const statusColor = (value) => {
 };
 
 const reportStatus = (value) => {
-  const normalized = String(value || 'PENDING').toUpperCase().replaceAll('_', ' ');
+  const normalized = String(value || 'PENDING')
+    .toUpperCase()
+    .replaceAll('_', ' ');
   return ['VERIFIED', 'CLEAR', 'COMPLETED'].includes(normalized) ? 'CLEAR' : normalized;
 };
 
 const reportDate = (value) =>
-  value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  value
+    ? new Date(value).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '';
 
 const formatLabel = (key) =>
   key.replaceAll(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase());
@@ -165,11 +234,15 @@ const drawBand = (doc, title, color) => {
   color ||= colors.navy;
   const y = doc.y;
   doc.fillColor(color).rect(PAGE_LEFT, y, PAGE_WIDTH, 26).fill();
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(13).text(title, PAGE_LEFT + 10, y + 7, {
-    width: PAGE_WIDTH - 20,
-    align: 'center',
-  });
-  doc.y = y + 26 ; // keep the following content close to the section header
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .text(title, PAGE_LEFT + 10, y + 7, {
+      width: PAGE_WIDTH - 20,
+      align: 'center',
+    });
+  doc.y = y + 26; // keep the following content close to the section header
 };
 
 /** A column-header row (e.g. "DETAILS | FINDINGS" or the 3-col Executive Summary header). */
@@ -179,10 +252,14 @@ const drawHeaderRow = (doc, columns, widths) => {
   let x = PAGE_LEFT;
   columns.forEach((label, i) => {
     doc.fillColor(colorsFor(doc).subhead).rect(x, y, widths[i], height).fill();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(9).text(label, x + 6, y + 7, {
-      width: widths[i] - 12,
-      align: i === 0 ? 'left' : 'center',
-    });
+    doc
+      .fillColor('#FFFFFF')
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(label, x + 6, y + 7, {
+        width: widths[i] - 12,
+        align: i === 0 ? 'left' : 'center',
+      });
     x += widths[i];
   });
   doc.strokeColor(colorsFor(doc).border).rect(PAGE_LEFT, y, PAGE_WIDTH, height).stroke();
@@ -195,7 +272,12 @@ const drawHeaderRow = (doc, columns, widths) => {
  * of the normal label/value styling — used for every "Status" row and
  * for the Executive Summary's per-check status column.
  */
-const drawRow = (doc, label, value, { status, labelWidth = 245, valueBold = false } = {}) => {
+const drawRow = (
+  doc,
+  label,
+  value,
+  { status, labelWidth = 245, valueBold = false, linkUrl } = {},
+) => {
   const colors = colorsFor(doc);
   const valueWidth = PAGE_WIDTH - labelWidth;
   const y = doc.y;
@@ -212,17 +294,28 @@ const drawRow = (doc, label, value, { status, labelWidth = 245, valueBold = fals
 
   doc.fillColor(colors.labelBg).rect(PAGE_LEFT, y, labelWidth, height).fill();
   const valueBg = status ? statusColor(status) : colors.valueBg;
-  doc.fillColor(valueBg).rect(PAGE_LEFT + labelWidth, y, valueWidth, height).fill();
+  doc
+    .fillColor(valueBg)
+    .rect(PAGE_LEFT + labelWidth, y, valueWidth, height)
+    .fill();
   doc.strokeColor(colors.border).rect(PAGE_LEFT, y, PAGE_WIDTH, height).stroke();
 
-  doc.fillColor(colors.navy).font('Helvetica-Bold').fontSize(9.5).text(label, PAGE_LEFT + 8, y + 7, {
-    width: labelWidth - 16,
-  });
   doc
-    .fillColor(status ? '#FFFFFF' : colors.body)
+    .fillColor(colors.navy)
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .text(label, PAGE_LEFT + 8, y + 7, {
+      width: labelWidth - 16,
+    });
+  doc
+    .fillColor(linkUrl ? '#1D4ED8' : status ? '#FFFFFF' : colors.body)
     .font(status || valueBold ? 'Helvetica-Bold' : 'Helvetica')
     .fontSize(9.5)
-    .text(String(value ?? '-'), PAGE_LEFT + labelWidth + 9, y + 7, { width: valueWidth - 18 });
+    .text(String(value ?? '-'), PAGE_LEFT + labelWidth + 9, y + 7, {
+      width: valueWidth - 18,
+      underline: Boolean(linkUrl),
+    });
+  if (linkUrl) doc.link(PAGE_LEFT + labelWidth + 9, y + 7, valueWidth - 18, height - 12, linkUrl);
 
   doc.y = y + height;
 };
@@ -245,8 +338,10 @@ const drawPairedRow = (doc, left, right) => {
   const leftLabelH = doc.heightOfString(String(left.label), { width: colWidths[0] - 16 }) + 12;
   const rightLabelH = doc.heightOfString(String(right.label), { width: colWidths[2] - 16 }) + 12;
   doc.font('Helvetica').fontSize(9.5);
-  const leftValueH = doc.heightOfString(String(left.value ?? '-'), { width: colWidths[1] - 16 }) + 12;
-  const rightValueH = doc.heightOfString(String(right.value ?? '-'), { width: colWidths[3] - 16 }) + 12;
+  const leftValueH =
+    doc.heightOfString(String(left.value ?? '-'), { width: colWidths[1] - 16 }) + 12;
+  const rightValueH =
+    doc.heightOfString(String(right.value ?? '-'), { width: colWidths[3] - 16 }) + 12;
   const height = Math.max(24, leftLabelH, rightLabelH, leftValueH, rightValueH);
 
   let x = PAGE_LEFT;
@@ -254,12 +349,23 @@ const drawPairedRow = (doc, left, right) => {
     { text: left.label, bg: colors.labelBg, textColor: colors.navy, bold: true },
     { text: left.value, bg: colors.valueBg, textColor: colors.body, bold: false },
     { text: right.label, bg: colors.labelBg, textColor: colors.navy, bold: true },
-    { text: right.value, bg: right.status ? statusColor(right.status) : colors.valueBg, textColor: right.status ? '#FFFFFF' : colors.body, bold: Boolean(right.status) },
+    {
+      text: right.value,
+      bg: right.status ? statusColor(right.status) : colors.valueBg,
+      textColor: right.status ? '#FFFFFF' : colors.body,
+      bold: Boolean(right.status),
+    },
   ];
 
   cells.forEach((cell, i) => {
-    doc.fillColor(cell.bg ?? colors.valueBg).rect(x, y, colWidths[i], height).fill();
-    doc.font(cell.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5).fillColor(cell.textColor);
+    doc
+      .fillColor(cell.bg ?? colors.valueBg)
+      .rect(x, y, colWidths[i], height)
+      .fill();
+    doc
+      .font(cell.bold ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(9.5)
+      .fillColor(cell.textColor);
     doc.text(String(cell.text ?? '-'), x + 8, y + 7, { width: colWidths[i] - 16 });
     x += colWidths[i];
   });
@@ -268,7 +374,11 @@ const drawPairedRow = (doc, left, right) => {
   let dividerX = PAGE_LEFT;
   colWidths.slice(0, -1).forEach((w) => {
     dividerX += w;
-    doc.strokeColor(colors.border).moveTo(dividerX, y).lineTo(dividerX, y + height).stroke();
+    doc
+      .strokeColor(colors.border)
+      .moveTo(dividerX, y)
+      .lineTo(dividerX, y + height)
+      .stroke();
   });
 
   doc.y = y + height;
@@ -287,30 +397,54 @@ const drawFullRow = (doc, label, value) => {
   const height = Math.max(24, labelHeight, valueHeight);
 
   doc.fillColor(colors.labelBg).rect(PAGE_LEFT, y, labelWidth, height).fill();
-  doc.fillColor(colors.valueBg).rect(PAGE_LEFT + labelWidth, y, valueWidth, height).fill();
+  doc
+    .fillColor(colors.valueBg)
+    .rect(PAGE_LEFT + labelWidth, y, valueWidth, height)
+    .fill();
   doc.strokeColor(colors.border).rect(PAGE_LEFT, y, PAGE_WIDTH, height).stroke();
-  doc.strokeColor(colors.border).moveTo(PAGE_LEFT + labelWidth, y).lineTo(PAGE_LEFT + labelWidth, y + height).stroke();
-  doc.fillColor(colors.navy).font('Helvetica-Bold').fontSize(9.5).text(label, PAGE_LEFT + 8, y + 7, { width: labelWidth - 16 });
-  doc.fillColor(colors.body).font('Helvetica-Bold').fontSize(9.5).text(String(value ?? '-'), PAGE_LEFT + labelWidth + 8, y + 7, { width: valueWidth - 16 });
+  doc
+    .strokeColor(colors.border)
+    .moveTo(PAGE_LEFT + labelWidth, y)
+    .lineTo(PAGE_LEFT + labelWidth, y + height)
+    .stroke();
+  doc
+    .fillColor(colors.navy)
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .text(label, PAGE_LEFT + 8, y + 7, { width: labelWidth - 16 });
+  doc
+    .fillColor(colors.body)
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .text(String(value ?? '-'), PAGE_LEFT + labelWidth + 8, y + 7, { width: valueWidth - 16 });
   doc.y = y + height;
 };
 
 const drawFooter = (doc, companyName) => {
   const colors = colorsFor(doc);
   doc.save().strokeColor('#CBD5E1').moveTo(PAGE_LEFT, FOOTER_Y).lineTo(547, FOOTER_Y).stroke();
-  doc.fillColor(colors.muted).font('Helvetica').fontSize(8).text(`Confidential - ${companyName} - All rights reserved`, PAGE_LEFT, FOOTER_Y + 8, { width: PAGE_WIDTH, align: 'center' });
+  doc
+    .fillColor(colors.muted)
+    .font('Helvetica')
+    .fontSize(8)
+    .text(`Confidential - ${companyName} - All rights reserved`, PAGE_LEFT, FOOTER_Y + 8, {
+      width: PAGE_WIDTH,
+      align: 'center',
+    });
   doc.restore();
 };
 
 const drawPageChrome = (doc, logo) => {
-  const logos = Array.isArray(logo) ? logo : (logo ? [logo] : []);
+  const logos = Array.isArray(logo) ? logo : logo ? [logo] : [];
   logos.forEach((asset, index) => {
     try {
-      doc.image(asset, 485 - (logos.length - index - 1) * 66, 35, { fit: [60, 60], align: 'right' });
-    } catch (_error) {
-    }
+      doc.image(asset, 485 - (logos.length - index - 1) * 66, 35, {
+        fit: [60, 60],
+        align: 'right',
+      });
+    } catch (_error) {}
   });
-  doc.y = 100; // was 105 — tighter top gap; logo (35 + up to 60 tall) still clears this comfortably
+  doc.y = CONTENT_TOP; // tighter top gap; logo (35 + up to 60 tall) still clears this comfortably
 };
 
 /** Breaks to a fresh page (with logo + footer handled) only if `requiredHeight` won't fit before the footer. */
@@ -325,17 +459,21 @@ const ensureSpace = (doc, requiredHeight, companyName, logo) => {
 /*  Section builders                                                    */
 /* ================================================================== */
 
-const resultData = (check) => (check.resultData && typeof check.resultData === 'object' ? check.resultData : {});
+const resultData = (check) =>
+  check.resultData && typeof check.resultData === 'object' ? check.resultData : {};
 
-const orderedChecks = (checks) => checks
-  .map((check, index) => ({ check, index }))
-  .sort((left, right) => {
-    const leftOrder = REPORT_CHECK_ORDER.indexOf(left.check.type);
-    const rightOrder = REPORT_CHECK_ORDER.indexOf(right.check.type);
-    return (leftOrder === -1 ? REPORT_CHECK_ORDER.length : leftOrder)
-      - (rightOrder === -1 ? REPORT_CHECK_ORDER.length : rightOrder) || left.index - right.index;
-  })
-  .map(({ check }) => check);
+const orderedChecks = (checks) =>
+  checks
+    .map((check, index) => ({ check, index }))
+    .sort((left, right) => {
+      const leftOrder = REPORT_CHECK_ORDER.indexOf(left.check.type);
+      const rightOrder = REPORT_CHECK_ORDER.indexOf(right.check.type);
+      return (
+        (leftOrder === -1 ? REPORT_CHECK_ORDER.length : leftOrder) -
+          (rightOrder === -1 ? REPORT_CHECK_ORDER.length : rightOrder) || left.index - right.index
+      );
+    })
+    .map(({ check }) => check);
 
 const overallVerificationStatus = (checks, fallback) => {
   const statuses = checks.map((check) => reportStatus(checkStatus(check)));
@@ -353,11 +491,18 @@ const fieldValue = (source, key, fallback = '-') => {
 };
 
 const checkStatus = (check, source = resultData(check)) =>
-  fieldValue(source, 'status', fieldValue(source, 'outcome', check.result || check.status || 'PENDING'));
+  fieldValue(
+    source,
+    'status',
+    fieldValue(source, 'outcome', check.result || check.status || 'PENDING'),
+  );
 
 const commonRows = (source, check, { includeStatus = true } = {}) => {
   const rows = [
-    ['Verified By', fieldValue(source, 'verifiedBy', fieldValue(source, 'verifierName'))],
+    [
+      check.type === 'EMPLOYMENT' ? 'Verifier Name' : 'Verified By',
+      fieldValue(source, 'verifiedBy', fieldValue(source, 'verifierName')),
+    ],
     ['Mode of Verification', fieldValue(source, 'modeOfVerification')],
     ['Remarks', fieldValue(source, 'remarks', fieldValue(check, 'remarks'))],
   ];
@@ -365,47 +510,55 @@ const commonRows = (source, check, { includeStatus = true } = {}) => {
   return rows;
 };
 
-const rowsForFields = (source, fields) => fields
-  .filter(({ key }) => source[key] !== undefined && source[key] !== null && source[key] !== '' && typeof source[key] !== 'object')
-  .map(({ key, label }) => [label, source[key]]);
+const rowsForFields = (source, fields) =>
+  fields.flatMap(({ key, label, aliases = [] }) => {
+    const valueKey = [key, ...aliases].find((candidateKey) => {
+      const value = source[candidateKey];
+      return (
+        value !== undefined &&
+        value !== null &&
+        (typeof value !== 'string' || value.trim() !== '') &&
+        typeof value !== 'object'
+      );
+    });
+    if (!valueKey) return [];
+    const value = source[valueKey];
+    return [
+      [
+        label,
+        typeof value === 'string'
+          ? value.trim()
+          : typeof value === 'boolean'
+            ? value
+              ? 'Yes'
+              : 'No'
+            : value,
+      ],
+    ];
+  });
 
 const firstAvailableField = (source, fields) => {
-  const field = fields.find(({ key }) => source[key] !== undefined && source[key] !== null && source[key] !== '' && typeof source[key] !== 'object');
+  const field = fields.find(
+    ({ key }) =>
+      source[key] !== undefined &&
+      source[key] !== null &&
+      source[key] !== '' &&
+      typeof source[key] !== 'object',
+  );
   return field ? [[field.label, source[field.key]]] : [];
 };
 
 const summaryDetail = (check) => {
   const data = resultData(check);
-  const detailFields = {
-    IDENTITY: [{ key: 'aadhaarNumber', label: 'Aadhar Card Verified' }],
-    ADDRESS: [{ key: 'permanentAddress', label: 'Pan Card Address Verified' }, { key: 'currentAddress', label: 'Address Verified' }],
-    ADDRESS_PHYSICAL: [{ key: 'currentAddress', label: 'Physical Address Visited' }, { key: 'permanentAddress', label: 'Visit Findings' }],
-    UAN: [{ key: 'uanNumber', label: 'UAN Verified' }, { key: 'uan', label: 'UAN Verified' }],
-    GAP: [{ key: 'gapReason', label: 'Gap Reason Recorded' }, { key: 'gapFrom', label: 'Gap Period Recorded' }],
-    REFERENCE: [{ key: 'refereeName', label: 'Reference Contact Verified' }, { key: 'contact', label: 'Reference Contact Recorded' }],
-    CV: [{ key: 'candidateName', label: 'CV Candidate Name Validated' }, { key: 'cvReference', label: 'CV Reference Recorded' }],
-    SOCIAL_MEDIA: [{ key: 'platform', label: 'Social Media Platform Reviewed' }, { key: 'profileUrl', label: 'Social Profile Reviewed' }],
-    CIBIL: [{ key: 'creditScore', label: 'CIBIL Score Verified' }, { key: 'score', label: 'CIBIL Score Verified' }],
-    TWENTY_SIX_AS: [{ key: 'assessmentYear', label: '26AS Verified' }, { key: 'taxStatus', label: '26AS Verified' }],
-    POLICE: [{ key: 'policeStation', label: 'Police Verification Completed' }, { key: 'verificationStatus', label: 'Police Verification Completed' }],
-    POLICE_RECORD: [{ key: 'policeStation', label: 'Police Record Checked' }, { key: 'policeReportNumber', label: 'Police Report Recorded' }],
-    EDUCATION: [{ key: 'documentName', label: 'Document Verified' }, { key: 'educationType', label: 'Document Verified' }],
-    COURT: [{ key: 'remarks', label: null }],
-  };
-  const field = (detailFields[check.type] || []).find(({ key }) => {
-    const value = data[key];
-    return value !== undefined && value !== null && value !== '' && typeof value !== 'object';
-  });
-  if (field?.label) return field.label;
-  const remarks = data.remarks || check.remarks;
-  return typeof remarks === 'string' && remarks.trim() ? remarks : 'Verification completed';
+  const briefDetails = typeof data.briefDetails === 'string' ? data.briefDetails.trim() : '';
+  return briefDetails || 'Verified';
 };
 
 const summaryCheckLabel = (check) => {
   const type = check.type;
-  const builtInLabel = ({
+  const builtInLabel = {
     IDENTITY: 'Identity Verification (Aadhar Card)',
-    ADDRESS: 'Address Verification (Digital)',
+    ADDRESS: 'Address Verification',
     ADDRESS_PHYSICAL: 'Address Verification (Physical)',
     UAN: 'UAN Verification',
     EDUCATION: 'Education Verification',
@@ -422,38 +575,81 @@ const summaryCheckLabel = (check) => {
     EMPLOYMENT: 'Employment Verification',
     DOCUMENT: 'Document Verification',
     DOCUMENT_FORGERY: 'Document Authenticity Verification',
-  })[type];
+  }[type];
   return builtInLabel || check.checkType?.label || `${type.replaceAll('_', ' ')} Verification`;
 };
 
-const resultRows = (check) => {
+const resultRows = (check, candidateFullName) => {
   const data = resultData(check);
   const fieldsByType = {
     IDENTITY: [{ key: 'aadhaarNumber', label: 'Aadhar Card Number' }],
-    ADDRESS: [
-      { key: 'currentAddress', label: 'Current Address' },
-      { key: 'permanentAddress', label: 'Permanent Address (PAN Card)' },
-    ],
+    ADDRESS: [{ key: 'permanentAddress', label: 'Permanent Address' }],
     ADDRESS_PHYSICAL: [
       { key: 'currentAddress', label: 'Physical Address Visited' },
       { key: 'permanentAddress', label: 'Visit Findings' },
     ],
-    UAN: [{ key: 'uanNumber', label: 'UAN Number' }, { key: 'uan', label: 'UAN Number' }],
-    PAN: [{ key: 'panNumber', label: 'PAN Number' }, { key: 'pan', label: 'PAN Number' }],
-    GAP: [{ key: 'gapFrom', label: 'Gap From' }, { key: 'gapTo', label: 'Gap To' }, { key: 'gapReason', label: 'Gap Reason' }],
-    REFERENCE: [{ key: 'refereeName', label: 'Referee Name' }, { key: 'relationship', label: 'Relationship' }, { key: 'contact', label: 'Reference Contact' }],
-    CV: [{ key: 'candidateName', label: 'Candidate Name on CV' }, { key: 'cvReference', label: 'CV Reference' }],
-    SOCIAL_MEDIA: [{ key: 'platform', label: 'Social Media Platform' }, { key: 'profileUrl', label: 'Profile URL' }],
-    CIBIL: [{ key: 'creditScore', label: 'CIBIL Score' }, { key: 'score', label: 'CIBIL Score' }, { key: 'reportDate', label: 'Report Date' }],
-    TWENTY_SIX_AS: [{ key: 'assessmentYear', label: 'Assessment Year' }, { key: 'taxStatus', label: 'Tax Status' }, { key: 'totalIncome', label: 'Total Income' }],
-    POLICE: [{ key: 'policeStation', label: 'Police Station' }, { key: 'policeReportNumber', label: 'Police Report Number' }, { key: 'verificationStatus', label: 'Police Verification Status' }, { key: 'remarks', label: 'Police Remarks' }],
-    POLICE_RECORD: [{ key: 'policeStation', label: 'Police Station' }, { key: 'policeReportNumber', label: 'Police Report Number' }, { key: 'verificationStatus', label: 'Police Record Status' }],
+    UAN: [
+      { key: 'uanNumber', label: 'UAN Number' },
+      { key: 'uan', label: 'UAN Number' },
+    ],
+    PAN: [
+      { key: 'panNumber', label: 'PAN Number' },
+      { key: 'pan', label: 'PAN Number' },
+    ],
+    GAP: [
+      { key: 'gapFrom', label: 'Gap From' },
+      { key: 'gapTo', label: 'Gap To' },
+      { key: 'gapReason', label: 'Gap Reason' },
+    ],
+    REFERENCE: [
+      { key: 'candidateName', aliases: ['candidateFullName', 'fullName'], label: 'Candidate Name' },
+      { key: 'companyName', aliases: ['organization'], label: 'Company Name' },
+      {
+        key: 'reportingManagerDesignation',
+        aliases: ['managerDesignation', 'designation'],
+        label: "Reporting Manager's Designation",
+      },
+      { key: 'refereeName', label: 'Referee Name' },
+      { key: 'relationship', label: 'Relationship' },
+      { key: 'contact', label: 'Reference Contact' },
+    ],
+    CV: [
+      { key: 'candidateName', label: 'Candidate Name on CV' },
+      { key: 'cvReference', label: 'CV Reference' },
+    ],
+    SOCIAL_MEDIA: [
+      { key: 'platform', label: 'Social Media Platform' },
+      { key: 'profileUrl', label: 'Profile URL' },
+    ],
+    CIBIL: [
+      { key: 'creditScore', label: 'CIBIL Score' },
+      { key: 'score', label: 'CIBIL Score' },
+      { key: 'reportDate', label: 'Report Date' },
+    ],
+    TWENTY_SIX_AS: [
+      { key: 'assessmentYear', label: 'Assessment Year' },
+      { key: 'taxStatus', label: 'Tax Status' },
+      { key: 'totalIncome', label: 'Total Income' },
+    ],
+    POLICE: [
+      { key: 'policeStation', label: 'Police Station' },
+      { key: 'policeReportNumber', label: 'Police Report Number' },
+      { key: 'verificationStatus', label: 'Police Verification Status' },
+      { key: 'remarks', label: 'Police Remarks' },
+    ],
+    POLICE_RECORD: [
+      { key: 'policeStation', label: 'Police Station' },
+      { key: 'policeReportNumber', label: 'Police Report Number' },
+      { key: 'verificationStatus', label: 'Police Record Status' },
+    ],
     DOCUMENT: [
-      { key: 'documentName', label: 'Document Name' }, { key: 'documentType', label: 'Document Type' },
+      { key: 'documentName', label: 'Document Name' },
+      { key: 'documentType', label: 'Document Type' },
       { key: 'documentNumber', label: 'Document Number' },
     ],
     DOCUMENT_FORGERY: [
-      { key: 'documentName', label: 'Document Name' }, { key: 'documentType', label: 'Document Type' },
+      { key: 'documentName', label: 'Document Name' },
+      { key: 'documentType', label: 'Document Type' },
       { key: 'documentNumber', label: 'Document Number' },
     ],
     EDUCATION: [{ key: 'documentName', label: 'Document Name' }],
@@ -463,140 +659,339 @@ const resultRows = (check) => {
     ],
   };
   const fields = fieldsByType[check.type] || [];
-  const rows = check.type === 'PAN' || check.type === 'UAN'
-    ? firstAvailableField(data, fields)
-    : rowsForFields(data, fields);
+  const reportData =
+    check.type === 'REFERENCE'
+      ? { ...data, candidateName: candidateFullName || data.candidateName }
+      : data;
+  const rows =
+    check.type === 'PAN' || check.type === 'UAN'
+      ? firstAvailableField(reportData, fields)
+      : rowsForFields(reportData, fields);
+  const mapUrl = ['ADDRESS', 'ADDRESS_PHYSICAL'].includes(check.type)
+    ? googleMapsHref(data.googleMapsUrl)
+    : null;
+  if (mapUrl) rows.push(['Google Maps', 'View Location', mapUrl]);
   rows.push(...commonRows(data, check));
   return rows;
 };
 
-const drawStructuredEntries = (doc, check, companyName, logo) => {
+const drawStructuredEntries = (doc, check, companyName, logo, candidateFullName) => {
   const data = resultData(check);
-  const entries = Array.isArray(data.entries) ? data.entries : [];
+  const entries =
+    Array.isArray(data.entries) && data.entries.length
+      ? data.entries
+      : check.type === 'EMPLOYMENT'
+        ? [data]
+        : [];
   if (!entries.length) return false;
 
   entries.forEach((entry, index) => {
-    const fields = check.type === 'EMPLOYMENT'
-      ? [
-        ['companyName', 'Company Name'], ['designation', 'Designation'], ['department', 'Department'],
-        ['employeeId', 'Employee ID'], ['periodFrom', 'Period From'], ['periodTo', 'Period To'],
-        ['jobDescription', 'Job Description'], ['remuneration', 'Remuneration'],
-        ['reportingManager', 'Reporting Manager'], ['reasonForLeaving', 'Reason For Leaving'],
-        ['integrityIssues', 'Integrity Issues'], ['exitFormalitiesCompleted', 'Exit Formalities Completed'],
-        ['registeredInMCA', 'Registered In MCA'], ['listedOnline', 'Listed Online'],
-        ['domainName', 'Domain Name'], ['familyOwnedBusiness', 'Family Owned Business'],
-      ].map(([key, label]) => ({ key, label }))
-      : [
-        ['educationType', 'Document Name'], ['qualification', 'Qualification'], ['institute', 'Institute'],
-        ['yearOfPassing', 'Year Of Passing'], ['specialization', 'Specialization'],
-        ['boardOrUniversity', 'Board / University'], ['percentage', 'Percentage'],
-      ].map(([key, label]) => ({ key, label }));
-    const rows = [...rowsForFields(entry, fields), ...commonRows({ ...data, ...entry }, check)];
+    const fields =
+      check.type === 'EMPLOYMENT'
+        ? [
+            { key: 'companyName', label: 'Company Name' },
+            { key: 'companyCountry', label: 'Company Country' },
+            { key: 'companyLocation', label: 'Company Location' },
+            {
+              key: 'employeeName',
+              aliases: ['candidateName', 'candidateFullName', 'fullName'],
+              label: 'Employee Name',
+            },
+            { key: 'employeeId', label: 'Employee ID' },
+            { key: 'designation', label: 'Designation' },
+            { key: 'department', label: 'Department' },
+            {
+              key: 'dateOfJoining',
+              aliases: ['periodFrom', 'startDate'],
+              label: 'Date Of Joining',
+            },
+            {
+              key: 'lastWorkingDate',
+              aliases: ['periodTo', 'endDate'],
+              label: 'Last Working Date',
+            },
+            { key: 'currentlyWorking', label: 'Currently Working' },
+            { key: 'compensation', aliases: ['remuneration', 'salary'], label: 'Compensation' },
+            { key: 'jobDescription', label: 'Job Description' },
+            {
+              key: 'rmName',
+              aliases: ['reportingManager', 'reportingManagerName'],
+              label: 'RM Name',
+            },
+            { key: 'rmEmail', aliases: ['reportingManagerEmail'], label: 'RM Email' },
+            { key: 'rmPhone', aliases: ['reportingManagerPhone'], label: 'RM Phone' },
+            { key: 'reasonForLeaving', label: 'Reason For Leaving' },
+            {
+              key: 'recommendToHire',
+              aliases: ['recommendedToHire', 'rehireEligible'],
+              label: 'Recommend To Hire',
+            },
+            { key: 'integrityIssues', label: 'Integrity Issues' },
+            { key: 'exitFormalitiesCompleted', label: 'Exit Formalities Completed' },
+            { key: 'registeredInMCA', label: 'Registered In MCA' },
+            { key: 'listedOnline', label: 'Listed Online' },
+            { key: 'domainName', label: 'Domain Name' },
+            { key: 'familyOwnedBusiness', label: 'Family Owned Business' },
+            { key: 'documentType', label: 'Document Type' },
+            { key: 'verifierDesignation', label: 'Verifier Designation' },
+            { key: 'verifierEmail', aliases: ['verifiedByEmail'], label: 'Verifier Email' },
+            { key: 'source', label: 'Source' },
+            { key: 'requestedDate', label: 'Requested Date' },
+            { key: 'completedDate', label: 'Completed Date' },
+            { key: 'comments', label: 'Comments' },
+          ]
+        : [
+            {
+              key: 'courseType',
+              aliases: ['educationType', 'qualification'],
+              label: 'Course Type',
+            },
+            { key: 'courseName', label: 'Course Name' },
+            { key: 'institute', aliases: ['institution', 'institutionName'], label: 'Institute' },
+            { key: 'specialization', label: 'Specialization' },
+            { key: 'attendanceType', label: 'Attendance Type' },
+            {
+              key: 'boardOrUniversity',
+              aliases: ['university', 'universityName'],
+              label: 'University',
+            },
+            {
+              key: 'candidateName',
+              aliases: ['candidateFullName', 'fullName'],
+              label: 'Full Name',
+            },
+            {
+              key: 'registrationNumber',
+              aliases: ['registrationNo'],
+              label: 'Registration Number',
+            },
+            {
+              key: 'finalScore',
+              aliases: ['finalResult', 'score', 'percentage', 'gradeOrPercentage'],
+              label: 'Final Score',
+            },
+            { key: 'courseStartDate', aliases: ['startDate'], label: 'Course Start Date' },
+            { key: 'courseEndDate', aliases: ['endDate'], label: 'Course End Date' },
+            { key: 'yearOfPassing', label: 'Year Of Passing' },
+          ];
+    const reportEntry = {
+      candidateFullName,
+      ...data,
+      ...entry,
+      requestedDate:
+        entry.requestedDate ??
+        data.requestedDate ??
+        check.requestedDate ??
+        reportDate(check.startedAt),
+      completedDate:
+        entry.completedDate ??
+        data.completedDate ??
+        check.completedDate ??
+        reportDate(check.completedAt),
+    };
+    const rows = [...rowsForFields(reportEntry, fields), ...commonRows(reportEntry, check)];
 
     ensureSpace(doc, Math.min(330, 40 + rows.length * 27), companyName, logo);
     drawHeaderRow(doc, ['DETAILS', 'FINDINGS'], [245, 254]);
-    rows.forEach(([label, value]) => drawRow(doc, label, value, {
-      labelWidth: 245,
-      ...(label === 'Status' ? { status: value } : {}),
-    }));
+    rows.forEach(([label, value]) =>
+      drawRow(doc, label, value, {
+        labelWidth: 245,
+        ...(label === 'Status' ? { status: value } : {}),
+      }),
+    );
     doc.y += 12;
   });
   return true;
 };
 
 /**
- * Places every image attachment for a check directly below its details
- * table, on the SAME page — this replaces the old addAttachmentPages,
- * which forced a brand-new page per attachment and roughly doubled the
- * page count versus the real report. Two images side by side if there
- * are 2+, one large image if there's only 1.
+ * Places every attachment preview below its check details. One-per-page
+ * uses full-width previews. Two-per-page pairs pages within multi-page
+ * files, keeps their odd trailing page at half width, and pairs adjacent
+ * single-page files; a standalone single-page file uses full width.
  */
-const drawAttachmentsInline = async (doc, check, companyName, logo) => {
-  const documents = check.documents || [];
-  const imageAssets = [];
-  const nonImageNames = [];
+const attachmentTitle = (attachment, index, check) => {
+  const documentType = String(attachment.documentType || '').trim();
+  const checkLabel =
+    check.type === 'ADDRESS_PHYSICAL'
+      ? 'Address'
+      : summaryCheckLabel(check).replace(/\s+Verification(?:\s+\([^)]*\))?$/i, '');
+  const rawType =
+    documentType.toLowerCase() === 'other'
+      ? checkLabel || check.type
+      : documentType || String(attachment.fileName || 'Attachment').replace(/\.[^.]+$/, '');
+  const typeLabel = String(rawType)
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}`)
+    .join(' ');
+  return `Document ${index + 1} - ${typeLabel || 'Attachment'}`;
+};
 
-  for (const attachment of documents) {
-    const isPdf = attachment.mimeType === 'application/pdf' || /\.pdf$/i.test(String(attachment.fileName || ''));
+const drawAttachmentsInline = async (doc, check, companyName, logo, attachmentsPerPage) => {
+  const documents = check.documents || [];
+  const contentHeight = CONTENT_BOTTOM - CONTENT_TOP;
+  const contentAboveAttachments = doc.y - CONTENT_TOP;
+  if (
+    documents.length &&
+    (attachmentsPerPage === 1 ||
+      documents.length > 1 ||
+      contentAboveAttachments > contentHeight / 2)
+  ) {
+    drawFooter(doc, companyName);
+    doc.addPage();
+    drawPageChrome(doc, logo);
+  }
+
+  const imageDocuments = [];
+  const nonImageDocuments = [];
+
+  for (const [index, attachment] of documents.entries()) {
+    const title = attachmentTitle(attachment, index, check);
+    const isPdf =
+      attachment.mimeType === 'application/pdf' ||
+      /\.pdf$/i.test(String(attachment.fileName || ''));
     if (isPdf) {
       const asset = await readAsset(attachment.fileUrl);
       if (!asset) {
-        nonImageNames.push(attachment.fileName);
+        nonImageDocuments.push({ title, fileName: attachment.fileName });
         continue;
       }
       try {
-        imageAssets.push(...await renderPdfPages(asset));
+        const pages = await renderPdfPages(asset);
+        if (pages.length) imageDocuments.push({ pages, title });
       } catch (_error) {
-        nonImageNames.push(attachment.fileName);
+        nonImageDocuments.push({ title, fileName: attachment.fileName });
       }
       continue;
     }
     if (!String(attachment.mimeType || '').startsWith('image/')) {
-      nonImageNames.push(attachment.fileName);
+      nonImageDocuments.push({ title, fileName: attachment.fileName });
       continue;
     }
     const asset = await readAsset(attachment.fileUrl);
-    if (asset) imageAssets.push(await normalizeImage(asset));
-    else nonImageNames.push(attachment.fileName);
+    if (asset) imageDocuments.push({ pages: [await normalizeImage(asset)], title });
+    else nonImageDocuments.push({ title, fileName: attachment.fileName });
   }
 
-  if (nonImageNames.length) {
-    ensureSpace(doc, 13 * nonImageNames.length + 6, companyName, logo);
+  let documentsHeadingPage = null;
+  const drawDocumentsHeading = () => {
+    if (documentsHeadingPage === doc.page) return;
+    doc.y += 6;
+    const y = doc.y;
+    doc
+      .fillColor(colorsFor(doc).navy)
+      .rect(PAGE_LEFT, y + 1, 3, 12)
+      .fill();
+    doc
+      .fillColor(colorsFor(doc).navy)
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .text('Documents', PAGE_LEFT + 8, y, { width: PAGE_WIDTH - 8 });
+    doc.y = y + 20;
+    documentsHeadingPage = doc.page;
+  };
+
+  if (nonImageDocuments.length) {
+    ensureSpace(doc, 20 + 13 * nonImageDocuments.length + 6, companyName, logo);
+    drawDocumentsHeading();
     doc.fillColor(colorsFor(doc).muted).font('Helvetica').fontSize(9);
-    nonImageNames.forEach((name) => {
-      doc.text(`Attachment: ${name} (available from the case workspace)`, PAGE_LEFT, doc.y);
+    nonImageDocuments.forEach(({ title, fileName }) => {
+      const fileLabel = fileName ? ` (${fileName})` : '';
+      doc.text(`${title}${fileLabel} (available from the case workspace)`, PAGE_LEFT, doc.y);
       doc.y += 13;
     });
   }
 
-  if (!imageAssets.length) return;
+  if (!imageDocuments.length) return;
 
   const MIN_USABLE = 180;
-  const freshPageIfCramped = () => {
-    let remaining = CONTENT_BOTTOM - doc.y - 6;
-    if (remaining < MIN_USABLE) {
-      drawFooter(doc, companyName);
-      doc.addPage();
-      drawPageChrome(doc, logo);
-      remaining = CONTENT_BOTTOM - doc.y - 6;
+  const startFreshPage = () => {
+    drawFooter(doc, companyName);
+    doc.addPage();
+    drawPageChrome(doc, logo);
+  };
+  const preparePreviewPage = () => {
+    if (CONTENT_BOTTOM - doc.y - 6 < MIN_USABLE + 20) {
+      startFreshPage();
     }
-    return remaining;
+    drawDocumentsHeading();
+    return CONTENT_BOTTOM - doc.y - 6;
   };
 
-  if (imageAssets.length === 1) {
-    const boxHeight = freshPageIfCramped();
-    doc.y += 4;
-    // fit (not a forced height) preserves aspect ratio, but sizing the
-    // bounding box to the actual remaining space — instead of the old
-    // fixed 320pt cap — means the image grows to use all the room down
-    // to the footer rather than leaving a gap under a small image.
-    try {
-      doc.image(imageAssets[0], PAGE_LEFT, doc.y, { fit: [PAGE_WIDTH, boxHeight - 4], align: 'center', valign: 'top' });
-    } catch (_error) {
-      doc.fillColor(colorsFor(doc).muted).font('Helvetica').fontSize(9).text('Attachment preview unavailable; the original file is available from the case workspace.', PAGE_LEFT, doc.y, { width: PAGE_WIDTH });
+  const previewPages = [];
+  if (attachmentsPerPage === 1) {
+    imageDocuments.forEach(({ pages, title }) => {
+      pages.forEach((asset) =>
+        previewPages.push({ previews: [{ asset, title }], fullWidth: true }),
+      );
+    });
+  } else {
+    for (let index = 0; index < imageDocuments.length;) {
+      const current = imageDocuments[index];
+      const next = imageDocuments[index + 1];
+      if (current.pages.length === 1 && next?.pages.length === 1) {
+        previewPages.push({
+          previews: [
+            { asset: current.pages[0], title: current.title },
+            { asset: next.pages[0], title: next.title },
+          ],
+          fullWidth: false,
+        });
+        index += 2;
+        continue;
+      }
+
+      for (let pageIndex = 0; pageIndex < current.pages.length; pageIndex += 2) {
+        const pagePreviews = [{ asset: current.pages[pageIndex], title: current.title }];
+        if (current.pages[pageIndex + 1]) {
+          pagePreviews.push({ asset: current.pages[pageIndex + 1], title: current.title });
+        }
+        previewPages.push({ previews: pagePreviews, fullWidth: current.pages.length === 1 });
+      }
+      index += 1;
     }
-    doc.y = CONTENT_BOTTOM;
-    return;
   }
 
-  // 2+ images: lay out two per row, each row sized to fill whatever
-  // space remains before the footer on its page.
   const gap = 12;
-  const cellWidth = (PAGE_WIDTH - gap) / 2;
-  for (let i = 0; i < imageAssets.length; i += 2) {
-    const avail = freshPageIfCramped();
+  for (let pageIndex = 0; pageIndex < previewPages.length; pageIndex += 1) {
+    if (pageIndex > 0) startFreshPage();
+    const avail = preparePreviewPage();
     doc.y += 4;
     const rowY = doc.y;
-    try {
-      doc.image(imageAssets[i], PAGE_LEFT, rowY, { fit: [cellWidth, avail - 4], align: 'center', valign: 'top' });
-    } catch (_error) {
-      doc.fillColor(colorsFor(doc).muted).font('Helvetica').fontSize(8).text('Attachment preview unavailable', PAGE_LEFT, rowY, { width: cellWidth, align: 'center' });
-    }
-    if (imageAssets[i + 1]) {
+    const { previews: pageAssets, fullWidth: isFullWidth } = previewPages[pageIndex];
+    const cellGap = pageAssets.length > 1 ? gap : 0;
+    const cellWidth = isFullWidth ? PAGE_WIDTH : (PAGE_WIDTH - cellGap) / 2;
+
+    for (let slot = 0; slot < pageAssets.length; slot += 1) {
+      const x = PAGE_LEFT + slot * (cellWidth + cellGap);
+      doc
+        .fillColor(colorsFor(doc).body)
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .text(pageAssets[slot].title, x, rowY, {
+          width: cellWidth,
+          height: 12,
+          align: 'center',
+          lineBreak: false,
+          ellipsis: true,
+        });
       try {
-        doc.image(imageAssets[i + 1], PAGE_LEFT + cellWidth + gap, rowY, { fit: [cellWidth, avail - 4], align: 'center', valign: 'top' });
+        doc.image(pageAssets[slot].asset, x, rowY + 16, {
+          fit: [cellWidth, avail - 20],
+          align: 'center',
+          valign: 'top',
+        });
       } catch (_error) {
-        doc.fillColor(colorsFor(doc).muted).font('Helvetica').fontSize(8).text('Attachment preview unavailable', PAGE_LEFT + cellWidth + gap, rowY, { width: cellWidth, align: 'center' });
+        doc
+          .fillColor(colorsFor(doc).muted)
+          .font('Helvetica')
+          .fontSize(8)
+          .text('Attachment preview unavailable', x, rowY + 16, {
+            width: cellWidth,
+            align: 'center',
+          });
       }
     }
     doc.y = CONTENT_BOTTOM;
@@ -610,19 +1005,30 @@ const drawAttachmentsInline = async (doc, check, companyName, logo) => {
 async function buildReport(item) {
   const company = item.client?.company;
   const client = item.client;
+  const attachmentsPerPage = client?.reportAttachmentsPerPage ?? 2;
+  if (attachmentsPerPage !== 1 && attachmentsPerPage !== 2) {
+    throw new Error(`Unsupported attachments-per-page setting: ${attachmentsPerPage}`);
+  }
   const showCompanyBranding = client?.reportShowCompanyBranding !== false;
   const showClientBranding = client?.reportShowClientBranding === true;
   const companyName = company?.name || 'Background Verification Provider';
   const clientName = client?.name || 'Client';
-  const reportBrandName = [
-    ...(showCompanyBranding ? [companyName] : []),
-    ...(showClientBranding ? [clientName] : []),
-  ].join(' | ') || companyName;
+  const reportBrandName =
+    [
+      ...(showCompanyBranding ? [companyName] : []),
+      ...(showClientBranding ? [clientName] : []),
+    ].join(' | ') || companyName;
   const portalName = 'Hireverify Brainhunt Ventures';
   const companyCode = company?.shortCode || 'BGV';
   const candidate = item.candidate || {};
-  const candidateFullName = candidate.fullName || [candidate.firstName, candidate.middleName, candidate.lastName].filter(Boolean).join(' ').trim();
+  const candidateFullName =
+    candidate.fullName ||
+    [candidate.firstName, candidate.middleName, candidate.lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
   const doc = new PDFDocument({ size: 'A4', margin: 48, autoFirstPage: false });
+  doc._root.data.PageLayout = 'OneColumn';
   doc.reportColors = reportColors(company?.primaryColor);
   const logoAssets = await Promise.all([
     showCompanyBranding ? readAsset(company?.logoUrl) : null,
@@ -641,26 +1047,45 @@ async function buildReport(item) {
   // Company name band
   doc.fillColor(colorsFor(doc).navy).rect(PAGE_LEFT, doc.y, PAGE_WIDTH, 54).fill();
   const brandFontSize = reportBrandName.length > 48 ? 12 : reportBrandName.length > 32 ? 15 : 18;
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(brandFontSize).text(reportBrandName.toUpperCase(), PAGE_LEFT + 10, doc.y + 13, {
-    width: PAGE_WIDTH - 20,
-    align: 'center',
-  });
-  doc.font('Helvetica').fontSize(10).text('Background Verification Final Report', PAGE_LEFT + 10, doc.y, {
-    width: PAGE_WIDTH - 20,
-    align: 'center',
-  });
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(brandFontSize)
+    .text(reportBrandName.toUpperCase(), PAGE_LEFT + 10, doc.y + 13, {
+      width: PAGE_WIDTH - 20,
+      align: 'center',
+    });
+  doc
+    .font('Helvetica')
+    .fontSize(10)
+    .text('Background Verification Final Report', PAGE_LEFT + 10, doc.y, {
+      width: PAGE_WIDTH - 20,
+      align: 'center',
+    });
   doc.y += 18;
 
   drawBand(doc, 'CANDIDATE VERIFICATION INFORMATION');
   drawFullRow(doc, 'NAME OF CANDIDATE', candidateFullName || '-');
-  drawPairedRow(doc, { label: 'GENDER', value: candidate.gender || '-' }, { label: 'DATE OF BIRTH', value: reportDate(candidate.dateOfBirth) || '-' });
-  drawPairedRow(doc, { label: 'DATE INITIATED', value: reportDate(item.initiatedAt) || '-' }, { label: 'DATE OF COMPLETION', value: reportDate(item.completedAt) || '-' });
-  drawPairedRow(doc, { label: `${companyCode} REF NO`, value: item.caseNumber }, { label: 'CLIENT REF NO', value: item.clientReference || '-' });
+  drawPairedRow(
+    doc,
+    { label: 'GENDER', value: candidate.gender || '-' },
+    { label: 'DATE OF BIRTH', value: reportDate(candidate.dateOfBirth) || '-' },
+  );
+  drawPairedRow(
+    doc,
+    { label: 'DATE INITIATED', value: reportDate(item.initiatedAt) || '-' },
+    { label: 'DATE OF COMPLETION', value: reportDate(item.completedAt) || '-' },
+  );
+  drawPairedRow(
+    doc,
+    { label: `${companyCode} REF NO`, value: item.caseNumber },
+    { label: 'CLIENT REF NO', value: item.clientReference || '-' },
+  );
   // drawPairedRow(doc, { label: 'CLIENT', value: clientName }, { label: 'SUBCLIENT', value: item.subclient?.name || '-' });
   drawPairedRow(
     doc,
     { label: 'ENTITY / PACKAGE', value: item.packageName || '-' },
-    { label: 'VERIFICATION STATUS', value: verificationStatus, status: verificationStatus }
+    { label: 'VERIFICATION STATUS', value: verificationStatus, status: verificationStatus },
   );
   doc.y += 10;
 
@@ -675,11 +1100,18 @@ async function buildReport(item) {
   const legendWidth = PAGE_WIDTH / classification.length;
   const legendY = doc.y;
   classification.forEach(([label, color], index) => {
-    doc.fillColor(color).rect(PAGE_LEFT + index * legendWidth, legendY, legendWidth, 30).fill();
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.5).text(label, PAGE_LEFT + index * legendWidth + 4, legendY + 10, {
-      width: legendWidth - 8,
-      align: 'center',
-    });
+    doc
+      .fillColor(color)
+      .rect(PAGE_LEFT + index * legendWidth, legendY, legendWidth, 30)
+      .fill();
+    doc
+      .fillColor('#FFFFFF')
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .text(label, PAGE_LEFT + index * legendWidth + 4, legendY + 10, {
+        width: legendWidth - 8,
+        align: 'center',
+      });
   });
   doc.y = legendY + 30 + 10;
 
@@ -709,17 +1141,34 @@ async function buildReport(item) {
     const y = doc.y;
     let x = PAGE_LEFT;
     doc.fillColor(colorsFor(doc).labelBg).rect(x, y, summaryWidths[0], height).fill();
-    doc.fillColor(colorsFor(doc).valueBg).rect(x + summaryWidths[0], y, summaryWidths[1], height).fill();
-    doc.fillColor(statusColor(status)).rect(x + summaryWidths[0] + summaryWidths[1], y, summaryWidths[2], height).fill();
+    doc
+      .fillColor(colorsFor(doc).valueBg)
+      .rect(x + summaryWidths[0], y, summaryWidths[1], height)
+      .fill();
+    doc
+      .fillColor(statusColor(status))
+      .rect(x + summaryWidths[0] + summaryWidths[1], y, summaryWidths[2], height)
+      .fill();
     doc.strokeColor(colorsFor(doc).border).rect(PAGE_LEFT, y, PAGE_WIDTH, height).stroke();
 
-    doc.fillColor(colorsFor(doc).navy).font('Helvetica-Bold').fontSize(8.5).text(label, x + 6, y + 6, { width: summaryWidths[0] - 12 });
-    doc.fillColor(colorsFor(doc).body).font('Helvetica').fontSize(8.5).text(String(detail), x + summaryWidths[0] + 8, y + 6, { width: summaryWidths[1] - 16 });
+    doc
+      .fillColor(colorsFor(doc).navy)
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .text(label, x + 6, y + 6, { width: summaryWidths[0] - 12 });
+    doc
+      .fillColor(colorsFor(doc).body)
+      .font('Helvetica')
+      .fontSize(8.5)
+      .text(String(detail), x + summaryWidths[0] + 8, y + 6, { width: summaryWidths[1] - 16 });
     doc
       .fillColor('#FFFFFF')
       .font('Helvetica-Bold')
       .fontSize(8.5)
-      .text(reportStatus(status), x + summaryWidths[0] + summaryWidths[1], y + 6, { width: summaryWidths[2], align: 'center' });
+      .text(reportStatus(status), x + summaryWidths[0] + summaryWidths[1], y + 6, {
+        width: summaryWidths[2],
+        align: 'center',
+      });
 
     doc.y = y + height;
   });
@@ -733,29 +1182,39 @@ async function buildReport(item) {
     drawPageChrome(doc, logo);
     drawBand(doc, `${summaryCheckLabel(check).toUpperCase()}`);
 
-    const renderedStructured = check.type === 'EMPLOYMENT' || check.type === 'EDUCATION'
-      ? drawStructuredEntries(doc, check, reportBrandName, logo)
-      : false;
+    const renderedStructured =
+      check.type === 'EMPLOYMENT' || check.type === 'EDUCATION'
+        ? drawStructuredEntries(doc, check, reportBrandName, logo, candidateFullName)
+        : false;
     if (!renderedStructured) {
-      const rows = resultRows(check);
+      const rows = resultRows(check, candidateFullName);
       ensureSpace(doc, 24 + Math.min(400, 30 + rows.length * 27), reportBrandName, logo);
       drawHeaderRow(doc, ['DETAILS', 'FINDINGS'], [245, 254]);
-      rows.forEach(([label, value]) => drawRow(doc, label, value, {
-        labelWidth: 245,
-        ...(label === 'Status' ? { status: value } : {}),
-      }));
+      rows.forEach(([label, value, linkUrl]) =>
+        drawRow(doc, label, value, {
+          labelWidth: 245,
+          ...(label === 'Status' ? { status: value } : {}),
+          ...(linkUrl ? { linkUrl } : {}),
+        }),
+      );
     }
-    await drawAttachmentsInline(doc, check, reportBrandName, logo);
+    await drawAttachmentsInline(doc, check, reportBrandName, logo, attachmentsPerPage);
     drawFooter(doc, reportBrandName);
   }
 
   /* ---------------------------- Final completion page ---------------------------- */
 
-  const stamp = showCompanyBranding ? await normalizeImage(await readAsset(company?.stampUrl)) : null;
+  const stamp = showCompanyBranding
+    ? await normalizeImage(await readAsset(company?.stampUrl))
+    : null;
   doc.addPage();
   drawPageChrome(doc, stamp ? null : logo);
   if (stamp) {
-    try { doc.image(stamp, 475, 35, { fit: [72, 72], align: 'right' }); } catch (_error) { /* keep text completion mark */ }
+    try {
+      doc.image(stamp, 475, 35, { fit: [72, 72], align: 'right' });
+    } catch (_error) {
+      /* keep text completion mark */
+    }
   }
   drawBand(doc, 'FINAL DECLARATION');
   doc.y += 12;
@@ -763,20 +1222,44 @@ async function buildReport(item) {
   const boxTop = doc.y;
   const boxHeight = 102;
   doc.fillColor('#F0FDF5').roundedRect(PAGE_LEFT, boxTop, PAGE_WIDTH, boxHeight, 6).fill();
-  doc.strokeColor('#BBF0CE').lineWidth(1).roundedRect(PAGE_LEFT, boxTop, PAGE_WIDTH, boxHeight, 6).stroke();
+  doc
+    .strokeColor('#BBF0CE')
+    .lineWidth(1)
+    .roundedRect(PAGE_LEFT, boxTop, PAGE_WIDTH, boxHeight, 6)
+    .stroke();
   doc.save().strokeColor(COLORS.green).lineWidth(5).lineCap('round').lineJoin('round');
-  doc.moveTo(PAGE_LEFT + 232, boxTop + 39).lineTo(PAGE_LEFT + 242, boxTop + 49).lineTo(PAGE_LEFT + 268, boxTop + 23).stroke();
+  doc
+    .moveTo(PAGE_LEFT + 232, boxTop + 39)
+    .lineTo(PAGE_LEFT + 242, boxTop + 49)
+    .lineTo(PAGE_LEFT + 268, boxTop + 23)
+    .stroke();
   doc.restore();
-  doc.fillColor(COLORS.green).font('Helvetica-Bold').fontSize(15).text('VERIFICATION COMPLETE', PAGE_LEFT, boxTop + 67, { width: PAGE_WIDTH, align: 'center', lineBreak: false });
-  doc.fillColor(declColors.body).font('Helvetica').fontSize(9).text(
-    `All checks have been successfully completed  \u00B7  Report Date: ${reportDate(item.completedAt) || reportDate(new Date())}`,
-    PAGE_LEFT,
-    boxTop + 91,
-    { width: PAGE_WIDTH, align: 'center' }
-  );
+  doc
+    .fillColor(COLORS.green)
+    .font('Helvetica-Bold')
+    .fontSize(15)
+    .text('VERIFICATION COMPLETE', PAGE_LEFT, boxTop + 67, {
+      width: PAGE_WIDTH,
+      align: 'center',
+      lineBreak: false,
+    });
+  doc
+    .fillColor(declColors.body)
+    .font('Helvetica')
+    .fontSize(9)
+    .text(
+      `All checks have been successfully completed  \u00B7  Report Date: ${reportDate(item.completedAt) || reportDate(new Date())}`,
+      PAGE_LEFT,
+      boxTop + 91,
+      { width: PAGE_WIDTH, align: 'center' },
+    );
   doc.y = boxTop + boxHeight + 20;
 
-  doc.fillColor(declColors.navy).font('Helvetica-Bold').fontSize(12).text('IMPORTANT DISCLAIMER', PAGE_LEFT, doc.y);
+  doc
+    .fillColor(declColors.navy)
+    .font('Helvetica-Bold')
+    .fontSize(12)
+    .text('IMPORTANT DISCLAIMER', PAGE_LEFT, doc.y);
   doc.y += 18;
   const disclaimerParagraphs = [
     `This report has been prepared by ${portalName} based on the information and documents provided by the candidate and verified through available official sources, third-party databases, and field verification wherever applicable. The verification provider has exercised due diligence; however, the information is subject to limitations in accuracy, completeness, and availability of records at the time of verification.`,
@@ -784,11 +1267,20 @@ async function buildReport(item) {
     `The verification has been conducted by ${portalName} strictly within the defined scope and lawful data sources. Any checks not included within the agreed scope have not been performed. The information contained in this report is confidential and intended solely for the use of the client who requested the verification. Any reproduction, distribution, or unauthorized use of this report is strictly prohibited. The verification provider and ${portalName} shall not be held liable for any direct or indirect losses, damages, or consequences arising from decisions made based on this report. All decisions, including hiring or engagement, remain solely at the discretion and responsibility of the client.`,
   ];
   doc.font('Helvetica').fontSize(8.5);
-  const paragraphHeights = disclaimerParagraphs.map((paragraph) => doc.heightOfString(paragraph, { width: PAGE_WIDTH - 28, lineGap: 3 }));
+  const paragraphHeights = disclaimerParagraphs.map((paragraph) =>
+    doc.heightOfString(paragraph, { width: PAGE_WIDTH - 28, lineGap: 3 }),
+  );
   const disclaimerBoxHeight = paragraphHeights.reduce((sum, height) => sum + height + 12, 0) + 12;
   const disclaimerTop = doc.y;
-  doc.fillColor('#FEF9EC').roundedRect(PAGE_LEFT, disclaimerTop, PAGE_WIDTH, disclaimerBoxHeight, 6).fill();
-  doc.strokeColor('#F2D9A0').lineWidth(1).roundedRect(PAGE_LEFT, disclaimerTop, PAGE_WIDTH, disclaimerBoxHeight, 6).stroke();
+  doc
+    .fillColor('#FEF9EC')
+    .roundedRect(PAGE_LEFT, disclaimerTop, PAGE_WIDTH, disclaimerBoxHeight, 6)
+    .fill();
+  doc
+    .strokeColor('#F2D9A0')
+    .lineWidth(1)
+    .roundedRect(PAGE_LEFT, disclaimerTop, PAGE_WIDTH, disclaimerBoxHeight, 6)
+    .stroke();
   let textY = disclaimerTop + 12;
   doc.font('Helvetica').fontSize(8.5).fillColor('#8A6210');
   disclaimerParagraphs.forEach((paragraph, index) => {
@@ -796,13 +1288,32 @@ async function buildReport(item) {
     textY += paragraphHeights[index] + 12;
   });
   doc.y = disclaimerTop + disclaimerBoxHeight + 30;
-  doc.fillColor(declColors.muted).font('Helvetica-Bold').fontSize(9).text('\u00B7 YOUR DIGITAL PARTNER', PAGE_LEFT, doc.y, { width: PAGE_WIDTH, align: 'center', characterSpacing: 1 });
+  doc
+    .fillColor(declColors.muted)
+    .font('Helvetica-Bold')
+    .fontSize(9)
+    .text('\u00B7 YOUR DIGITAL PARTNER', PAGE_LEFT, doc.y, {
+      width: PAGE_WIDTH,
+      align: 'center',
+      characterSpacing: 1,
+    });
   doc.y += 18;
-  doc.fillColor(declColors.navy).font('Helvetica-Bold').fontSize(32).text('THANK YOU', PAGE_LEFT, doc.y, { width: PAGE_WIDTH, align: 'center', characterSpacing: 3 });
+  doc
+    .fillColor(declColors.navy)
+    .font('Helvetica-Bold')
+    .fontSize(32)
+    .text('THANK YOU', PAGE_LEFT, doc.y, {
+      width: PAGE_WIDTH,
+      align: 'center',
+      characterSpacing: 3,
+    });
   drawFooter(doc, reportBrandName);
- 
+
   return doc;
 }
- 
-module.exports = { buildReport, getOverallVerificationStatus: (checks, fallback) => overallVerificationStatus(orderedChecks(checks || []), fallback) };
- 
+
+module.exports = {
+  buildReport,
+  getOverallVerificationStatus: (checks, fallback) =>
+    overallVerificationStatus(orderedChecks(checks || []), fallback),
+};

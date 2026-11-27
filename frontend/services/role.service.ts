@@ -6,7 +6,13 @@
 // one; every call in this feature goes through this one function so there's
 // a single place to change it.
 
-import type { Role, RolePermissionRef, RoleFormValues, PaginationMeta, CompanyRef } from '@/src/types/role';
+import type {
+  Role,
+  RolePermissionRef,
+  RoleFormValues,
+  PaginationMeta,
+  CompanyRef,
+} from '@/src/types/role';
 
 const API_BASE = process.env.NEXT_PUBLIC_API ?? '/api/v1';
 
@@ -85,7 +91,7 @@ export async function createRole(payload: RoleFormValues): Promise<Role> {
 
 export async function updateRole(
   id: string,
-  payload: Partial<Omit<RoleFormValues, 'companyId'>>
+  payload: Partial<Omit<RoleFormValues, 'companyId'>>,
 ): Promise<Role> {
   const res = await request<{ data: Role }>(`/roles/${id}`, {
     method: 'PUT',

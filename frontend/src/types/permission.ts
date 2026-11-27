@@ -3,7 +3,7 @@ export interface Permission {
   key: string;
   module: string;
   action: string;
-  description?: string | null;   
+  description?: string | null;
 }
 
 export interface PermissionModuleGroup {

@@ -7,7 +7,6 @@
  */
 
 const PERMISSIONS = [
-
   // ==========================
   // Dashboard
   // ==========================
@@ -20,8 +19,18 @@ const PERMISSIONS = [
   { key: 'company.view', module: 'company', action: 'view', description: 'View companies' },
   { key: 'company.update', module: 'company', action: 'update', description: 'Update companies' },
   { key: 'company.delete', module: 'company', action: 'delete', description: 'Delete companies' },
-  { key: 'company.activate', module: 'company', action: 'activate', description: 'Activate companies' },
-  { key: 'company.inactivate', module: 'company', action: 'inactivate', description: 'Inactivate companies' },
+  {
+    key: 'company.activate',
+    module: 'company',
+    action: 'activate',
+    description: 'Activate companies',
+  },
+  {
+    key: 'company.inactivate',
+    module: 'company',
+    action: 'inactivate',
+    description: 'Inactivate companies',
+  },
 
   // ==========================
   // Client
@@ -31,7 +40,12 @@ const PERMISSIONS = [
   { key: 'client.update', module: 'client', action: 'update', description: 'Update clients' },
   { key: 'client.delete', module: 'client', action: 'delete', description: 'Delete clients' },
   { key: 'client.activate', module: 'client', action: 'activate', description: 'Activate clients' },
-  { key: 'client.inactivate', module: 'client', action: 'inactivate', description: 'Inactivate clients' },
+  {
+    key: 'client.inactivate',
+    module: 'client',
+    action: 'inactivate',
+    description: 'Inactivate clients',
+  },
 
   // ==========================
   // BGV Cases
@@ -47,53 +61,183 @@ const PERMISSIONS = [
   // ==========================
   { key: 'invoice.view', module: 'invoice', action: 'view', description: 'View invoices' },
   { key: 'invoice.create', module: 'invoice', action: 'create', description: 'Create invoices' },
-  { key: 'invoice.delete', module: 'invoice', action: 'delete', description: 'Delete draft invoices' },
-  { key: 'invoice.update', module: 'invoice', action: 'update', description: 'Update draft invoices' },
-  { key: 'invoice.send', module: 'invoice', action: 'send', description: 'Email invoices to clients' },
-  { key: 'invoice.payment', module: 'invoice', action: 'payment', description: 'Record invoice payments' },
+  {
+    key: 'invoice.delete',
+    module: 'invoice',
+    action: 'delete',
+    description: 'Delete draft invoices',
+  },
+  {
+    key: 'invoice.update',
+    module: 'invoice',
+    action: 'update',
+    description: 'Update draft invoices',
+  },
+  {
+    key: 'invoice.send',
+    module: 'invoice',
+    action: 'send',
+    description: 'Email invoices to clients',
+  },
+  {
+    key: 'invoice.payment',
+    module: 'invoice',
+    action: 'payment',
+    description: 'Record invoice payments',
+  },
   { key: 'invoice.void', module: 'invoice', action: 'void', description: 'Void invoices' },
 
   // ==========================
   // Marketing
   // ==========================
-  { key: 'marketing.view', module: 'marketing', action: 'view', description: 'View marketing leads and campaigns' },
-  { key: 'marketing.manage', module: 'marketing', action: 'manage', description: 'Manage marketing sender settings and consented leads' },
-  { key: 'marketing.send', module: 'marketing', action: 'send', description: 'Send marketing campaigns to consented leads' },
+  {
+    key: 'marketing.view',
+    module: 'marketing',
+    action: 'view',
+    description: 'View marketing leads and campaigns',
+  },
+  {
+    key: 'marketing.manage',
+    module: 'marketing',
+    action: 'manage',
+    description: 'Manage marketing sender settings and consented leads',
+  },
+  {
+    key: 'marketing.send',
+    module: 'marketing',
+    action: 'send',
+    description: 'Send marketing campaigns to consented leads',
+  },
 
   // ==========================
   // Candidate
   // ==========================
-  { key: 'candidate.create', module: 'candidate', action: 'create', description: 'Create candidates' },
+  {
+    key: 'candidate.create',
+    module: 'candidate',
+    action: 'create',
+    description: 'Create candidates',
+  },
   { key: 'candidate.view', module: 'candidate', action: 'view', description: 'View candidates' },
-  { key: 'candidate.update', module: 'candidate', action: 'update', description: 'Update candidates' },
-  { key: 'candidate.delete', module: 'candidate', action: 'delete', description: 'Delete candidates' },
-  { key: 'candidate.import', module: 'candidate', action: 'import', description: 'Import candidates' },
-  { key: 'candidate.export', module: 'candidate', action: 'export', description: 'Export candidates' },
-
-
+  {
+    key: 'candidate.update',
+    module: 'candidate',
+    action: 'update',
+    description: 'Update candidates',
+  },
+  {
+    key: 'candidate.delete',
+    module: 'candidate',
+    action: 'delete',
+    description: 'Delete candidates',
+  },
+  {
+    key: 'candidate.import',
+    module: 'candidate',
+    action: 'import',
+    description: 'Import candidates',
+  },
+  {
+    key: 'candidate.export',
+    module: 'candidate',
+    action: 'export',
+    description: 'Export candidates',
+  },
 
   // ==========================
   // BGV Processing
   // ==========================
-  { key: 'bgv.verification.view', module: 'bgv.verification', action: 'view', description: 'View verification checks' },
-  { key: 'bgv.verification.create', module: 'bgv.verification', action: 'create', description: 'Create verification checks' },
-  { key: 'bgv.provider.view', module: 'bgv.provider', action: 'view', description: 'Access standalone document verification providers' },
-  { key: 'bgv.verification.retry', module: 'bgv.verification', action: 'retry', description: 'Retry verification checks' },
-  { key: 'bgv.verification.review', module: 'bgv.verification', action: 'review', description: 'Review verification results' },
-  { key: 'bgv.verification.override', module: 'bgv.verification', action: 'override', description: 'Override verification results' },
-  { key: 'bgv.document.view', module: 'bgv.document', action: 'view', description: 'View candidate documents' },
-  { key: 'bgv.document.upload', module: 'bgv.document', action: 'upload', description: 'Upload candidate documents' },
-  { key: 'bgv.document.delete', module: 'bgv.document', action: 'delete', description: 'Delete candidate documents' },
-  { key: 'bgv.consent.view', module: 'bgv.consent', action: 'view', description: 'View candidate consent' },
-  { key: 'bgv.consent.manage', module: 'bgv.consent', action: 'manage', description: 'Manage candidate consent' },
+  {
+    key: 'bgv.verification.view',
+    module: 'bgv.verification',
+    action: 'view',
+    description: 'View verification checks',
+  },
+  {
+    key: 'bgv.verification.create',
+    module: 'bgv.verification',
+    action: 'create',
+    description: 'Create verification checks',
+  },
+  {
+    key: 'bgv.provider.view',
+    module: 'bgv.provider',
+    action: 'view',
+    description: 'Access standalone document verification providers',
+  },
+  {
+    key: 'bgv.verification.retry',
+    module: 'bgv.verification',
+    action: 'retry',
+    description: 'Retry verification checks',
+  },
+  {
+    key: 'bgv.verification.review',
+    module: 'bgv.verification',
+    action: 'review',
+    description: 'Review verification results',
+  },
+  {
+    key: 'bgv.verification.override',
+    module: 'bgv.verification',
+    action: 'override',
+    description: 'Override verification results',
+  },
+  {
+    key: 'bgv.document.view',
+    module: 'bgv.document',
+    action: 'view',
+    description: 'View candidate documents',
+  },
+  {
+    key: 'bgv.document.upload',
+    module: 'bgv.document',
+    action: 'upload',
+    description: 'Upload candidate documents',
+  },
+  {
+    key: 'bgv.document.delete',
+    module: 'bgv.document',
+    action: 'delete',
+    description: 'Delete candidate documents',
+  },
+  {
+    key: 'bgv.consent.view',
+    module: 'bgv.consent',
+    action: 'view',
+    description: 'View candidate consent',
+  },
+  {
+    key: 'bgv.consent.manage',
+    module: 'bgv.consent',
+    action: 'manage',
+    description: 'Manage candidate consent',
+  },
   { key: 'bgv.report.view', module: 'bgv.report', action: 'view', description: 'View BGV reports' },
-  { key: 'bgv.report.generate', module: 'bgv.report', action: 'generate', description: 'Generate BGV reports' },
-  { key: 'bgv.report.approve', module: 'bgv.report', action: 'approve', description: 'Approve BGV reports' },
-  { key: 'bgv.report.send', module: 'bgv.report', action: 'send', description: 'Make BGV reports available to clients' },
-  { key: 'bgv.report.download', module: 'bgv.report', action: 'download', description: 'Download BGV reports' },
-
-
-  
+  {
+    key: 'bgv.report.generate',
+    module: 'bgv.report',
+    action: 'generate',
+    description: 'Generate BGV reports',
+  },
+  {
+    key: 'bgv.report.approve',
+    module: 'bgv.report',
+    action: 'approve',
+    description: 'Approve BGV reports',
+  },
+  {
+    key: 'bgv.report.send',
+    module: 'bgv.report',
+    action: 'send',
+    description: 'Make BGV reports available to clients',
+  },
+  {
+    key: 'bgv.report.download',
+    module: 'bgv.report',
+    action: 'download',
+    description: 'Download BGV reports',
+  },
 
   // ==========================
   // Users
@@ -103,7 +247,12 @@ const PERMISSIONS = [
   { key: 'users.update', module: 'users', action: 'update', description: 'Update users' },
   { key: 'users.delete', module: 'users', action: 'delete', description: 'Delete users' },
   { key: 'users.activate', module: 'users', action: 'activate', description: 'Activate users' },
-  { key: 'users.inactivate', module: 'users', action: 'inactivate', description: 'Inactivate users' },
+  {
+    key: 'users.inactivate',
+    module: 'users',
+    action: 'inactivate',
+    description: 'Inactivate users',
+  },
 
   // ==========================
   // Roles
@@ -116,15 +265,30 @@ const PERMISSIONS = [
   // ==========================
   // Permissions
   // ==========================
-  { key: 'permissions.view', module: 'permissions', action: 'view', description: 'View permissions' },
-  { key: 'permissions.assign', module: 'permissions', action: 'assign', description: 'Assign permissions' },
+  {
+    key: 'permissions.view',
+    module: 'permissions',
+    action: 'view',
+    description: 'View permissions',
+  },
+  {
+    key: 'permissions.assign',
+    module: 'permissions',
+    action: 'assign',
+    description: 'Assign permissions',
+  },
 
   // ==========================
   // Profile
   // ==========================
   { key: 'profile.view', module: 'profile', action: 'view', description: 'View profile' },
   { key: 'profile.update', module: 'profile', action: 'update', description: 'Update profile' },
-  { key: 'profile.changePassword', module: 'profile', action: 'changePassword', description: 'Change password' },
+  {
+    key: 'profile.changePassword',
+    module: 'profile',
+    action: 'changePassword',
+    description: 'Change password',
+  },
 
   // ==========================
   // Audit

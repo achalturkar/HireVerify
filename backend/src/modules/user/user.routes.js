@@ -95,7 +95,7 @@ router.get(
   '/deleted',
   requireRole({ superAdmin: true }),
   validate(v.listValidator),
-  controller.listDeletedUsers
+  controller.listDeletedUsers,
 );
 
 /**
@@ -121,14 +121,14 @@ router.delete(
   '/:id/permanent',
   requireRole({ superAdmin: true }),
   validate(v.idParamValidator),
-  controller.permanentlyDeleteUser
+  controller.permanentlyDeleteUser,
 );
 
 router.put(
   '/:id/email',
   requireRole({ superAdmin: true }),
   validate(v.updateEmailValidator),
-  controller.updateCompanyAdminEmail
+  controller.updateCompanyAdminEmail,
 );
 
 module.exports = router;

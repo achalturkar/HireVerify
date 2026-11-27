@@ -8,11 +8,9 @@ import type {
   ClientPortalAccountMethod,
   ClientPortalUser,
   ClientStatus,
-} from "@/src/types/client";
+} from '@/src/types/client';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API || '/api/v1' ||
-  "http://localhost:5001/api/";
+const API_BASE = process.env.NEXT_PUBLIC_API || '/api/v1' || 'http://localhost:5001/api/';
 
 class ApiError extends Error {
   status: number;
@@ -43,24 +41,24 @@ type Envelope<T> = ApiResponse<{ message: string; data: T; meta?: PaginationMeta
  * into "Request failed (400)" instead of telling you what was wrong.
  */
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 function extractErrorMessage(body: unknown, status: number): string {
   const payload = asRecord(body);
   const raw = payload.message;
 
-  if (typeof raw === "string" && raw.trim()) return raw;
+  if (typeof raw === 'string' && raw.trim()) return raw;
 
-  if (raw && typeof raw === "object") {
+  if (raw && typeof raw === 'object') {
     const error = asRecord(raw);
-    if (typeof error.message === "string" && error.message.trim()) return error.message;
+    if (typeof error.message === 'string' && error.message.trim()) return error.message;
     if (Array.isArray(error.errors) && error.errors.length > 0) {
       const first = error.errors[0];
-      if (typeof first === "string") return first;
+      if (typeof first === 'string') return first;
       const firstRecord = asRecord(first);
-      if (typeof firstRecord.msg === "string") return firstRecord.msg;
-      if (typeof firstRecord.message === "string") return firstRecord.message;
+      if (typeof firstRecord.msg === 'string') return firstRecord.msg;
+      if (typeof firstRecord.message === 'string') return firstRecord.message;
     }
   }
 
@@ -68,10 +66,10 @@ function extractErrorMessage(body: unknown, status: number): string {
   // of nested under `message` — check there too before giving up.
   if (Array.isArray(payload.errors) && payload.errors.length > 0) {
     const first = payload.errors[0];
-    if (typeof first === "string") return first;
+    if (typeof first === 'string') return first;
     const firstRecord = asRecord(first);
-    if (typeof firstRecord.msg === "string") return firstRecord.msg;
-    if (typeof firstRecord.message === "string") return firstRecord.message;
+    if (typeof firstRecord.msg === 'string') return firstRecord.msg;
+    if (typeof firstRecord.message === 'string') return firstRecord.message;
   }
 
   return `Request failed (${status})`;
@@ -80,10 +78,10 @@ function extractErrorMessage(body: unknown, status: number): string {
 async function request<T>(
   path: string,
   accessToken: string | null | undefined,
-  init?: RequestInit
+  init?: RequestInit,
 ): Promise<T> {
   if (!accessToken) {
-    throw new ApiError("You must be signed in to do this.", 401);
+    throw new ApiError('You must be signed in to do this.', 401);
   }
 
   const url = `${API_BASE}${path}`;
@@ -94,11 +92,11 @@ async function request<T>(
   };
 
   if (!(init?.body instanceof FormData)) {
-    headers["Content-Type"] = "application/json";
+    headers['Content-Type'] = 'application/json';
   }
 
   const res = await fetch(url, {
-    credentials: "include",
+    credentials: 'include',
     headers,
     ...init,
   });
@@ -112,19 +110,17 @@ async function request<T>(
   return body as T;
 }
 
-function buildQuery(
-  params: Record<string, string | number | boolean | undefined>
-) {
+function buildQuery(params: Record<string, string | number | boolean | undefined>) {
   const qs = new URLSearchParams();
 
   Object.entries(params).forEach(([k, v]) => {
-    if (v !== undefined && v !== "") {
+    if (v !== undefined && v !== '') {
       qs.set(k, String(v));
     }
   });
 
   const s = qs.toString();
-  return s ? `?${s}` : "";
+  return s ? `?${s}` : '';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -133,7 +129,7 @@ function buildQuery(
 
 export async function listClients(
   params: ListClientsParams,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<{ items: Client[]; meta: PaginationMeta }> {
   const query = buildQuery({
     page: params.page,
@@ -158,10 +154,7 @@ export async function listClients(
 /*                                  GET ONE                                   */
 /* -------------------------------------------------------------------------- */
 
-export async function getClient(
-  id: string,
-  accessToken: string | null
-): Promise<Client> {
+export async function getClient(id: string, accessToken: string | null): Promise<Client> {
   const res = await request<Envelope<Client>>(`/clients/${id}`, accessToken);
   return res.data.data;
 }
@@ -197,7 +190,13 @@ export interface ClientAnalytics {
     casesByStatus: { name: string; value: number }[];
     casesByResult: { name: string; value: number }[];
     invoicesByStatus: { name: string; value: number }[];
-    checksByType: { type: string; total: number; completed: number; failed: number; pending: number }[];
+    checksByType: {
+      type: string;
+      total: number;
+      completed: number;
+      failed: number;
+      pending: number;
+    }[];
   };
   recentCases: {
     id: string;
@@ -228,7 +227,10 @@ export async function getClientAnalytics(
   accessToken: string | null,
 ): Promise<ClientAnalytics> {
   const query = buildQuery({ from: params.from, to: params.to, groupBy: params.groupBy });
-  const res = await request<Envelope<ClientAnalytics>>(`/clients/${id}/analytics${query}`, accessToken);
+  const res = await request<Envelope<ClientAnalytics>>(
+    `/clients/${id}/analytics${query}`,
+    accessToken,
+  );
   return res.data.data;
 }
 
@@ -273,29 +275,60 @@ export type SubclientPayload = {
   packageRate: number;
 };
 
-export async function listSubclients(parentClientId: string, accessToken: string | null): Promise<Client[]> {
-  const res = await request<Envelope<Client[]>>(`/clients/${parentClientId}/subclients`, accessToken);
+export async function listSubclients(
+  parentClientId: string,
+  accessToken: string | null,
+): Promise<Client[]> {
+  const res = await request<Envelope<Client[]>>(
+    `/clients/${parentClientId}/subclients`,
+    accessToken,
+  );
   return res.data.data;
 }
 
-export async function createSubclient(parentClientId: string, payload: SubclientPayload, accessToken: string | null): Promise<Client> {
-  const res = await request<Envelope<Client>>(`/clients/${parentClientId}/subclients`, accessToken, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+export async function createSubclient(
+  parentClientId: string,
+  payload: SubclientPayload,
+  accessToken: string | null,
+): Promise<Client> {
+  const res = await request<Envelope<Client>>(
+    `/clients/${parentClientId}/subclients`,
+    accessToken,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
   return res.data.data;
 }
 
-export async function updateSubclient(parentClientId: string, subclientId: string, payload: Partial<SubclientPayload>, accessToken: string | null): Promise<Client> {
-  const res = await request<Envelope<Client>>(`/clients/${parentClientId}/subclients/${subclientId}`, accessToken, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+export async function updateSubclient(
+  parentClientId: string,
+  subclientId: string,
+  payload: Partial<SubclientPayload>,
+  accessToken: string | null,
+): Promise<Client> {
+  const res = await request<Envelope<Client>>(
+    `/clients/${parentClientId}/subclients/${subclientId}`,
+    accessToken,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
   return res.data.data;
 }
 
-export async function deleteSubclient(parentClientId: string, subclientId: string, accessToken: string | null): Promise<void> {
-  await request<ApiResponse<{ message: string }>>(`/clients/${parentClientId}/subclients/${subclientId}`, accessToken, { method: 'DELETE' });
+export async function deleteSubclient(
+  parentClientId: string,
+  subclientId: string,
+  accessToken: string | null,
+): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/clients/${parentClientId}/subclients/${subclientId}`,
+    accessToken,
+    { method: 'DELETE' },
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -304,10 +337,10 @@ export async function deleteSubclient(parentClientId: string, subclientId: strin
 
 export async function createClient(
   payload: CreateClientPayload | FormData,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<Client> {
-  const res = await request<Envelope<Client>>("/clients", accessToken, {
-    method: "POST",
+  const res = await request<Envelope<Client>>('/clients', accessToken, {
+    method: 'POST',
     body: payload instanceof FormData ? payload : JSON.stringify(payload),
   });
 
@@ -321,10 +354,10 @@ export async function createClient(
 export async function updateClient(
   id: string,
   payload: UpdateClientPayload | FormData,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<Client> {
   const res = await request<Envelope<Client>>(`/clients/${id}`, accessToken, {
-    method: "PUT",
+    method: 'PUT',
     body: payload instanceof FormData ? payload : JSON.stringify(payload),
   });
 
@@ -341,10 +374,14 @@ export async function uploadCandidateFormTemplate(
   body.append('name', payload.name);
   body.append('category', payload.category);
   body.append('required', String(payload.required));
-  const res = await request<Envelope<Client>>(`/clients/${id}/candidate-form-templates`, accessToken, {
-    method: 'POST',
-    body,
-  });
+  const res = await request<Envelope<Client>>(
+    `/clients/${id}/candidate-form-templates`,
+    accessToken,
+    {
+      method: 'POST',
+      body,
+    },
+  );
   return res.data.data;
 }
 
@@ -358,10 +395,14 @@ export async function updateCandidateFormTemplate(
   body.append('name', payload.name);
   body.append('category', payload.category);
   if (payload.file) body.append('file', payload.file);
-  const res = await request<Envelope<Client>>(`/clients/${id}/candidate-form-templates/${formId}`, accessToken, {
-    method: 'PUT',
-    body,
-  });
+  const res = await request<Envelope<Client>>(
+    `/clients/${id}/candidate-form-templates/${formId}`,
+    accessToken,
+    {
+      method: 'PUT',
+      body,
+    },
+  );
   return res.data.data;
 }
 
@@ -370,9 +411,13 @@ export async function removeCandidateFormTemplate(
   formId: string,
   accessToken: string | null,
 ): Promise<Client> {
-  const res = await request<Envelope<Client>>(`/clients/${id}/candidate-form-templates/${formId}`, accessToken, {
-    method: 'DELETE',
-  });
+  const res = await request<Envelope<Client>>(
+    `/clients/${id}/candidate-form-templates/${formId}`,
+    accessToken,
+    {
+      method: 'DELETE',
+    },
+  );
   return res.data.data;
 }
 
@@ -382,10 +427,13 @@ export async function downloadCandidateFormTemplate(
   accessToken: string | null,
 ): Promise<Blob> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
-  const response = await fetch(`${API_BASE}/clients/${id}/candidate-form-templates/${formId}/download`, {
-    credentials: 'include',
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const response = await fetch(
+    `${API_BASE}/clients/${id}/candidate-form-templates/${formId}/download`,
+    {
+      credentials: 'include',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new ApiError(extractErrorMessage(body, response.status), response.status);
@@ -397,19 +445,13 @@ export async function downloadCandidateFormTemplate(
 /*                                   DELETE                                   */
 /* -------------------------------------------------------------------------- */
 
-export async function deleteClient(
-  id: string,
-  accessToken: string | null
-): Promise<void> {
+export async function deleteClient(id: string, accessToken: string | null): Promise<void> {
   await request<ApiResponse<{ message: string }>>(`/clients/${id}`, accessToken, {
-    method: "DELETE",
+    method: 'DELETE',
   });
 }
 
-export async function restoreClient(
-  id: string,
-  accessToken: string | null
-): Promise<Client> {
+export async function restoreClient(id: string, accessToken: string | null): Promise<Client> {
   const res = await request<Envelope<Client>>(`/clients/${id}/restore`, accessToken, {
     method: 'POST',
   });
@@ -420,12 +462,9 @@ export async function restoreClient(
 /*                                  ACTIVATE                                  */
 /* -------------------------------------------------------------------------- */
 
-export async function activateClient(
-  id: string,
-  accessToken: string | null
-): Promise<Client> {
+export async function activateClient(id: string, accessToken: string | null): Promise<Client> {
   const res = await request<Envelope<Client>>(`/clients/${id}/activate`, accessToken, {
-    method: "POST",
+    method: 'POST',
   });
 
   return res.data.data;
@@ -435,12 +474,9 @@ export async function activateClient(
 /*                                INACTIVATE                                  */
 /* -------------------------------------------------------------------------- */
 
-export async function inactivateClient(
-  id: string,
-  accessToken: string | null
-): Promise<Client> {
+export async function inactivateClient(id: string, accessToken: string | null): Promise<Client> {
   const res = await request<Envelope<Client>>(`/clients/${id}/inactivate`, accessToken, {
-    method: "POST",
+    method: 'POST',
   });
 
   return res.data.data;
@@ -448,9 +484,12 @@ export async function inactivateClient(
 
 export async function listClientPortalUsers(
   id: string,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<ClientPortalUser[]> {
-  const res = await request<Envelope<ClientPortalUser[]>>(`/clients/${id}/portal-users`, accessToken);
+  const res = await request<Envelope<ClientPortalUser[]>>(
+    `/clients/${id}/portal-users`,
+    accessToken,
+  );
   return res.data.data;
 }
 
@@ -464,12 +503,16 @@ export async function inviteClientPortalUser(
     accountMethod?: ClientPortalAccountMethod;
     password?: string;
   },
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<ClientPortalUser> {
-  const res = await request<Envelope<ClientPortalUser>>(`/clients/${id}/portal-users`, accessToken, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  const res = await request<Envelope<ClientPortalUser>>(
+    `/clients/${id}/portal-users`,
+    accessToken,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
   return res.data.data;
 }
 
@@ -484,23 +527,31 @@ export async function updateClientPortalUser(
     permissions?: ClientPortalPermission[];
     status?: 'ACTIVE' | 'INACTIVE';
   },
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<ClientPortalUser> {
-  const res = await request<Envelope<ClientPortalUser>>(`/clients/${clientId}/portal-users/${userId}`, accessToken, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  const res = await request<Envelope<ClientPortalUser>>(
+    `/clients/${clientId}/portal-users/${userId}`,
+    accessToken,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
   return res.data.data;
 }
 
 export async function revokeClientPortalUser(
   clientId: string,
   userId: string,
-  accessToken: string | null
+  accessToken: string | null,
 ): Promise<void> {
-  await request<ApiResponse<{ message: string }>>(`/clients/${clientId}/portal-users/${userId}`, accessToken, {
-    method: 'DELETE',
-  });
+  await request<ApiResponse<{ message: string }>>(
+    `/clients/${clientId}/portal-users/${userId}`,
+    accessToken,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export { ApiError };

@@ -2,18 +2,20 @@
 
 const { prisma } = require('../../common/prisma');
 
-const list = (companyId, includeInactive) => prisma.verificationMode.findMany({
-  where: { companyId, ...(includeInactive ? {} : { isActive: true }) },
-  orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
-});
+const list = (companyId, includeInactive) =>
+  prisma.verificationMode.findMany({
+    where: { companyId, ...(includeInactive ? {} : { isActive: true }) },
+    orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+  });
 
-const findByName = (companyId, name, excludeId) => prisma.verificationMode.findFirst({
-  where: {
-    companyId,
-    name: { equals: name, mode: 'insensitive' },
-    ...(excludeId ? { id: { not: excludeId } } : {}),
-  },
-});
+const findByName = (companyId, name, excludeId) =>
+  prisma.verificationMode.findFirst({
+    where: {
+      companyId,
+      name: { equals: name, mode: 'insensitive' },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+  });
 
 const findById = (companyId, id) => prisma.verificationMode.findFirst({ where: { companyId, id } });
 const create = (data) => prisma.verificationMode.create({ data });

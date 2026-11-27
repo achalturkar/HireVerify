@@ -61,22 +61,22 @@ model Company {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  users               User[]
-  roles               Role[]
-  clients             Client[]
-  candidates          Candidate[]
-  bgvCases            BGVCase[]
-  reports             BGVReport[]
-  invoices            Invoice[]
-  invoiceSequences    InvoiceSequence[]
-  auditLogs           AuditLog[]
-  verifiers           Verifier[]
-  verificationModes   VerificationMode[]
-  marketingSmtpConfig MarketingSmtpConfig?
+  users                 User[]
+  roles                 Role[]
+  clients               Client[]
+  candidates            Candidate[]
+  bgvCases              BGVCase[]
+  reports               BGVReport[]
+  invoices              Invoice[]
+  invoiceSequences      InvoiceSequence[]
+  auditLogs             AuditLog[]
+  verifiers             Verifier[]
+  verificationModes     VerificationMode[]
+  marketingSmtpConfig   MarketingSmtpConfig?
   impersonationSessions ImpersonationSession[]
-  marketingLeads      MarketingLead[]
-  marketingCampaigns  MarketingCampaign[]
-  clientRequests      ClientRequest[]
+  marketingLeads        MarketingLead[]
+  marketingCampaigns    MarketingCampaign[]
+  clientRequests        ClientRequest[]
 
   @@index([status])
   @@index([isDeleted])
@@ -162,9 +162,9 @@ model RolePermission {
 model User {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId String? @map("company_id") @db.Uuid
-  clientId  String? @map("client_id") @db.Uuid
-  roleId    String  @map("role_id") @db.Uuid
+  companyId         String?  @map("company_id") @db.Uuid
+  clientId          String?  @map("client_id") @db.Uuid
+  roleId            String   @map("role_id") @db.Uuid
   clientPermissions String[] @default([]) @map("client_permissions")
 
   firstName String @map("first_name") @db.VarChar(100)
@@ -194,10 +194,10 @@ model User {
 
   refreshTokens RefreshToken[]
 
-  auditLogs AuditLog[]
-  submittedClientRequests ClientRequest[] @relation("ClientRequestSubmitter")
-  respondedClientRequests ClientRequest[] @relation("ClientRequestResponder")
-  startedImpersonationSessions ImpersonationSession[] @relation("ImpersonationActor")
+  auditLogs                     AuditLog[]
+  submittedClientRequests       ClientRequest[]        @relation("ClientRequestSubmitter")
+  respondedClientRequests       ClientRequest[]        @relation("ClientRequestResponder")
+  startedImpersonationSessions  ImpersonationSession[] @relation("ImpersonationActor")
   targetedImpersonationSessions ImpersonationSession[] @relation("ImpersonationTarget")
 
   @@index([companyId])
@@ -282,8 +282,8 @@ model ImpersonationSession {
   expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
   endedAt      DateTime? @map("ended_at") @db.Timestamptz(6)
 
-  actor  User    @relation("ImpersonationActor", fields: [actorUserId], references: [id], onDelete: Cascade)
-  target User    @relation("ImpersonationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  actor   User    @relation("ImpersonationActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+  target  User    @relation("ImpersonationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([actorUserId, startedAt])
@@ -300,7 +300,7 @@ model ImpersonationSession {
 model Client {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId String @map("company_id") @db.Uuid
+  companyId      String  @map("company_id") @db.Uuid
   parentClientId String? @map("parent_client_id") @db.Uuid
 
   name String @db.VarChar(255)
@@ -328,12 +328,13 @@ model Client {
   country    String?
   postalCode String? @map("postal_code")
 
-  logoUrl String? @map("logo_url") @db.VarChar(500)
-  reportShowCompanyBranding Boolean @default(true) @map("report_show_company_branding")
-  reportShowClientBranding  Boolean @default(false) @map("report_show_client_branding")
-  candidateFormConfig Json @default("{}") @map("candidate_form_config")
-  serviceRates Json @default("[]") @map("service_rates")
-  packageRate Decimal? @map("package_rate") @db.Decimal(12, 2)
+  logoUrl                   String?  @map("logo_url") @db.VarChar(500)
+  reportShowCompanyBranding Boolean  @default(true) @map("report_show_company_branding")
+  reportShowClientBranding  Boolean  @default(false) @map("report_show_client_branding")
+  reportAttachmentsPerPage  Int      @default(2) @map("report_attachments_per_page")
+  candidateFormConfig       Json     @default("{}") @map("candidate_form_config")
+  serviceRates              Json     @default("[]") @map("service_rates")
+  packageRate               Decimal? @map("package_rate") @db.Decimal(12, 2)
 
   status ClientStatus @default(ACTIVE)
 
@@ -346,18 +347,18 @@ model Client {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  parentClient Client? @relation("ClientSubclients", fields: [parentClientId], references: [id], onDelete: Cascade)
-  subclients Client[] @relation("ClientSubclients")
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parentClient Client?  @relation("ClientSubclients", fields: [parentClientId], references: [id], onDelete: Cascade)
+  subclients   Client[] @relation("ClientSubclients")
 
-  users      User[]
-  candidates Candidate[]
-  subclientCandidates Candidate[] @relation("CandidateSubclient")
-  bgvCases   BGVCase[]
-  subclientCases BGVCase[] @relation("BGVCaseSubclient")
-  reports    BGVReport[]
-  invoices   Invoice[]
-  requests   ClientRequest[]
+  users               User[]
+  candidates          Candidate[]
+  subclientCandidates Candidate[]     @relation("CandidateSubclient")
+  bgvCases            BGVCase[]
+  subclientCases      BGVCase[]       @relation("BGVCaseSubclient")
+  reports             BGVReport[]
+  invoices            Invoice[]
+  requests            ClientRequest[]
 
   @@index([companyId])
   @@index([parentClientId])
@@ -376,25 +377,25 @@ enum ClientRequestStatus {
 model ClientRequest {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId String @map("company_id") @db.Uuid
-  clientId String @map("client_id") @db.Uuid
+  companyId     String  @map("company_id") @db.Uuid
+  clientId      String  @map("client_id") @db.Uuid
   submittedById String? @map("submitted_by_id") @db.Uuid
   respondedById String? @map("responded_by_id") @db.Uuid
 
-  category String @db.VarChar(50)
-  subject String @db.VarChar(180)
-  description String
-  status ClientRequestStatus @default(OPEN)
-  adminResponse String? @map("admin_response")
-  respondedAt DateTime? @map("responded_at") @db.Timestamptz(6)
+  category      String              @db.VarChar(50)
+  subject       String              @db.VarChar(180)
+  description   String
+  status        ClientRequestStatus @default(OPEN)
+  adminResponse String?             @map("admin_response")
+  respondedAt   DateTime?           @map("responded_at") @db.Timestamptz(6)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  submittedBy User? @relation("ClientRequestSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
-  respondedBy User? @relation("ClientRequestResponder", fields: [respondedById], references: [id], onDelete: SetNull)
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client      Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  submittedBy User?   @relation("ClientRequestSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  respondedBy User?   @relation("ClientRequestResponder", fields: [respondedById], references: [id], onDelete: SetNull)
 
   @@index([companyId, status, createdAt])
   @@index([clientId, createdAt])
@@ -408,8 +409,8 @@ model ClientRequest {
 model Candidate {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId String @map("company_id") @db.Uuid
-  clientId  String @map("client_id") @db.Uuid
+  companyId   String  @map("company_id") @db.Uuid
+  clientId    String  @map("client_id") @db.Uuid
   subclientId String? @map("subclient_id") @db.Uuid
 
   candidateCode String @map("candidate_code") @db.VarChar(50)
@@ -424,14 +425,14 @@ model Candidate {
 
   dateOfBirth DateTime? @map("date_of_birth") @db.Date
 
-  gender     String? @db.VarChar(30)
-  fatherName String? @map("father_name") @db.VarChar(255)
-  motherName String? @map("mother_name") @db.VarChar(255)
-  maritalStatus String? @map("marital_status") @db.VarChar(30)
-  spouseName String? @map("spouse_name") @db.VarChar(255)
-  childrenCount Int? @map("children_count")
+  gender         String? @db.VarChar(30)
+  fatherName     String? @map("father_name") @db.VarChar(255)
+  motherName     String? @map("mother_name") @db.VarChar(255)
+  maritalStatus  String? @map("marital_status") @db.VarChar(30)
+  spouseName     String? @map("spouse_name") @db.VarChar(255)
+  childrenCount  Int?    @map("children_count")
   candidateNotes String? @map("candidate_notes") @db.Text
-  companyRemark String? @map("company_remark") @db.Text
+  companyRemark  String? @map("company_remark") @db.Text
 
   aadhaarNumber        String? @map("aadhaar_number") @db.VarChar(20)
   panNumber            String? @map("pan_number") @db.VarChar(20)
@@ -459,9 +460,10 @@ model Candidate {
   employerHrPhone     String?   @map("employer_hr_phone") @db.VarChar(50)
   employerHrEmail     String?   @map("employer_hr_email") @db.VarChar(255)
   employmentHistory   Json      @default("[]") @map("employment_history")
+  referenceChecks     Json      @default("[]") @map("reference_checks")
 
-  currentAddress   String? @map("current_address")
-  permanentAddress String? @map("permanent_address")
+  currentAddress               String?  @map("current_address")
+  permanentAddress             String?  @map("permanent_address")
   addressVerificationLocations String[] @default([]) @map("address_verification_locations")
 
   status CandidateStatus @default(PENDING)
@@ -477,7 +479,7 @@ model Candidate {
 
   company Company @relation(fields: [companyId], references: [id])
 
-  client Client @relation(fields: [clientId], references: [id])
+  client    Client  @relation(fields: [clientId], references: [id])
   subclient Client? @relation("CandidateSubclient", fields: [subclientId], references: [id], onDelete: SetNull)
 
   bgvCases BGVCase[]
@@ -525,10 +527,10 @@ model CandidatePortalInvitation {
 model BGVCase {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId   String @map("company_id") @db.Uuid
-  clientId    String @map("client_id") @db.Uuid
+  companyId   String  @map("company_id") @db.Uuid
+  clientId    String  @map("client_id") @db.Uuid
   subclientId String? @map("subclient_id") @db.Uuid
-  candidateId String @map("candidate_id") @db.Uuid
+  candidateId String  @map("candidate_id") @db.Uuid
 
   caseNumber String @unique @map("case_number") @db.VarChar(50)
 
@@ -557,14 +559,14 @@ model BGVCase {
 
   company Company @relation(fields: [companyId], references: [id])
 
-  client Client @relation(fields: [clientId], references: [id])
+  client    Client  @relation(fields: [clientId], references: [id])
   subclient Client? @relation("BGVCaseSubclient", fields: [subclientId], references: [id], onDelete: SetNull)
 
   candidate Candidate @relation(fields: [candidateId], references: [id])
 
   checks VerificationCheck[]
 
-  invoiceItems InvoiceItem[]
+  invoiceItems       InvoiceItem[]
   invoicePeriodCases InvoicePeriodCase[]
 
   report BGVReport?
@@ -590,7 +592,7 @@ model VerificationCheck {
 
   caseId String @map("case_id") @db.Uuid
 
-  type      String               @db.VarChar(60)
+  type      String                @db.VarChar(60)
   checkType VerificationCheckType @relation(fields: [type], references: [type], onDelete: Restrict)
 
   provider VerificationProvider
@@ -788,7 +790,7 @@ model CandidateDocument {
 model CandidateConsent {
   id String @id @default(uuid()) @db.Uuid
 
-  candidateId String @map("candidate_id") @db.Uuid
+  candidateId String  @map("candidate_id") @db.Uuid
   caseId      String? @map("case_id") @db.Uuid
 
   consentType ConsentType
@@ -1123,11 +1125,11 @@ model Invoice {
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  client   Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  items    InvoiceItem[]
-  payments InvoicePayment[]
-  activity InvoiceActivity[]
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client      Client              @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  items       InvoiceItem[]
+  payments    InvoicePayment[]
+  activity    InvoiceActivity[]
   periodCases InvoicePeriodCase[]
 
   @@unique([companyId, invoiceNumber])
@@ -1282,15 +1284,15 @@ model MarketingCampaignAttachment {
 }
 
 model MarketingCampaignRecipient {
-  id         String    @id @default(uuid()) @db.Uuid
-  campaignId String    @map("campaign_id") @db.Uuid
-  leadId     String?   @map("lead_id") @db.Uuid
-  email      String    @db.VarChar(255)
-  status     String    @db.VarChar(20)
-  error      String?   @db.VarChar(500)
+  id          String    @id @default(uuid()) @db.Uuid
+  campaignId  String    @map("campaign_id") @db.Uuid
+  leadId      String?   @map("lead_id") @db.Uuid
+  email       String    @db.VarChar(255)
+  status      String    @db.VarChar(20)
+  error       String?   @db.VarChar(500)
   attemptedAt DateTime? @map("attempted_at") @db.Timestamptz(6)
-  sentAt     DateTime? @map("sent_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   lead     MarketingLead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)

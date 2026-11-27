@@ -21,7 +21,14 @@ const listUsers = asyncHandler(async (req, res) => {
   const pagination = parsePagination(req.query);
   const { items, total } = await service.list({
     currentUser: req.user,
-    query: { ...pagination, companyId: req.query.companyId, status: req.query.status, search: req.query.search, sortBy: req.query.sortBy, sortOrder: req.query.sortOrder },
+    query: {
+      ...pagination,
+      companyId: req.query.companyId,
+      status: req.query.status,
+      search: req.query.search,
+      sortBy: req.query.sortBy,
+      sortOrder: req.query.sortOrder,
+    },
   });
   return success(res, {
     message: 'Users',
@@ -34,7 +41,13 @@ const listDeletedUsers = asyncHandler(async (req, res) => {
   const pagination = parsePagination(req.query);
   const { items, total } = await service.listDeleted({
     currentUser: req.user,
-    query: { ...pagination, companyId: req.query.companyId, search: req.query.search, sortBy: req.query.sortBy, sortOrder: req.query.sortOrder },
+    query: {
+      ...pagination,
+      companyId: req.query.companyId,
+      search: req.query.search,
+      sortBy: req.query.sortBy,
+      sortOrder: req.query.sortOrder,
+    },
   });
   return success(res, {
     message: 'Deleted users',
@@ -44,7 +57,11 @@ const listDeletedUsers = asyncHandler(async (req, res) => {
 });
 
 const updateUser = asyncHandler(async (req, res) => {
-  const data = await service.update({ currentUser: req.user, id: req.params.id, payload: req.body });
+  const data = await service.update({
+    currentUser: req.user,
+    id: req.params.id,
+    payload: req.body,
+  });
   await writeAudit({ req, action: 'users.update', entity: 'User', entityId: req.params.id });
   return success(res, { message: 'User updated', data });
 });
@@ -55,7 +72,12 @@ const updateCompanyAdminEmail = asyncHandler(async (req, res) => {
     id: req.params.id,
     email: req.body.email,
   });
-  await writeAudit({ req, action: 'users.updateCompanyAdminEmail', entity: 'User', entityId: req.params.id });
+  await writeAudit({
+    req,
+    action: 'users.updateCompanyAdminEmail',
+    entity: 'User',
+    entityId: req.params.id,
+  });
   return success(res, { message: 'Company Admin login email updated', data });
 });
 
@@ -67,7 +89,12 @@ const deleteUser = asyncHandler(async (req, res) => {
 
 const permanentlyDeleteUser = asyncHandler(async (req, res) => {
   await service.permanentlyRemove({ currentUser: req.user, id: req.params.id });
-  await writeAudit({ req, action: 'users.permanentDelete', entity: 'User', entityId: req.params.id });
+  await writeAudit({
+    req,
+    action: 'users.permanentDelete',
+    entity: 'User',
+    entityId: req.params.id,
+  });
   return success(res, { message: 'Deleted user permanently removed.' });
 });
 

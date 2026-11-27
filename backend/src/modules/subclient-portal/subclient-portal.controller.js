@@ -39,28 +39,45 @@ const scope = (req) => ({
 const getDashboard = asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const where = scope(req);
-  const [candidateCount, caseCount, openCaseCount, completedCaseCount, recentCases] = await Promise.all([
-    prisma.candidate.count({ where: { ...where, isDeleted: false } }),
-    prisma.bGVCase.count({ where }),
-    prisma.bGVCase.count({ where: { ...where, status: { notIn: ['COMPLETED', 'CANCELLED'] } } }),
-    prisma.bGVCase.count({ where: { ...where, status: 'COMPLETED' } }),
-    prisma.bGVCase.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: 6,
-      select: {
-        id: true,
-        caseNumber: true,
-        status: true,
-        overallResult: true,
-        createdAt: true,
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
-      },
-    }),
-  ]);
+  const [candidateCount, caseCount, openCaseCount, completedCaseCount, recentCases] =
+    await Promise.all([
+      prisma.candidate.count({ where: { ...where, isDeleted: false } }),
+      prisma.bGVCase.count({ where }),
+      prisma.bGVCase.count({ where: { ...where, status: { notIn: ['COMPLETED', 'CANCELLED'] } } }),
+      prisma.bGVCase.count({ where: { ...where, status: 'COMPLETED' } }),
+      prisma.bGVCase.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+        select: {
+          id: true,
+          caseNumber: true,
+          status: true,
+          overallResult: true,
+          createdAt: true,
+          candidate: {
+            select: {
+              fullName: true,
+              firstName: true,
+              middleName: true,
+              lastName: true,
+              candidateCode: true,
+            },
+          },
+        },
+      }),
+    ]);
   return success(res, {
     message: 'Subclient dashboard',
-    data: { counts: { candidates: candidateCount, cases: caseCount, openCases: openCaseCount, completedCases: completedCaseCount }, recentCases },
+    data: {
+      counts: {
+        candidates: candidateCount,
+        cases: caseCount,
+        openCases: openCaseCount,
+        completedCases: completedCaseCount,
+      },
+      recentCases,
+    },
   });
 });
 
@@ -83,7 +100,11 @@ const listCandidates = asyncHandler(async (req, res) => {
     }),
     prisma.candidate.count({ where }),
   ]);
-  return success(res, { message: 'Subclient candidates', data: items, meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }) });
+  return success(res, {
+    message: 'Subclient candidates',
+    data: items,
+    meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }),
+  });
 });
 
 const listCases = asyncHandler(async (req, res) => {
@@ -92,7 +113,14 @@ const listCases = asyncHandler(async (req, res) => {
   const where = {
     ...scope(req),
     ...(req.query.status ? { status: req.query.status } : {}),
-    ...(search ? { OR: [{ caseNumber: { contains: search, mode: 'insensitive' } }, { candidate: candidateNameSearch(search) }] } : {}),
+    ...(search
+      ? {
+          OR: [
+            { caseNumber: { contains: search, mode: 'insensitive' } },
+            { candidate: candidateNameSearch(search) },
+          ],
+        }
+      : {}),
   };
   const [items, total] = await Promise.all([
     prisma.bGVCase.findMany({
@@ -110,7 +138,15 @@ const listCases = asyncHandler(async (req, res) => {
         createdAt: true,
         updatedAt: true,
         checks: { select: { type: true, status: true, checkType: { select: { label: true } } } },
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
+        candidate: {
+          select: {
+            fullName: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            candidateCode: true,
+          },
+        },
       },
     }),
     prisma.bGVCase.count({ where }),
@@ -124,7 +160,11 @@ const listCases = asyncHandler(async (req, res) => {
       status: check.status,
     })),
   }));
-  return success(res, { message: 'Subclient cases', data, meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }) });
+  return success(res, {
+    message: 'Subclient cases',
+    data,
+    meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }),
+  });
 });
 
 const getCase = asyncHandler(async (req, res) => {
@@ -139,7 +179,16 @@ const getCase = asyncHandler(async (req, res) => {
       completedAt: true,
       createdAt: true,
       updatedAt: true,
-      candidate: { select: { id: true, candidateCode: true, fullName: true, firstName: true, middleName: true, lastName: true } },
+      candidate: {
+        select: {
+          id: true,
+          candidateCode: true,
+          fullName: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+        },
+      },
       checks: {
         select: {
           id: true,
@@ -159,7 +208,10 @@ const getCase = asyncHandler(async (req, res) => {
     message: 'Subclient BGV case',
     data: {
       ...item,
-      checks: item.checks.map((check) => ({ ...check, label: check.checkType?.label || check.type.replaceAll('_', ' ') })),
+      checks: item.checks.map((check) => ({
+        ...check,
+        label: check.checkType?.label || check.type.replaceAll('_', ' '),
+      })),
     },
   });
 });
@@ -171,7 +223,14 @@ const listReports = asyncHandler(async (req, res) => {
     ...scope(req),
     status: 'COMPLETED',
     ...(req.query.status ? { overallResult: req.query.status } : {}),
-    ...(search ? { OR: [{ caseNumber: { contains: search, mode: 'insensitive' } }, { candidate: candidateNameSearch(search) }] } : {}),
+    ...(search
+      ? {
+          OR: [
+            { caseNumber: { contains: search, mode: 'insensitive' } },
+            { candidate: candidateNameSearch(search) },
+          ],
+        }
+      : {}),
   };
   const [items, total] = await Promise.all([
     prisma.bGVCase.findMany({
@@ -185,7 +244,15 @@ const listReports = asyncHandler(async (req, res) => {
         completedAt: true,
         overallResult: true,
         checks: { select: { status: true } },
-        candidate: { select: { fullName: true, firstName: true, middleName: true, lastName: true, candidateCode: true } },
+        candidate: {
+          select: {
+            fullName: true,
+            firstName: true,
+            middleName: true,
+            lastName: true,
+            candidateCode: true,
+          },
+        },
       },
     }),
     prisma.bGVCase.count({ where }),
@@ -195,7 +262,11 @@ const listReports = asyncHandler(async (req, res) => {
     verificationStatuses: checks.map((check) => check.status),
     reportVerificationStatus: getOverallVerificationStatus(checks, overallResult),
   }));
-  return success(res, { message: 'Subclient reports', data, meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }) });
+  return success(res, {
+    message: 'Subclient reports',
+    data,
+    meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }),
+  });
 });
 
 const downloadReport = asyncHandler(async (req, res) => {
@@ -207,6 +278,7 @@ const downloadReport = asyncHandler(async (req, res) => {
   const doc = await buildReport(item);
   await caseService.recordReportGenerated(item);
   const safeName = `${item.caseNumber}_BGV_FinalReport.pdf`.replace(/[^a-zA-Z0-9._-]/g, '_');
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   doc.pipe(res);

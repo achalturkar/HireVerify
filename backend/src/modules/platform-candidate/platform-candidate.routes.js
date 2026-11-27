@@ -12,6 +12,11 @@ const router = express.Router();
 router.use(authenticate, requireRole({ superAdmin: true }), authorize('candidate.view'));
 router.get('/', controller.listCandidates);
 router.get('/:id', validate(candidateValidator.idParamValidator), controller.getCandidate);
-router.put('/:id', authorize('candidate.update'), validate(candidateValidator.updateValidator), controller.updateCandidate);
+router.put(
+  '/:id',
+  authorize('candidate.update'),
+  validate(candidateValidator.updateValidator),
+  controller.updateCandidate,
+);
 
 module.exports = router;

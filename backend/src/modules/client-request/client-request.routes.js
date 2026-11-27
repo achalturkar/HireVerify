@@ -10,7 +10,15 @@ const { ForbiddenError, UnprocessableEntityError } = require('../../utils/errors
 const router = express.Router();
 router.use(authenticate);
 
-const categories = ['ACCOUNT', 'CANDIDATE', 'CASE', 'REPORT', 'INVOICE', 'TECHNICAL_SUPPORT', 'OTHER'];
+const categories = [
+  'ACCOUNT',
+  'CANDIDATE',
+  'CASE',
+  'REPORT',
+  'INVOICE',
+  'TECHNICAL_SUPPORT',
+  'OTHER',
+];
 const statuses = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 
 const listValidator = {
@@ -18,13 +26,17 @@ const listValidator = {
     page: Joi.number().integer().min(1).default(1),
     limit: Joi.number().integer().min(1).max(100).default(20),
     search: Joi.string().trim().max(100).allow(''),
-    status: Joi.string().valid(...statuses).allow(''),
+    status: Joi.string()
+      .valid(...statuses)
+      .allow(''),
   }),
 };
 
 const createValidator = {
   body: Joi.object({
-    category: Joi.string().valid(...categories).required(),
+    category: Joi.string()
+      .valid(...categories)
+      .required(),
     subject: Joi.string().trim().min(3).max(180).required(),
     description: Joi.string().trim().min(10).max(5000).required(),
   }).required(),
@@ -35,7 +47,9 @@ const updateValidator = {
   body: Joi.object({
     status: Joi.string().valid(...statuses),
     adminResponse: Joi.string().trim().min(2).max(5000),
-  }).min(1).required(),
+  })
+    .min(1)
+    .required(),
 };
 
 const validateJoi = (schemas) => (req, _res, next) => {
@@ -45,13 +59,15 @@ const validateJoi = (schemas) => (req, _res, next) => {
       stripUnknown: true,
     });
     if (error) {
-      return next(new UnprocessableEntityError(
-        'Validation failed',
-        error.details.map((detail) => ({
-          field: detail.path.join('.'),
-          message: detail.message,
-        })),
-      ));
+      return next(
+        new UnprocessableEntityError(
+          'Validation failed',
+          error.details.map((detail) => ({
+            field: detail.path.join('.'),
+            message: detail.message,
+          })),
+        ),
+      );
     }
     if (part !== 'query') req[part] = value;
   }
@@ -74,12 +90,23 @@ const requireRequestViewer = (req, res, next) => {
 };
 
 router.get('/', requireRequestViewer, validateJoi(listValidator), controller.listRequests);
-router.post('/', (req, _res, next) => {
-  if (!req.user?.role?.isClientUser || !req.user.clientId) {
-    return next(new ForbiddenError('Client portal account required.'));
-  }
-  return next();
-}, validateJoi(createValidator), controller.createRequest);
-router.patch('/:id', requireCompanyAdmin, authorize('client.view'), validateJoi(updateValidator), controller.updateRequest);
+router.post(
+  '/',
+  (req, _res, next) => {
+    if (!req.user?.role?.isClientUser || !req.user.clientId) {
+      return next(new ForbiddenError('Client portal account required.'));
+    }
+    return next();
+  },
+  validateJoi(createValidator),
+  controller.createRequest,
+);
+router.patch(
+  '/:id',
+  requireCompanyAdmin,
+  authorize('client.view'),
+  validateJoi(updateValidator),
+  controller.updateRequest,
+);
 
 module.exports = router;

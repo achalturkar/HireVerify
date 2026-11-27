@@ -181,30 +181,56 @@ export interface InvoiceAnalytics {
   topClients: Array<{ currency: string; name: string; billed: number; invoices: number }>;
 }
 
-export type InvoiceClient = Pick<Client, 'id' | 'name' | 'contactEmail' | 'gstNumber' | 'panNumber' | 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'country' | 'postalCode'>;
+export type InvoiceClient = Pick<
+  Client,
+  | 'id'
+  | 'name'
+  | 'contactEmail'
+  | 'gstNumber'
+  | 'panNumber'
+  | 'addressLine1'
+  | 'addressLine2'
+  | 'city'
+  | 'state'
+  | 'country'
+  | 'postalCode'
+>;
 
 export class InvoiceApiError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
   if (!token) throw new InvoiceApiError('You must be signed in to do this.', 401);
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init?.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(init?.headers ?? {}),
+    },
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.success === false) {
-    const message = body?.message?.message || body?.message || `Request failed (${response.status})`;
-    throw new InvoiceApiError(typeof message === 'string' ? message : 'Invoice request failed.', response.status);
+    const message =
+      body?.message?.message || body?.message || `Request failed (${response.status})`;
+    throw new InvoiceApiError(
+      typeof message === 'string' ? message : 'Invoice request failed.',
+      response.status,
+    );
   }
   return body.data as T;
 }
 
 function query(values: Record<string, string | number | undefined>) {
   const params = new URLSearchParams();
-  Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== '') params.set(key, String(value)); });
+  Object.entries(values).forEach(([key, value]) => {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  });
   const text = params.toString();
   return text ? `?${text}` : '';
 }
@@ -214,13 +240,25 @@ export async function getInvoiceProfile(token: string | null): Promise<InvoicePr
   return result.data;
 }
 
-export async function saveInvoiceProfile(profile: Omit<InvoiceProfile, 'id' | 'name' | 'logoUrl' | 'email' | 'phone'>, token: string | null): Promise<InvoiceProfile> {
-  const result = await request<{ data: InvoiceProfile }>('/invoices/profile', token, { method: 'PUT', body: JSON.stringify(profile) });
+export async function saveInvoiceProfile(
+  profile: Omit<InvoiceProfile, 'id' | 'name' | 'logoUrl' | 'email' | 'phone'>,
+  token: string | null,
+): Promise<InvoiceProfile> {
+  const result = await request<{ data: InvoiceProfile }>('/invoices/profile', token, {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  });
   return result.data;
 }
 
-export async function listInvoiceCases(clientId: string, token: string | null): Promise<InvoiceCase[]> {
-  const result = await request<{ data: InvoiceCase[] }>(`/invoices/cases${query({ clientId })}`, token);
+export async function listInvoiceCases(
+  clientId: string,
+  token: string | null,
+): Promise<InvoiceCase[]> {
+  const result = await request<{ data: InvoiceCase[] }>(
+    `/invoices/cases${query({ clientId })}`,
+    token,
+  );
   return result.data;
 }
 
@@ -258,29 +296,56 @@ export interface InvoiceListResult {
   analytics: InvoiceAnalytics;
 }
 
-async function fetchInvoiceList(path: string, params: InvoiceListParams, token: string | null): Promise<InvoiceListResult> {
-  const result = await request<{ data: Invoice[]; meta: InvoiceListResult['meta']; summary: InvoiceSummary; analytics: InvoiceAnalytics }>(
-    `${path}${query({ ...params })}`,
-    token,
-  );
-  return { items: result.data, meta: result.meta, summary: result.summary, analytics: result.analytics };
+async function fetchInvoiceList(
+  path: string,
+  params: InvoiceListParams,
+  token: string | null,
+): Promise<InvoiceListResult> {
+  const result = await request<{
+    data: Invoice[];
+    meta: InvoiceListResult['meta'];
+    summary: InvoiceSummary;
+    analytics: InvoiceAnalytics;
+  }>(`${path}${query({ ...params })}`, token);
+  return {
+    items: result.data,
+    meta: result.meta,
+    summary: result.summary,
+    analytics: result.analytics,
+  };
 }
 
-export function listInvoices(params: InvoiceListParams, token: string | null): Promise<InvoiceListResult> {
+export function listInvoices(
+  params: InvoiceListParams,
+  token: string | null,
+): Promise<InvoiceListResult> {
   return fetchInvoiceList('/invoices', params, token);
 }
 
-export function listPlatformInvoices(params: InvoiceListParams, token: string | null): Promise<InvoiceListResult> {
+export function listPlatformInvoices(
+  params: InvoiceListParams,
+  token: string | null,
+): Promise<InvoiceListResult> {
   return fetchInvoiceList('/invoices/platform', params, token);
 }
 
 export async function createInvoice(payload: InvoiceInput, token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>('/invoices', token, { method: 'POST', body: JSON.stringify(payload) });
+  const result = await request<{ data: Invoice }>('/invoices', token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
   return result.data;
 }
 
-export async function updateInvoice(id: string, payload: InvoiceInput, token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>(`/invoices/${id}`, token, { method: 'PUT', body: JSON.stringify(payload) });
+export async function updateInvoice(
+  id: string,
+  payload: InvoiceInput,
+  token: string | null,
+): Promise<Invoice> {
+  const result = await request<{ data: Invoice }>(`/invoices/${id}`, token, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
   return result.data;
 }
 
@@ -295,30 +360,61 @@ export async function getInvoice(id: string, token: string | null): Promise<Invo
 
 async function fetchPdf(path: string, token: string | null): Promise<Blob> {
   if (!token) throw new InvoiceApiError('You must be signed in to do this.', 401);
-  const response = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!response.ok) throw new InvoiceApiError('Could not generate the invoice PDF.', response.status);
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok)
+    throw new InvoiceApiError('Could not generate the invoice PDF.', response.status);
   return response.blob();
 }
 
-export function downloadInvoicePdf(id: string, token: string | null): Promise<Blob> { return fetchPdf(`/invoices/${id}/pdf`, token); }
-export function previewInvoicePdf(id: string, token: string | null): Promise<Blob> { return fetchPdf(`/invoices/${id}/pdf`, token); }
+export function downloadInvoicePdf(id: string, token: string | null): Promise<Blob> {
+  return fetchPdf(`/invoices/${id}/pdf`, token);
+}
+export function previewInvoicePdf(id: string, token: string | null): Promise<Blob> {
+  return fetchPdf(`/invoices/${id}/pdf`, token);
+}
 
-export async function emailInvoice(id: string, email: string, token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>(`/invoices/${id}/send`, token, { method: 'POST', body: JSON.stringify({ email }) });
+export async function emailInvoice(
+  id: string,
+  email: string,
+  token: string | null,
+): Promise<Invoice> {
+  const result = await request<{ data: Invoice }>(`/invoices/${id}/send`, token, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
   return result.data;
 }
 
-export async function recordInvoicePayment(id: string, payment: { amount: number; paymentDate: string; method: string; reference?: string }, token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>(`/invoices/${id}/payments`, token, { method: 'POST', body: JSON.stringify(payment) });
+export async function recordInvoicePayment(
+  id: string,
+  payment: { amount: number; paymentDate: string; method: string; reference?: string },
+  token: string | null,
+): Promise<Invoice> {
+  const result = await request<{ data: Invoice }>(`/invoices/${id}/payments`, token, {
+    method: 'POST',
+    body: JSON.stringify(payment),
+  });
   return result.data;
 }
 
 export async function voidInvoice(id: string, token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>(`/invoices/${id}/void`, token, { method: 'POST', body: JSON.stringify({}) });
+  const result = await request<{ data: Invoice }>(`/invoices/${id}/void`, token, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
   return result.data;
 }
 
-export async function changeInvoiceStatus(id: string, status: 'SENT', token: string | null): Promise<Invoice> {
-  const result = await request<{ data: Invoice }>(`/invoices/${id}/status`, token, { method: 'PATCH', body: JSON.stringify({ status }) });
+export async function changeInvoiceStatus(
+  id: string,
+  status: 'SENT',
+  token: string | null,
+): Promise<Invoice> {
+  const result = await request<{ data: Invoice }>(`/invoices/${id}/status`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
   return result.data;
 }

@@ -8,7 +8,9 @@ const signAccessToken = (payload, expiresIn = config.jwt.accessExpiresIn) =>
   jwt.sign(payload, config.jwt.accessSecret, { expiresIn });
 
 const signRefreshToken = (payload, jti) =>
-  jwt.sign({ ...payload, jti }, config.jwt.refreshSecret, { expiresIn: config.jwt.refreshExpiresIn });
+  jwt.sign({ ...payload, jti }, config.jwt.refreshSecret, {
+    expiresIn: config.jwt.refreshExpiresIn,
+  });
 
 const signResetToken = (payload) =>
   jwt.sign(payload, config.jwt.resetSecret, { expiresIn: config.jwt.resetExpiresIn });
@@ -30,11 +32,16 @@ const parseDurationToMs = (value) => {
   const amount = parseInt(match[1], 10);
   const unit = match[2].toLowerCase();
   switch (unit) {
-    case 's': return amount * 1000;
-    case 'm': return amount * 60 * 1000;
-    case 'h': return amount * 60 * 60 * 1000;
-    case 'd': return amount * 24 * 60 * 60 * 1000;
-    default: return 0;
+    case 's':
+      return amount * 1000;
+    case 'm':
+      return amount * 60 * 1000;
+    case 'h':
+      return amount * 60 * 60 * 1000;
+    case 'd':
+      return amount * 24 * 60 * 60 * 1000;
+    default:
+      return 0;
   }
 };
 

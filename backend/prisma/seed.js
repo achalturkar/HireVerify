@@ -26,155 +26,149 @@ const seed = async () => {
   const allPermissions = await prisma.permission.findMany();
   console.log(`Seed: total permissions in DB = ${allPermissions.length}`);
 
- // ==========================================================
-// 2. Seed System Roles
-// ==========================================================
+  // ==========================================================
+  // 2. Seed System Roles
+  // ==========================================================
 
-// --------------------
-// Super Admin
-// --------------------
-let superAdminRole = await prisma.role.findFirst({
-  where: {
-    companyId: null,
-    isSuperAdmin: true,
-  },
-});
-
-if (!superAdminRole) {
-  superAdminRole = await prisma.role.create({
-    data: {
+  // --------------------
+  // Super Admin
+  // --------------------
+  let superAdminRole = await prisma.role.findFirst({
+    where: {
       companyId: null,
-      name: SYSTEM_ROLES.SUPER_ADMIN,
-      description: "Platform Super Administrator",
-      isSystem: true,
       isSuperAdmin: true,
-      isCompanyAdmin: false,
     },
   });
 
-  console.log("✓ Super Admin role created");
-}
+  if (!superAdminRole) {
+    superAdminRole = await prisma.role.create({
+      data: {
+        companyId: null,
+        name: SYSTEM_ROLES.SUPER_ADMIN,
+        description: 'Platform Super Administrator',
+        isSystem: true,
+        isSuperAdmin: true,
+        isCompanyAdmin: false,
+      },
+    });
 
-// --------------------
-// Company Admin
-// --------------------
-let companyAdminRole = await prisma.role.findFirst({
-  where: {
-    companyId: null,
-    isCompanyAdmin: true,
-  },
-});
+    console.log('✓ Super Admin role created');
+  }
 
-if (!companyAdminRole) {
-  companyAdminRole = await prisma.role.create({
-    data: {
+  // --------------------
+  // Company Admin
+  // --------------------
+  let companyAdminRole = await prisma.role.findFirst({
+    where: {
       companyId: null,
-      name: SYSTEM_ROLES.COMPANY_ADMIN,
-      description: "Company Administrator",
-      isSystem: true,
       isCompanyAdmin: true,
-      isSuperAdmin: false,
     },
   });
 
-  console.log("✓ Company Admin role created");
-}
+  if (!companyAdminRole) {
+    companyAdminRole = await prisma.role.create({
+      data: {
+        companyId: null,
+        name: SYSTEM_ROLES.COMPANY_ADMIN,
+        description: 'Company Administrator',
+        isSystem: true,
+        isCompanyAdmin: true,
+        isSuperAdmin: false,
+      },
+    });
+
+    console.log('✓ Company Admin role created');
+  }
 
   // Attach all permissions to Super Admin role (idempotent)
- // ==========================================================
-// Super Admin gets EVERYTHING
-// ==========================================================
+  // ==========================================================
+  // Super Admin gets EVERYTHING
+  // ==========================================================
 
-await prisma.rolePermission.createMany({
-  data: allPermissions.map((permission) => ({
-    roleId: superAdminRole.id,
-    permissionId: permission.id,
-  })),
-  skipDuplicates: true,
-});
-
-// ==========================================================
-// Company Admin Permissions
-// ==========================================================
-
-const COMPANY_ADMIN_MODULES = [
-  "company",
-  "client",
-  "candidate",
-  "bgv.case",
-  "bgv.verification",
-  "bgv.document",
-  "bgv.consent",
-  "bgv.report",
-  "invoice",
-  "marketing",
-  "users",
-  "roles",
-  "permissions",
-  "audit",
-];
-
-const COMPANY_ADMIN_REQUIRED_PERMISSIONS = [
-  'company.view',
-  'company.update',
-];
-
-const COMPANY_ADMIN_EXCLUDED_PERMISSIONS = [
-  'company.create',
-];
-
-const companyPermissions = allPermissions.filter(
-  (permission) =>
-    (COMPANY_ADMIN_MODULES.includes(permission.module) || COMPANY_ADMIN_REQUIRED_PERMISSIONS.includes(permission.key)) &&
-    !COMPANY_ADMIN_EXCLUDED_PERMISSIONS.includes(permission.key)
-);
-
-await prisma.rolePermission.createMany({
-  data: companyPermissions.map((permission) => ({
-    roleId: companyAdminRole.id,
-    permissionId: permission.id,
-  })),
-  skipDuplicates: true,
-});
-
-console.log(
-  `✓ Assigned ${companyPermissions.length} permissions to Company Admin`
-);
-
-// ==========================================================
-// Sync permissions to ALL existing Company Admin roles
-// ==========================================================
-
-const globalCompanyAdminRole = await prisma.role.findFirst({
-  where: {
-    companyId: null,
-    isCompanyAdmin: true,
-  },
-  include: {
-    rolePermissions: true,
-  },
-});
-
-const companyRoles = await prisma.role.findMany({
-  where: {
-    isCompanyAdmin: true,
-    NOT: {
-      companyId: null,
-    },
-  },
-});
-
-for (const role of companyRoles) {
   await prisma.rolePermission.createMany({
-    data: globalCompanyAdminRole.rolePermissions.map((rp) => ({
-      roleId: role.id,
-      permissionId: rp.permissionId,
+    data: allPermissions.map((permission) => ({
+      roleId: superAdminRole.id,
+      permissionId: permission.id,
     })),
     skipDuplicates: true,
   });
-}
 
-console.log(`✓ Synced Company Admin permissions to ${companyRoles.length} companies`);
+  // ==========================================================
+  // Company Admin Permissions
+  // ==========================================================
+
+  const COMPANY_ADMIN_MODULES = [
+    'company',
+    'client',
+    'candidate',
+    'bgv.case',
+    'bgv.verification',
+    'bgv.document',
+    'bgv.consent',
+    'bgv.report',
+    'invoice',
+    'marketing',
+    'users',
+    'roles',
+    'permissions',
+    'audit',
+  ];
+
+  const COMPANY_ADMIN_REQUIRED_PERMISSIONS = ['company.view', 'company.update'];
+
+  const COMPANY_ADMIN_EXCLUDED_PERMISSIONS = ['company.create'];
+
+  const companyPermissions = allPermissions.filter(
+    (permission) =>
+      (COMPANY_ADMIN_MODULES.includes(permission.module) ||
+        COMPANY_ADMIN_REQUIRED_PERMISSIONS.includes(permission.key)) &&
+      !COMPANY_ADMIN_EXCLUDED_PERMISSIONS.includes(permission.key),
+  );
+
+  await prisma.rolePermission.createMany({
+    data: companyPermissions.map((permission) => ({
+      roleId: companyAdminRole.id,
+      permissionId: permission.id,
+    })),
+    skipDuplicates: true,
+  });
+
+  console.log(`✓ Assigned ${companyPermissions.length} permissions to Company Admin`);
+
+  // ==========================================================
+  // Sync permissions to ALL existing Company Admin roles
+  // ==========================================================
+
+  const globalCompanyAdminRole = await prisma.role.findFirst({
+    where: {
+      companyId: null,
+      isCompanyAdmin: true,
+    },
+    include: {
+      rolePermissions: true,
+    },
+  });
+
+  const companyRoles = await prisma.role.findMany({
+    where: {
+      isCompanyAdmin: true,
+      NOT: {
+        companyId: null,
+      },
+    },
+  });
+
+  for (const role of companyRoles) {
+    await prisma.rolePermission.createMany({
+      data: globalCompanyAdminRole.rolePermissions.map((rp) => ({
+        roleId: role.id,
+        permissionId: rp.permissionId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  console.log(`✓ Synced Company Admin permissions to ${companyRoles.length} companies`);
 
   // 3) Seed Super Admin user
   const superAdminEmail = (process.env.SUPER_ADMIN_EMAIL || 'superadmin@portal.com').toLowerCase();

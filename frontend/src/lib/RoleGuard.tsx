@@ -1,46 +1,32 @@
 'use client';
 
-import { ReactNode } from "react";
-import { useAuth } from "@/src/hooks/useAuth";
+import { ReactNode } from 'react';
+import { useAuth } from '@/src/hooks/useAuth';
 
-interface Props{
+interface Props {
+  roles: string[];
 
-roles:string[];
-
-children:ReactNode;
-
+  children: ReactNode;
 }
 
 export default function RoleGuard({
+  roles,
 
-roles,
+  children,
+}: Props) {
+  const { user } = useAuth();
 
-children
+  if (!user) {
+    return null;
+  }
 
-}:Props){
+  const role = user.role.name.toUpperCase();
 
-const{
+  const allowed = roles.some((r) => r === role);
 
-user
+  if (!allowed) {
+    return null;
+  }
 
-}=useAuth();
-
-if(!user){
-
-return null;
-
-}
-
-const role=user.role.name.toUpperCase();
-
-const allowed=roles.some(r=>r===role);
-
-if(!allowed){
-
-return null;
-
-}
-
-return children;
-
+  return children;
 }

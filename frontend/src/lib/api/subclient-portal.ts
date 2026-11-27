@@ -30,12 +30,26 @@ export interface SubclientCase {
   completedAt: string | null;
   createdAt: string;
   updatedAt?: string;
-  candidate: { fullName: string; firstName: string; middleName: string | null; lastName: string; candidateCode: string };
+  candidate: {
+    fullName: string;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    candidateCode: string;
+  };
 }
 
 export interface SubclientCaseDetail extends SubclientCase {
   updatedAt: string;
-  checks: { id: string; type: string; label: string; status: string; result: string | null; completedAt: string | null; remarks: string | null }[];
+  checks: {
+    id: string;
+    type: string;
+    label: string;
+    status: string;
+    result: string | null;
+    completedAt: string | null;
+    remarks: string | null;
+  }[];
 }
 
 export interface SubclientReport {
@@ -58,9 +72,16 @@ async function request<T>(path: string, token: string | null): Promise<T> {
   return response.data as T;
 }
 
-async function list<T>(path: string, page: number, token: string | null): Promise<SubclientPage<T>> {
+async function list<T>(
+  path: string,
+  page: number,
+  token: string | null,
+): Promise<SubclientPage<T>> {
   const query = new URLSearchParams({ page: String(page), limit: '20' });
-  const result = await request<{ data: T[]; meta?: { total?: number; totalPages?: number } }>(`${path}?${query}`, token);
+  const result = await request<{ data: T[]; meta?: { total?: number; totalPages?: number } }>(
+    `${path}?${query}`,
+    token,
+  );
   return {
     items: result.data,
     total: result.meta?.total ?? result.data.length,
@@ -89,7 +110,10 @@ export async function downloadSubclientReport(id: string, token: string | null):
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const message = typeof body?.message === 'string' ? body.message : `Could not download report (${response.status})`;
+    const message =
+      typeof body?.message === 'string'
+        ? body.message
+        : `Could not download report (${response.status})`;
     throw new ApiError(message, response.status);
   }
   return response.blob();

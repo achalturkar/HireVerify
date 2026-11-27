@@ -12,7 +12,7 @@ export async function startCompanyImpersonation(
   companyId: string,
   targetUserId: string,
   reason: string,
-  accessToken: string
+  accessToken: string,
 ): Promise<StartedImpersonation> {
   const response = await api<{
     data: {
@@ -38,7 +38,7 @@ export async function stopCompanyImpersonation(accessToken: string): Promise<voi
 export function toImpersonationSession(
   result: StartedImpersonation,
   companyId: string,
-  actorName: string
+  actorName: string,
 ): LoginSession {
   return {
     user: result.user,

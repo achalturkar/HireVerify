@@ -27,7 +27,9 @@ export function ClientPortalBrandProvider({
   client: ClientPortalBrand | null;
   children: ReactNode;
 }) {
-  return <ClientPortalBrandContext.Provider value={client}>{children}</ClientPortalBrandContext.Provider>;
+  return (
+    <ClientPortalBrandContext.Provider value={client}>{children}</ClientPortalBrandContext.Provider>
+  );
 }
 
 export function useClientPortalBrand() {

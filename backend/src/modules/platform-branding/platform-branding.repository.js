@@ -9,10 +9,11 @@ const getPrimaryColor = async () => {
   return setting?.value ?? null;
 };
 
-const setPrimaryColor = (value) => prisma.platformSetting.upsert({
-  where: { key: BRAND_COLOR_KEY },
-  create: { key: BRAND_COLOR_KEY, value },
-  update: { value },
-});
+const setPrimaryColor = (value) =>
+  prisma.platformSetting.upsert({
+    where: { key: BRAND_COLOR_KEY },
+    create: { key: BRAND_COLOR_KEY, value },
+    update: { value },
+  });
 
 module.exports = { getPrimaryColor, setPrimaryColor };

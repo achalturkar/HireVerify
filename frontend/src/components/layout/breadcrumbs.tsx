@@ -10,7 +10,10 @@ export function Breadcrumbs() {
 
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm">
-      <Link href="/dashboard" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+      <Link
+        href="/dashboard"
+        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+      >
         HireVerify
       </Link>
       {segments.map((segment, i) => {
@@ -23,7 +26,10 @@ export function Breadcrumbs() {
             {isLast ? (
               <span className="font-medium text-slate-900 dark:text-slate-100">{label}</span>
             ) : (
-              <Link href={href} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+              <Link
+                href={href}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
                 {label}
               </Link>
             )}
