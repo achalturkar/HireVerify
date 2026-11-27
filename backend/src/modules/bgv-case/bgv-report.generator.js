@@ -436,13 +436,24 @@ const drawFooter = (doc, companyName) => {
 
 const drawPageChrome = (doc, logo) => {
   const logos = Array.isArray(logo) ? logo : logo ? [logo] : [];
-  logos.forEach((asset, index) => {
+  const logoLayouts = logos.flatMap((asset) => {
     try {
-      doc.image(asset, 485 - (logos.length - index - 1) * 66, 35, {
-        fit: [60, 60],
-        align: 'right',
-      });
+      const image = doc.openImage(asset);
+      const isWide = image.width / image.height >= 1.8;
+      return [{ asset, fit: isWide ? [132, 52] : [60, 60], width: isWide ? 132 : 60 }];
     } catch (_error) {}
+    return [];
+  });
+  const logoGap = 6;
+  const totalLogoWidth =
+    logoLayouts.reduce((total, { width }) => total + width, 0) +
+    Math.max(0, logoLayouts.length - 1) * logoGap;
+  let logoX = PAGE_LEFT + PAGE_WIDTH - totalLogoWidth;
+  logoLayouts.forEach(({ asset, fit, width }) => {
+    try {
+      doc.image(asset, logoX, 35, { fit, align: 'center', valign: 'center' });
+    } catch (_error) {}
+    logoX += width + logoGap;
   });
   doc.y = CONTENT_TOP; // tighter top gap; logo (35 + up to 60 tall) still clears this comfortably
 };
@@ -583,7 +594,10 @@ const resultRows = (check, candidateFullName) => {
   const data = resultData(check);
   const fieldsByType = {
     IDENTITY: [{ key: 'aadhaarNumber', label: 'Aadhar Card Number' }],
-    ADDRESS: [{ key: 'permanentAddress', label: 'Permanent Address' }],
+    ADDRESS: [
+      { key: 'currentAddress', label: 'Current Address' },
+      { key: 'permanentAddress', label: 'Permanent Address' },
+    ],
     ADDRESS_PHYSICAL: [
       { key: 'currentAddress', label: 'Physical Address Visited' },
       { key: 'permanentAddress', label: 'Visit Findings' },
