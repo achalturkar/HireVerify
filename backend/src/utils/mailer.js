@@ -232,6 +232,34 @@ const buildBgvReportsEmail = ({ clientName, companyName, reports }) => {
   };
 };
 
+const buildClientDailyDigestEmail = ({ clientName, companyName, updates, periodLabel }) => {
+  const rows = updates
+    .map(
+      (update) => `
+    <tr>
+      <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(update.candidateName)}</td>
+      <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(update.caseNumber)}</td>
+      <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(update.message)}</td>
+      <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;">${escapeHtml(update.status)}</td>
+      <td style="padding:10px 12px;border-top:1px solid ${BRAND_BORDER};font-size:13px;white-space:nowrap;">${escapeHtml(update.updatedAt)}</td>
+    </tr>`,
+    )
+    .join('');
+  return {
+    subject: `${companyName} | Daily BGV status updates`,
+    html: emailShell({
+      bodyHtml: `
+        <h2 style="margin:0 0 12px;font-size:20px;">Daily background verification update</h2>
+        <p style="margin:0 0 16px;font-size:14px;color:${BRAND_MUTED};">Dear ${escapeHtml(clientName)} Team, here are the case updates from ${escapeHtml(periodLabel)}.</p>
+        <table style="width:100%;border-collapse:collapse;margin:8px 0 18px;"><thead><tr style="background:#F5F7FA;"><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Candidate</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Case</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Update</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Current status</th><th style="padding:10px 12px;text-align:left;font-size:12px;color:${BRAND_MUTED};">Time (IST)</th></tr></thead><tbody>${rows}</tbody></table>
+        <p style="margin:0;font-size:13px;color:${BRAND_MUTED};">This summary contains case status information only. Sign in to the client portal to view authorized case details.</p>`,
+      signOffName: companyName,
+      footerNote:
+        'This email is confidential and intended only for the recipient. Please do not forward it.',
+    }),
+  };
+};
+
 const infoRow = (label, value) => `
   <tr>
     <td style="padding:6px 14px 6px 0; color:${BRAND_MUTED}; font-size:13px; white-space:nowrap;">${label}</td>
@@ -299,5 +327,6 @@ module.exports = {
   buildClientPortalInviteEmail,
   buildCompanyAdminWelcomeEmail,
   buildBgvReportsEmail,
+  buildClientDailyDigestEmail,
   buildCandidatePortalEmail,
 };

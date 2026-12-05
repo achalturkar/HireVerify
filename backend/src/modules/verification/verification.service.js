@@ -1,9 +1,11 @@
 'use strict';
 
+const { prisma } = require('../../common/prisma');
 const repo = require('./verification.repository');
 const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
 const PDFDocument = require('pdfkit');
 const surepass = require('./providers/surepass.provider');
+const { buildInsufficiencyHistory } = require('./insufficiency-history');
 
 const providerImages = (value) => {
   if (!value || typeof value !== 'object') return [];
@@ -25,32 +27,55 @@ const fetchImage = async (url) => {
   }
 };
 
-const toDto = (check) => ({
-  id: check.id,
-  caseId: check.caseId,
-  type: check.type,
-  provider: check.provider,
-  status: check.status,
-  result: check.result,
-  priority: check.priority,
-  providerRequestId: check.providerRequestId,
-  providerReferenceId: check.providerReferenceId,
-  inputData: check.inputData,
-  resultData: check.resultData,
-  rawResponse: check.rawResponse,
-  failureReason: check.failureReason,
-  remarks: check.remarks,
-  startedAt: check.startedAt,
-  completedAt: check.completedAt,
-  retryCount: check.retryCount,
-  createdAt: check.createdAt,
-  updatedAt: check.updatedAt,
-  isLocked: check.isLocked,
-  lockedAt: check.lockedAt,
-  documents: check.documents || [],
-  checkType: check.checkType || undefined,
-  case: check.case,
-});
+const toDto = (check) => {
+  const replyDocumentIds = new Set(
+    (check.events || []).flatMap((event) =>
+      event.metadata?.kind === 'INSUFFICIENCY_REPLY' && Array.isArray(event.metadata.documentIds)
+        ? event.metadata.documentIds
+        : [],
+    ),
+  );
+  const replyDocuments = (check.case?.candidate?.documents || []).filter((document) =>
+    replyDocumentIds.has(document.id),
+  );
+  const historyDocuments = [...(check.documents || []), ...replyDocuments];
+  return {
+    id: check.id,
+    caseId: check.caseId,
+    type: check.type,
+    provider: check.provider,
+    status: check.status,
+    result: check.result,
+    priority: check.priority,
+    providerRequestId: check.providerRequestId,
+    providerReferenceId: check.providerReferenceId,
+    inputData: check.inputData,
+    resultData: check.resultData,
+    rawResponse: check.rawResponse,
+    failureReason: check.failureReason,
+    remarks: check.remarks,
+    startedAt: check.startedAt,
+    completedAt: check.completedAt,
+    retryCount: check.retryCount,
+    createdAt: check.createdAt,
+    updatedAt: check.updatedAt,
+    isLocked: check.isLocked,
+    lockedAt: check.lockedAt,
+    documents: check.documents || [],
+    insufficiencies: buildInsufficiencyHistory(check.events || [], historyDocuments),
+    checkType: check.checkType || undefined,
+    case: check.case
+      ? {
+          id: check.case.id,
+          caseNumber: check.case.caseNumber,
+          companyId: check.case.companyId,
+          candidateId: check.case.candidateId,
+          clientId: check.case.clientId,
+          status: check.case.status,
+        }
+      : undefined,
+  };
+};
 
 const assertCaseEditable = (check) => {
   if (['COMPLETED', 'CANCELLED'].includes(check.case.status)) {
@@ -69,6 +94,181 @@ const get = async ({ id, companyId }) => {
 const list = async ({ companyId, caseId, type, status }) => ({
   items: (await repo.list(companyId, { caseId, type, status })).map(toDto),
 });
+
+const listInsufficiencies = async ({
+  companyId,
+  page = 1,
+  limit = 20,
+  search = '',
+  caseId,
+  status = 'OPEN',
+}) => {
+  const normalizedSearch = String(search).trim();
+  const skip = (page - 1) * limit;
+  const where = {
+    AND: [
+      { metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' } },
+      { case: { is: { companyId, ...(caseId ? { id: caseId } : {}) } } },
+      ...(status === 'ALL' ? [] : [{ metadata: { path: ['state'], equals: status } }]),
+      ...(normalizedSearch
+        ? [
+            {
+              OR: [
+                {
+                  case: {
+                    is: {
+                      caseNumber: { contains: normalizedSearch, mode: 'insensitive' },
+                    },
+                  },
+                },
+                {
+                  case: {
+                    is: {
+                      candidate: {
+                        is: {
+                          OR: [
+                            { fullName: { contains: normalizedSearch, mode: 'insensitive' } },
+                            { candidateCode: { contains: normalizedSearch, mode: 'insensitive' } },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  verification: {
+                    is: { type: { contains: normalizedSearch, mode: 'insensitive' } },
+                  },
+                },
+              ],
+            },
+          ]
+        : []),
+    ],
+  };
+  const [requests, total] = await Promise.all([
+    prisma.verificationEvent.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        caseId: true,
+        verificationId: true,
+        metadata: true,
+        createdAt: true,
+        case: {
+          select: {
+            id: true,
+            caseNumber: true,
+            status: true,
+            candidate: {
+              select: { id: true, fullName: true, candidateCode: true },
+            },
+          },
+        },
+        verification: {
+          select: {
+            id: true,
+            type: true,
+            status: true,
+            isLocked: true,
+            checkType: { select: { label: true } },
+          },
+        },
+      },
+    }),
+    prisma.verificationEvent.count({ where }),
+  ]);
+  const verificationIds = [...new Set(requests.map((request) => request.verificationId).filter(Boolean))];
+  const relatedEvents = verificationIds.length
+    ? await prisma.verificationEvent.findMany({
+        where: {
+          verificationId: { in: verificationIds },
+          OR: [
+            { metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' } },
+            { metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REPLY' } },
+            { metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REVIEW' } },
+          ],
+        },
+        select: { id: true, verificationId: true, metadata: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      })
+    : [];
+  const documentIds = [
+    ...new Set(
+      relatedEvents.flatMap((event) =>
+        event.metadata?.kind === 'INSUFFICIENCY_REPLY' &&
+        Array.isArray(event.metadata.documentIds)
+          ? event.metadata.documentIds
+          : [],
+      ),
+    ),
+  ];
+  const documents = documentIds.length
+    ? await prisma.candidateDocument.findMany({
+        where: { id: { in: documentIds } },
+        select: {
+          id: true,
+          fileName: true,
+          fileUrl: true,
+          documentType: true,
+          mimeType: true,
+          uploadedAt: true,
+        },
+      })
+    : [];
+  const eventsByVerification = new Map();
+  relatedEvents.forEach((event) => {
+    const events = eventsByVerification.get(event.verificationId) || [];
+    events.push(event);
+    eventsByVerification.set(event.verificationId, events);
+  });
+  const items = requests.map((request) => {
+    const issue = buildInsufficiencyHistory(
+      eventsByVerification.get(request.verificationId) || [],
+      documents,
+    ).find((entry) => entry.id === request.id);
+    return {
+      id: request.id,
+      status: request.metadata?.state === 'RESOLVED' ? 'RESOLVED' : 'OPEN',
+      provided: request.metadata?.provided || '',
+      needed: request.metadata?.needed || '',
+      authorName: request.metadata?.authorName || 'Verification team',
+      createdAt: request.createdAt,
+      resolvedAt: request.metadata?.resolvedAt || null,
+      resolvedByName: request.metadata?.resolvedByName || null,
+      replies: issue?.replies || [],
+      case: {
+        id: request.case.id,
+        caseNumber: request.case.caseNumber,
+        status: request.case.status,
+      },
+      candidate: request.case.candidate,
+      check: request.verification
+        ? {
+            id: request.verification.id,
+            type: request.verification.type,
+            label:
+              request.verification.checkType?.label ||
+              request.verification.type.replaceAll('_', ' '),
+            status: request.verification.status,
+            isLocked: request.verification.isLocked,
+          }
+        : null,
+    };
+  });
+  return {
+    items,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
 
 const create = async ({ payload, companyId }) => {
   const caseItem = await repo.findCase(payload.caseId, companyId);
@@ -172,6 +372,233 @@ const removeDocument = async ({ id, companyId, documentId }) => {
   assertCaseEditable(current);
   if (current.isLocked) throw new BadRequestError('This verification is locked');
   await repo.deleteDocument(documentId, id);
+  return toDto(await repo.findById(id, companyId));
+};
+
+const getInsufficiencyRequest = (check, insufficiencyId) =>
+  (check.events || []).find(
+    (event) => event.id === insufficiencyId && event.metadata?.kind === 'INSUFFICIENCY_REQUEST',
+  );
+
+const createInsufficiency = async ({ id, companyId, provided, needed, authorName, userId }) => {
+  const current = await repo.findById(id, companyId);
+  if (!current) throw new NotFoundError('Verification check not found');
+  assertCaseEditable(current);
+  if (current.isLocked) throw new BadRequestError('This verification is locked');
+  const providedText = String(provided || '').trim();
+  const neededText = String(needed || '').trim();
+  if (!providedText || providedText.length > 4000)
+    throw new BadRequestError('Provided details must be between 1 and 4000 characters.');
+  if (!neededText || neededText.length > 4000)
+    throw new BadRequestError('Required details must be between 1 and 4000 characters.');
+
+  await repo.event({
+    caseId: current.caseId,
+    verificationId: id,
+    eventType: 'MANUAL_REVIEW',
+    status: current.status,
+    message: 'Insufficiency requested',
+    metadata: {
+      kind: 'INSUFFICIENCY_REQUEST',
+      provided: providedText,
+      needed: neededText,
+      authorName,
+      authorId: userId || null,
+      authorType: 'STAFF',
+      state: 'OPEN',
+    },
+  });
+  return toDto(await repo.findById(id, companyId));
+};
+
+const resolveInsufficiency = async ({ id, companyId, insufficiencyId, authorName, userId }) => {
+  const current = await repo.findById(id, companyId);
+  if (!current) throw new NotFoundError('Verification check not found');
+  assertCaseEditable(current);
+  if (current.isLocked) throw new BadRequestError('This verification is locked');
+  const request = getInsufficiencyRequest(current, insufficiencyId);
+  if (!request) throw new NotFoundError('Insufficiency request not found');
+  if (request.metadata?.state === 'RESOLVED')
+    throw new ConflictError('This insufficiency request is already resolved.');
+
+  await repo.updateEvent(insufficiencyId, {
+    metadata: {
+      ...request.metadata,
+      state: 'RESOLVED',
+      resolvedAt: new Date().toISOString(),
+      resolvedByName: authorName,
+      resolvedById: userId || null,
+    },
+  });
+  return toDto(await repo.findById(id, companyId));
+};
+
+const replyToInsufficiency = async ({
+  id,
+  caseId,
+  companyId,
+  clientId,
+  insufficiencyId,
+  message,
+  files = [],
+  authorName,
+  userId,
+}) => {
+  const current = await repo.findById(id, companyId);
+  if (!current || current.caseId !== caseId || current.case.clientId !== clientId)
+    throw new NotFoundError('BGV case or verification check not found.');
+  if (['COMPLETED', 'CANCELLED'].includes(current.case.status))
+    throw new ConflictError('This BGV case no longer accepts client responses.');
+  const request = getInsufficiencyRequest(current, insufficiencyId);
+  if (!request) throw new NotFoundError('Insufficiency request not found.');
+  if (request.metadata?.state === 'RESOLVED')
+    throw new ConflictError('This insufficiency request is already resolved.');
+  const priorReplies = (current.events || []).filter(
+    (event) =>
+      event.metadata?.kind === 'INSUFFICIENCY_REPLY' &&
+      event.metadata.parentEventId === insufficiencyId,
+  );
+  const reviewedReplyIds = new Set(
+    (current.events || [])
+      .filter((event) => event.metadata?.kind === 'INSUFFICIENCY_REVIEW')
+      .map((event) => event.metadata.replyEventId),
+  );
+  if (priorReplies.some((reply) => !reviewedReplyIds.has(reply.id)))
+    throw new ConflictError('Your previous response is still waiting for review.');
+  const replyMessage = String(message || '').trim();
+  if (replyMessage.length > 2000) throw new BadRequestError('Replies cannot exceed 2000 characters.');
+  if (!replyMessage && !files.length) throw new BadRequestError('Add a reply or upload at least one document.');
+  if (files.length > 10) throw new BadRequestError('Upload no more than 10 documents per reply.');
+
+  await prisma.$transaction(async (tx) => {
+    const documents = [];
+    for (const file of files) {
+      documents.push(
+        await tx.candidateDocument.create({
+          data: {
+            candidateId: current.case.candidateId,
+            verificationId: null,
+            documentType: 'OTHER',
+            fileName: file.fileName,
+            fileUrl: file.fileUrl,
+            mimeType: file.mimeType,
+            fileSize: file.fileSize,
+          },
+          select: { id: true },
+        }),
+      );
+    }
+    await tx.verificationEvent.create({
+      data: {
+        caseId,
+        verificationId: id,
+        eventType: 'MANUAL_REVIEW',
+        status: current.status,
+        message: 'Client replied to an insufficiency request',
+        metadata: {
+          kind: 'INSUFFICIENCY_REPLY',
+          parentEventId: insufficiencyId,
+          message: replyMessage,
+          authorName,
+          authorId: userId || null,
+          authorType: 'CLIENT',
+          documentIds: documents.map((document) => document.id),
+        },
+      },
+    });
+  });
+  return toDto(await repo.findById(id, companyId));
+};
+
+const reviewInsufficiencyReply = async ({
+  id,
+  companyId,
+  insufficiencyId,
+  replyId,
+  decision,
+  reason,
+  authorName,
+  userId,
+}) => {
+  if (!['ACCEPT', 'REJECT'].includes(decision))
+    throw new BadRequestError('Choose whether to accept or return the client response.');
+  const current = await repo.findById(id, companyId);
+  if (!current) throw new NotFoundError('Verification check not found');
+  assertCaseEditable(current);
+  if (current.isLocked) throw new BadRequestError('This verification is locked');
+  const request = getInsufficiencyRequest(current, insufficiencyId);
+  const reply = (current.events || []).find(
+    (event) =>
+      event.id === replyId &&
+      event.metadata?.kind === 'INSUFFICIENCY_REPLY' &&
+      event.metadata.parentEventId === insufficiencyId,
+  );
+  if (!request || !reply) throw new NotFoundError('Insufficiency reply not found');
+  if (request.metadata?.state === 'RESOLVED')
+    throw new ConflictError('This insufficiency request is already resolved.');
+  if ((current.events || []).some(
+    (event) =>
+      event.metadata?.kind === 'INSUFFICIENCY_REVIEW' &&
+      event.metadata.replyEventId === replyId,
+  ))
+    throw new ConflictError('This response has already been reviewed.');
+  const reviewReason = String(reason || '').trim();
+  if (decision === 'REJECT' && !reviewReason)
+    throw new BadRequestError('Provide a reason when returning a response to the client.');
+  if (reviewReason.length > 2000)
+    throw new BadRequestError('The review note cannot exceed 2000 characters.');
+
+  const documentIds = Array.isArray(reply.metadata.documentIds) ? reply.metadata.documentIds : [];
+  await prisma.$transaction(async (tx) => {
+    if (documentIds.length) {
+      const updated = await repo.reviewDocuments(tx, {
+        candidateId: current.case.candidateId,
+        verificationId: id,
+        documentIds,
+        decision,
+        reason: reviewReason,
+      });
+      if (updated.count !== documentIds.length)
+        throw new ConflictError('One or more submitted documents are no longer available for review.');
+    }
+
+    if (decision === 'ACCEPT') {
+      await tx.verificationEvent.update({
+        where: { id: insufficiencyId },
+        data: {
+          metadata: {
+            ...request.metadata,
+            state: 'RESOLVED',
+            resolvedAt: new Date().toISOString(),
+            resolvedByName: authorName,
+            resolvedById: userId || null,
+          },
+        },
+      });
+    }
+    await tx.verificationEvent.create({
+      data: {
+        caseId: current.caseId,
+        verificationId: id,
+        eventType: 'MANUAL_REVIEW',
+        status: current.status,
+        message:
+          decision === 'ACCEPT'
+            ? 'Client insufficiency response accepted'
+            : 'Client insufficiency response returned for correction',
+        metadata: {
+          kind: 'INSUFFICIENCY_REVIEW',
+          parentEventId: insufficiencyId,
+          replyEventId: replyId,
+          decision,
+          reason: reviewReason || null,
+          authorName,
+          authorId: userId || null,
+          reviewedAt: new Date().toISOString(),
+        },
+      },
+    });
+  });
   return toDto(await repo.findById(id, companyId));
 };
 
@@ -766,6 +1193,7 @@ const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
 module.exports = {
   get,
   list,
+  listInsufficiencies,
   create,
   update,
   retry,
@@ -776,5 +1204,9 @@ module.exports = {
   lock,
   addDocument,
   removeDocument,
+  createInsufficiency,
+  resolveInsufficiency,
+  replyToInsufficiency,
+  reviewInsufficiencyReply,
   buildPdf,
 };

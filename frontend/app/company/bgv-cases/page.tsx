@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   Layers3,
   Loader2,
+  MessageSquare,
   Pencil,
   Plus,
   Search,
@@ -695,6 +696,15 @@ export default function BGVCaseListPage() {
                       >
                         {item.caseNumber}
                       </button>
+                      {(item.openInsufficiencyCount ?? 0) > 0 && (
+                        <span
+                          title={`${item.openInsufficiencyCount} open insufficiency request(s)`}
+                          className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-sans text-[9px] font-semibold text-amber-800"
+                        >
+                          <MessageSquare size={11} />
+                          Needs info · {item.openInsufficiencyCount}
+                        </span>
+                      )}
                     </td>
                     <td className="px-5 py-4 font-medium text-[#4169E1]">
                       {item.candidate ? formatCandidateName(item.candidate) : item.candidateId}

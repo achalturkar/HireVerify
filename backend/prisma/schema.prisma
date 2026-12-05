@@ -328,13 +328,18 @@ model Client {
   country    String?
   postalCode String? @map("postal_code")
 
-  logoUrl                   String?  @map("logo_url") @db.VarChar(500)
-  reportShowCompanyBranding Boolean  @default(true) @map("report_show_company_branding")
-  reportShowClientBranding  Boolean  @default(false) @map("report_show_client_branding")
-  reportAttachmentsPerPage  Int      @default(2) @map("report_attachments_per_page")
-  candidateFormConfig       Json     @default("{}") @map("candidate_form_config")
-  serviceRates              Json     @default("[]") @map("service_rates")
-  packageRate               Decimal? @map("package_rate") @db.Decimal(12, 2)
+  logoUrl                    String?   @map("logo_url") @db.VarChar(500)
+  reportShowCompanyBranding  Boolean   @default(true) @map("report_show_company_branding")
+  reportShowClientBranding   Boolean   @default(false) @map("report_show_client_branding")
+  reportAttachmentsPerPage   Int       @default(2) @map("report_attachments_per_page")
+  dailyStatusDigestEnabled   Boolean   @default(false) @map("daily_status_digest_enabled")
+  dailyStatusDigestTime      String    @default("09:00") @map("daily_status_digest_time") @db.VarChar(5)
+  dailyStatusDigestTimezone  String    @default("Asia/Kolkata") @map("daily_status_digest_timezone") @db.VarChar(64)
+  dailyStatusDigestLastSentAt DateTime? @map("daily_status_digest_last_sent_at") @db.Timestamptz(6)
+  dailyStatusDigestLastProcessedOn DateTime? @map("daily_status_digest_last_processed_on") @db.Date
+  candidateFormConfig        Json      @default("{}") @map("candidate_form_config")
+  serviceRates               Json      @default("[]") @map("service_rates")
+  packageRate                Decimal?  @map("package_rate") @db.Decimal(12, 2)
 
   status ClientStatus @default(ACTIVE)
 

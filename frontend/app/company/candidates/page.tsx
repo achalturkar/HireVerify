@@ -9,6 +9,7 @@ import {
   Download,
   FileCheck2,
   Mail,
+  MessageSquare,
   Pencil,
   Plus,
   Search,
@@ -738,6 +739,15 @@ export default function CandidatesPage() {
                         {formatCandidateName(candidate)}
                       </Link>
                       <p className="text-[11px] text-[var(--muted)]">{candidate.email}</p>
+                      {(candidate.openInsufficiencyCount ?? 0) > 0 && (
+                        <span
+                          title={`${candidate.openInsufficiencyCount} open insufficiency request(s)`}
+                          className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[9px] font-semibold text-amber-800"
+                        >
+                          <MessageSquare size={11} />
+                          Needs info · {candidate.openInsufficiencyCount}
+                        </span>
+                      )}
                     </td>
                     <td className="px-5 py-4 text-[var(--muted)]">
                       <p>{clientMap.get(candidate.clientId) ?? '—'}</p>

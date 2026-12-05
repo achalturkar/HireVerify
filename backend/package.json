@@ -6,6 +6,7 @@
     "build": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "dev": "nodemon src/server.js",
+    "job:client-daily-digest": "node src/jobs/client-daily-digest.js",
     "seed": "node prisma/seed.js"
   },
   "prisma": {

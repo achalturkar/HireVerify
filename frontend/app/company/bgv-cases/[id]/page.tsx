@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   FilePlus2,
   ListChecks,
   Lock,
+  MessageSquare,
   Save,
   Trash2,
   Unlock,
@@ -23,9 +25,11 @@ import { useAuth } from '@/src/auth/AuthProvider';
 import { formatCandidateName } from '@/src/lib/candidate-name';
 import { bgvCaseStatusClass, bgvCaseStatusLabel } from '@/src/lib/bgv-case-status';
 import { formatBGVTat } from '@/src/lib/bgv-tat';
+import { googleMapsHref } from '@/src/lib/google-maps';
 import { updateCandidate } from '@/src/lib/api/candidates';
 import {
   ApiError,
+  createVerificationInsufficiency,
   deleteBGVCase,
   downloadBGVReport,
   getBGVCase,
@@ -34,10 +38,12 @@ import {
   lockVerification,
   listCompanyVerificationModes,
   listCompanyVerifiers,
+  resolveFileUrl,
   transitionBGVCase,
   updateBGVCaseChecks,
   updateBGVCaseMeta,
   updateVerificationResult,
+  reviewVerificationInsufficiencyReply,
 } from '@/src/lib/api/bgv';
 import type { CompanyVerificationMode, CompanyVerifier } from '@/src/lib/api/bgv';
 import type {
@@ -52,7 +58,7 @@ import FileUploadField from '@/src/components/layout/company/bgv/FileUploadField
 import CandidateConfirmDialog from '@/src/components/layout/company/candidate/CandidateConfirmDialog';
 import VerificationCheckIcons from '@/src/components/bgv/VerificationCheckIcons';
 
-type TabKey = 'overview' | VerificationType;
+type TabKey = 'overview' | 'checks' | 'insufficiencies';
 const inputClass =
   'w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] disabled:opacity-60';
 const statuses: VerificationStatus[] = [
@@ -64,22 +70,14 @@ const statuses: VerificationStatus[] = [
   'RETRYING',
   'CANCELLED',
 ];
-const outcomes = [
-  'CLEAR',
-  'MINOR_DISCREPANCY',
-  'MAJOR_DISCREPANCY',
-  'UNABLE_TO_VERIFY',
-  'REQUIRES_REVIEW',
-];
-type WorkflowAction =
-  'candidate' | 'consent' | 'checks' | 'review' | 'complete' | 'resume' | 'none';
+const outcomes = ['CLEAR', 'MINOR_DISCREPANCY', 'MAJOR_DISCREPANCY', 'UNABLE_TO_VERIFY', 'REQUIRES_REVIEW'];
+type WorkflowAction = 'candidate' | 'consent' | 'checks' | 'review' | 'complete' | 'resume' | 'none';
 const workflowStages = ['Candidate details', 'Consent', 'Verification', 'Review', 'Complete'];
 
 function getCaseWorkflow(caseData: BGVCase, checks: VerificationCheck[]) {
   const consentGiven =
     caseData.consents?.some(
-      (consent) =>
-        consent.consentType === 'BGV_CONSENT' && consent.consentGiven && !consent.revokedAt,
+      (consent) => consent.consentType === 'BGV_CONSENT' && consent.consentGiven && !consent.revokedAt,
     ) ?? false;
   const candidateDetailsComplete = Boolean(
     caseData.candidate?.firstName &&
@@ -89,9 +87,7 @@ function getCaseWorkflow(caseData: BGVCase, checks: VerificationCheck[]) {
     caseData.candidate.dateOfBirth &&
     caseData.candidate.currentAddress,
   );
-  const unresolvedChecks = checks.filter(
-    (check) => check.status !== 'COMPLETED' && check.status !== 'CANCELLED',
-  );
+  const unresolvedChecks = checks.filter((check) => check.status !== 'COMPLETED' && check.status !== 'CANCELLED');
   const failedCount = checks.filter((check) => check.status === 'FAILED').length;
   const checksComplete = checks.length > 0 && unresolvedChecks.length === 0;
   let action: WorkflowAction = 'none';
@@ -121,16 +117,12 @@ function getCaseWorkflow(caseData: BGVCase, checks: VerificationCheck[]) {
   } else if (!candidateDetailsComplete) {
     activeStage = 0;
     title = 'Candidate details need attention';
-    description =
-      'Complete the candidate profile before requesting consent or starting verification.';
+    description = 'Complete the candidate profile before requesting consent or starting verification.';
     action = 'candidate';
     actionLabel = 'Complete candidate details';
   } else if (!consentGiven) {
     activeStage = 1;
-    title =
-      caseData.status === 'CONSENT_PENDING'
-        ? 'Waiting for candidate consent'
-        : 'Candidate consent needed';
+    title = caseData.status === 'CONSENT_PENDING' ? 'Waiting for candidate consent' : 'Candidate consent needed';
     description =
       caseData.status === 'CONSENT_PENDING'
         ? 'The candidate has not submitted consent yet.'
@@ -201,6 +193,7 @@ export default function BGVCaseWorkspacePage() {
   const [verifiers, setVerifiers] = useState<CompanyVerifier[]>([]);
   const [verificationModes, setVerificationModes] = useState<CompanyVerificationMode[]>([]);
   const [tab, setTab] = useState<TabKey>('overview');
+  const [activeCheckType, setActiveCheckType] = useState<VerificationType | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -217,14 +210,13 @@ export default function BGVCaseWorkspacePage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedCase, loadedChecks, loadedVerifiers, loadedModes, loadedCheckTypes] =
-        await Promise.all([
-          getBGVCase(id, accessToken),
-          listVerifications(id, accessToken),
-          listCompanyVerifiers(accessToken),
-          listCompanyVerificationModes(accessToken, true),
-          listVerificationCheckTypes(accessToken),
-        ]);
+      const [loadedCase, loadedChecks, loadedVerifiers, loadedModes, loadedCheckTypes] = await Promise.all([
+        getBGVCase(id, accessToken),
+        listVerifications(id, accessToken),
+        listCompanyVerifiers(accessToken),
+        listCompanyVerificationModes(accessToken, true),
+        listVerificationCheckTypes(accessToken),
+      ]);
       setCaseData(loadedCase);
       setChecks(loadedChecks);
       setVerifiers(loadedVerifiers);
@@ -245,11 +237,7 @@ export default function BGVCaseWorkspacePage() {
   }, [load]);
 
   if (loading)
-    return (
-      <div className="mx-auto max-w-5xl py-16 text-center text-[13px] text-[var(--muted)]">
-        Loading case...
-      </div>
-    );
+    return <div className="mx-auto max-w-5xl py-16 text-center text-[13px] text-[var(--muted)]">Loading case...</div>;
   if (error || !caseData)
     return (
       <div className="mx-auto max-w-5xl py-16 text-center">
@@ -265,22 +253,30 @@ export default function BGVCaseWorkspacePage() {
   const checkTypeMap = new Map(checkTypes.map((checkType) => [checkType.type, checkType]));
   const visibleTabs: { key: TabKey; label: string }[] = [
     { key: 'overview', label: 'Candidate' },
-    ...checks
-      .reduce<VerificationType[]>(
-        (types, check) => (types.includes(check.type) ? types : [...types, check.type]),
-        [],
-      )
-      .map((type) => ({
-        key: type,
-        label:
-          checkTypeMap.get(type)?.label ||
-          checks.find((check) => check.type === type)?.checkType?.label ||
-          type.replaceAll('_', ' '),
-      })),
+    { key: 'checks', label: 'Checks' },
+    { key: 'insufficiencies', label: 'Insufficiencies' },
   ];
-  const activeTab = visibleTabs.some((item) => item.key === tab) ? tab : 'overview';
+  const activeTab = tab;
+  const checkTypesInCase = checks.reduce<VerificationType[]>(
+    (types, check) => (types.includes(check.type) ? types : [...types, check.type]),
+    [],
+  );
   const selectedCheck =
-    activeTab === 'overview' ? undefined : checks.find((check) => check.type === activeTab);
+    checks.find((check) => check.type === activeCheckType) ?? checks[0];
+  const checksWithOpenInsufficiencies = checks.filter((check) =>
+    check.insufficiencies?.some((issue) => issue.status === 'OPEN'),
+  );
+  const pendingInsufficiencyReviews = checks.reduce(
+    (count, check) =>
+      count +
+      (check.insufficiencies || []).reduce(
+        (issueCount, issue) =>
+          issueCount +
+          issue.replies.filter((reply) => reply.reviewStatus === 'PENDING_REVIEW').length,
+        0,
+      ),
+    0,
+  );
   const workflow = getCaseWorkflow(caseData, checks);
   const downloadReport = async () => {
     setReporting(true);
@@ -322,8 +318,7 @@ export default function BGVCaseWorkspacePage() {
       setReporting(false);
     }
   };
-  const addToReport = () =>
-    router.push(`/company/reports?case=${encodeURIComponent(caseData.caseNumber)}`);
+  const addToReport = () => router.push(`/company/reports?case=${encodeURIComponent(caseData.caseNumber)}`);
   const deleteCase = async () => {
     setDeleting(true);
     setError(null);
@@ -342,12 +337,7 @@ export default function BGVCaseWorkspacePage() {
     setSavingStatus(true);
     setError(null);
     try {
-      const updated = await transitionBGVCase(
-        caseData.id,
-        nextStatus,
-        caseData.remarks ?? undefined,
-        accessToken,
-      );
+      const updated = await transitionBGVCase(caseData.id, nextStatus, caseData.remarks ?? undefined, accessToken);
       setCaseData(updated);
       setStatusDraft(updated.status);
     } catch (err) {
@@ -361,15 +351,17 @@ export default function BGVCaseWorkspacePage() {
     if (workflow.action === 'candidate' || workflow.action === 'consent') {
       router.push(`/company/candidate/${caseData.candidateId}`);
     } else if (workflow.action === 'checks') {
-      const pending = checks.find(
-        (check) => check.status !== 'COMPLETED' && check.status !== 'CANCELLED',
-      );
-      if (pending) setTab(pending.type);
+      const pending = checks.find((check) => check.status !== 'COMPLETED' && check.status !== 'CANCELLED');
+      setTab('checks');
+      if (pending) setActiveCheckType(pending.type);
       else openChecksEditor();
     } else if (workflow.action === 'review') {
       await saveStatus('UNDER_REVIEW');
       const firstCheck = checks[0];
-      if (firstCheck) setTab(firstCheck.type);
+      if (firstCheck) {
+        setTab('checks');
+        setActiveCheckType(firstCheck.type);
+      }
     } else if (workflow.action === 'complete') {
       await saveStatus('COMPLETED');
     } else if (workflow.action === 'resume') {
@@ -450,9 +442,7 @@ export default function BGVCaseWorkspacePage() {
       </button>
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0]">
-            {caseData.caseNumber}
-          </p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0]">{caseData.caseNumber}</p>
           <h1 className="text-[20px] font-semibold">
             {caseData.candidate ? (
               <Link
@@ -476,11 +466,7 @@ export default function BGVCaseWorkspacePage() {
           <button
             onClick={() => (editingChecks ? cancelChecksEditor() : openChecksEditor())}
             disabled={caseData.status === 'COMPLETED'}
-            title={
-              caseData.status === 'COMPLETED'
-                ? 'Change status before editing checks'
-                : 'Edit required checks'
-            }
+            title={caseData.status === 'COMPLETED' ? 'Change status before editing checks' : 'Edit required checks'}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ListChecks size={14} />
@@ -532,9 +518,7 @@ export default function BGVCaseWorkspacePage() {
       </header>
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            TAT (business days)
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">TAT (business days)</p>
           <p className="mt-1 text-sm font-semibold tabular-nums">
             {formatBGVTat(
               caseData.initiatedAt ?? caseData.createdAt,
@@ -555,9 +539,8 @@ export default function BGVCaseWorkspacePage() {
           <div className="mb-4">
             <h2 className="text-[15px] font-semibold">Required verification checks</h2>
             <p className="mt-1 text-[12px] text-[var(--muted)]">
-              Choose which checks belong to this case. You can remove checks with saved work; their
-              verification history will be deleted, but uploaded documents remain on the candidate
-              record.
+              Choose which checks belong to this case. You can remove checks with saved work; their verification history
+              will be deleted, but uploaded documents remain on the candidate record.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-5">
@@ -566,10 +549,7 @@ export default function BGVCaseWorkspacePage() {
               const hasSavedWork = checks.some(
                 (check) =>
                   check.type === item.type &&
-                  (check.status !== 'PENDING' ||
-                    check.resultData ||
-                    check.remarks ||
-                    check.documents?.length),
+                  (check.status !== 'PENDING' || check.resultData || check.remarks || check.documents?.length),
               );
               return (
                 <label
@@ -616,9 +596,7 @@ export default function BGVCaseWorkspacePage() {
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
         <div>
           <div className="flex items-center gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-              Case status
-            </p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Case status</p>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${bgvCaseStatusClass(caseData.status)}`}
             >
@@ -660,9 +638,7 @@ export default function BGVCaseWorkspacePage() {
           <button
             type="button"
             onClick={() => void saveStatus()}
-            disabled={
-              savingStatus || statusDraft === caseData.status || caseData.status === 'CANCELLED'
-            }
+            disabled={savingStatus || statusDraft === caseData.status || caseData.status === 'CANCELLED'}
             className="rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
           >
             {savingStatus ? 'Updating...' : 'Update status'}
@@ -672,8 +648,8 @@ export default function BGVCaseWorkspacePage() {
       <CaseProgressPanel workflow={workflow} onAction={() => void handleWorkflowAction()} />
       {caseData.status === 'COMPLETED' && (
         <div className="rounded-lg border border-[#F2AE55]/40 bg-[#F2AE55]/10 px-4 py-3 text-[12.5px] text-[#8A5A12]">
-          This case is currently locked. Change its status above to reopen it; the case form becomes
-          editable once the status update succeeds.
+          This case is currently locked. Change its status above to reopen it; the case form becomes editable once the
+          status update succeeds.
         </div>
       )}
       <nav className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
@@ -684,6 +660,11 @@ export default function BGVCaseWorkspacePage() {
             className={`whitespace-nowrap border-b-2 px-4 py-2.5 text-[13px] font-medium ${activeTab === item.key ? 'border-[var(--primary)] text-[var(--foreground)]' : 'border-transparent text-[var(--muted)]'}`}
           >
             {item.label}
+            {item.key === 'insufficiencies' && pendingInsufficiencyReviews > 0 && (
+              <span className="ml-1 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                {pendingInsufficiencyReviews} to review
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -694,27 +675,116 @@ export default function BGVCaseWorkspacePage() {
           onSaved={setCaseData}
           readOnly={caseData.status === 'COMPLETED'}
         />
-      ) : selectedCheck ? (
-        <VerificationEditor
-          key={selectedCheck.id}
-          check={selectedCheck}
-          label={
-            checkTypeMap.get(selectedCheck.type)?.label ||
-            selectedCheck.checkType?.label ||
-            selectedCheck.type.replaceAll('_', ' ')
-          }
-          candidateId={caseData.candidateId}
-          candidateName={caseData.candidate ? formatCandidateName(caseData.candidate) : ''}
+      ) : activeTab === 'checks' ? (
+        <section className="space-y-4">
+          {checkTypesInCase.length > 0 && (
+            <nav
+              aria-label="Verification checks"
+              className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3"
+            >
+              {checkTypesInCase.map((type) => {
+                const check = checks.find((item) => item.type === type);
+                const label =
+                  checkTypeMap.get(type)?.label ||
+                  check?.checkType?.label ||
+                  type.replaceAll('_', ' ');
+                const needsInfo = check?.insufficiencies?.some((issue) => issue.status === 'OPEN');
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setActiveCheckType(type)}
+                    aria-current={selectedCheck?.type === type ? 'true' : undefined}
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition ${
+                      selectedCheck?.type === type
+                        ? 'border-[var(--primary)] bg-[var(--primary)]/5 text-[var(--primary)]'
+                        : 'border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    {label}
+                    {needsInfo && (
+                      <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
+                        Needs info
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          {selectedCheck ? (
+            <VerificationEditor
+              key={selectedCheck.id}
+              check={selectedCheck}
+              label={
+                checkTypeMap.get(selectedCheck.type)?.label ||
+                selectedCheck.checkType?.label ||
+                selectedCheck.type.replaceAll('_', ' ')
+              }
+              candidateId={caseData.candidateId}
+              candidateName={caseData.candidate ? formatCandidateName(caseData.candidate) : ''}
+              token={accessToken}
+              onSaved={saveCheck}
+              verifiers={verifiers}
+              verificationModes={verificationModes}
+              readOnly={caseData.status === 'COMPLETED'}
+            />
+          ) : (
+            <p className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--muted)]">
+              No verification checks have been added to this case yet.
+            </p>
+          )}
+        </section>
+      ) : (
+        <CaseInsufficiencyTab
+          checks={checks}
+          caseData={caseData}
           token={accessToken}
           onSaved={saveCheck}
-          verifiers={verifiers}
-          verificationModes={verificationModes}
           readOnly={caseData.status === 'COMPLETED'}
         />
-      ) : (
-        <p className="text-[13px] text-[var(--muted)]">
-          This verification is not included in this case.
-        </p>
+      )}
+      {activeTab === 'overview' && checksWithOpenInsufficiencies.length > 0 && (
+        <section
+          aria-label="Open insufficiencies"
+          className="rounded-xl border border-amber-500/25 bg-amber-500/5 p-4"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700">
+              <MessageSquare size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[13px] font-semibold">
+                Open insufficiencies on {checksWithOpenInsufficiencies.length}{' '}
+                {checksWithOpenInsufficiencies.length === 1 ? 'check' : 'checks'}
+              </h2>
+              <p className="mt-1 text-[11px] text-[var(--muted)]">
+                These checks have information requests that are still awaiting a response.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {checksWithOpenInsufficiencies.map((check) => (
+                  <button
+                    key={check.id}
+                    type="button"
+                    onClick={() => setTab('insufficiencies')}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-[var(--surface)] px-2.5 py-1.5 text-[10px] font-semibold text-amber-800 transition hover:bg-amber-500/10"
+                  >
+                    {checkTypeMap.get(check.type)?.label || check.checkType?.label || check.type.replaceAll('_', ' ')}
+                    <span className="rounded-full bg-amber-500/10 px-1.5 py-0.5">
+                      {check.insufficiencies?.filter((issue) => issue.status === 'OPEN').length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <Link
+                href={`/company/insufficiencies?caseId=${caseData.id}`}
+                className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 hover:underline"
+              >
+                Open company insufficiency inbox
+              </Link>
+            </div>
+          </div>
+        </section>
       )}
       {confirmDelete && (
         <CandidateConfirmDialog
@@ -742,9 +812,7 @@ function CaseProgressPanel({
     <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
-            Next action
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">Next action</p>
           <h2 className="mt-1 text-[14px] font-semibold">{workflow.title}</h2>
           <p className="mt-1 text-[12px] text-[var(--muted)]">{workflow.description}</p>
         </div>
@@ -830,9 +898,7 @@ function Field({
   type?: string;
   verifiers?: CompanyVerifier[];
 }) {
-  const [manual, setManual] = useState(
-    Boolean(value && !verifiers.some((verifier) => verifier.name === value)),
-  );
+  const [manual, setManual] = useState(Boolean(value && !verifiers.some((verifier) => verifier.name === value)));
   return (
     <label>
       <span className="mb-1.5 block text-[12.5px] font-medium">{label}</span>
@@ -927,23 +993,21 @@ function CaseOverview({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const update = (key: keyof typeof form, value: string) =>
-    setForm((current) => ({ ...current, [key]: value }));
+  const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const save = async () => {
     if (readOnly) return;
     setSaving(true);
     setError(null);
     try {
       const updatedCandidate = caseData.candidate
-        ? await updateCandidate(
-            caseData.candidate.id,
-            { dateOfBirth: form.dateOfBirth || null },
-            token,
-          )
+        ? await updateCandidate(caseData.candidate.id, { dateOfBirth: form.dateOfBirth || null }, token)
         : null;
       const updated = await updateBGVCaseMeta(caseData.id, form, token);
       if (updatedCandidate)
-        onSaved({ ...updated, candidate: { ...updated.candidate, ...updatedCandidate } });
+        onSaved({
+          ...updated,
+          candidate: { ...updated.candidate, ...updatedCandidate },
+        });
       else onSaved(updated);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save case.');
@@ -1039,9 +1103,7 @@ const defaultRemarks: Record<VerificationType, string> = {
 
 const initialData = (check: VerificationCheck) => {
   const value =
-    check.resultData && typeof check.resultData === 'object'
-      ? (check.resultData as Record<string, unknown>)
-      : {};
+    check.resultData && typeof check.resultData === 'object' ? (check.resultData as Record<string, unknown>) : {};
   return {
     ...value,
     verifierName: String(value.verifierName || value.verifiedBy || ''),
@@ -1056,20 +1118,251 @@ const initialData = (check: VerificationCheck) => {
   };
 };
 
-const googleMapsHref = (value: string) => {
-  try {
-    const url = new URL(value.trim());
-    const hostname = url.hostname.toLowerCase();
-    const isGoogleMapsUrl =
-      hostname === 'maps.app.goo.gl' ||
-      (hostname === 'goo.gl' && url.pathname.startsWith('/maps')) ||
-      hostname === 'maps.google.com' ||
-      (['google.com', 'www.google.com'].includes(hostname) && url.pathname.startsWith('/maps'));
-    return url.protocol === 'https:' && isGoogleMapsUrl ? url.href : '';
-  } catch {
-    return '';
-  }
-};
+function CaseInsufficiencyTab({
+  checks,
+  caseData,
+  token,
+  onSaved,
+  readOnly = false,
+}: {
+  checks: VerificationCheck[];
+  caseData: BGVCase;
+  token: string | null;
+  onSaved: (value: VerificationCheck) => void;
+  readOnly?: boolean;
+}) {
+  const [selectedCheckId, setSelectedCheckId] = useState(checks[0]?.id || '');
+  const [provided, setProvided] = useState('');
+  const [needed, setNeeded] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
+  const [reviewingReplyId, setReviewingReplyId] = useState<string | null>(null);
+  const selectedCheck = checks.find((check) => check.id === selectedCheckId);
+  const issues = checks.flatMap((check) =>
+    (check.insufficiencies || []).map((issue) => ({ check, issue })),
+  );
+  const insufficiencyDocumentIds = new Set(
+    issues.flatMap(({ issue }) => issue.replies.flatMap((reply) => reply.documents.map((document) => document.id))),
+  );
+  const otherCandidateDocuments = (caseData.candidate?.documents || []).filter(
+    (document) => !insufficiencyDocumentIds.has(document.id),
+  );
+
+  const createRequest = async () => {
+    if (!selectedCheck || !provided.trim() || !needed.trim()) {
+      setError('Enter both the information provided and what is needed.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await createVerificationInsufficiency(selectedCheck.id, provided, needed, token));
+      setProvided('');
+      setNeeded('');
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Could not create the insufficiency request.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reviewReply = async (
+    checkId: string,
+    insufficiencyId: string,
+    replyId: string,
+    decision: 'ACCEPT' | 'REJECT',
+  ) => {
+    setReviewingReplyId(replyId);
+    setError(null);
+    try {
+      onSaved(
+        await reviewVerificationInsufficiencyReply(
+          checkId,
+          insufficiencyId,
+          replyId,
+          decision,
+          reviewReasons[replyId] || '',
+          token,
+        ),
+      );
+      setReviewReasons((current) => ({ ...current, [replyId]: '' }));
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Could not review the client response.');
+    } finally {
+      setReviewingReplyId(null);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <MessageSquare size={15} className="text-[var(--primary)]" />
+            <h2 className="text-[14px] font-semibold">Insufficiency requests</h2>
+          </div>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
+            Select a verification check, tell the client what is missing, then review their response here.
+          </p>
+        </div>
+      </div>
+      {!readOnly && (
+        <div className="mt-4 grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+          <label className="block sm:col-span-2">
+            <span className="mb-1.5 block text-[12.5px] font-medium">Verification check</span>
+            <select
+              value={selectedCheckId}
+              onChange={(event) => setSelectedCheckId(event.target.value)}
+              disabled={saving || checks.length === 0}
+              className={inputClass}
+            >
+              {checks.length === 0 && <option value="">No checks available</option>}
+              {checks.map((check) => (
+                <option key={check.id} value={check.id}>
+                  {check.checkType?.label || check.type.replaceAll('_', ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+          <TextArea label="Information already provided" rows={2} value={provided} onChange={setProvided} disabled={saving} />
+          <TextArea label="What is needed from the client?" rows={2} value={needed} onChange={setNeeded} disabled={saving} />
+          <div className="sm:col-span-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => void createRequest()}
+              disabled={saving || !selectedCheck || selectedCheck.isLocked}
+              className="rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[11.5px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+            >
+              {saving ? 'Sending…' : 'Send request to client'}
+            </button>
+          </div>
+        </div>
+      )}
+      {otherCandidateDocuments.length > 0 && (
+        <div className="mt-4 border-t border-[var(--border)] pt-4">
+          <h3 className="text-[12px] font-semibold">Other candidate-submitted documents</h3>
+          <div className="mt-2 space-y-2">
+            {otherCandidateDocuments.map((document) => (
+              <a
+                key={document.id}
+                href={resolveFileUrl(document.fileUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] transition hover:bg-[var(--surface-muted)]"
+              >
+                <span className="min-w-0 truncate font-medium">{document.fileName}</span>
+                <span className="shrink-0 text-[10px] text-[var(--muted)]">
+                  {document.documentType.replaceAll('_', ' ')} · {document.verificationStatus.replaceAll('_', ' ')}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="mt-3 text-[12px] text-rose-700">{error}</p>}
+      <div className="mt-4 space-y-3 border-t border-[var(--border)] pt-4">
+        {!issues.length ? (
+          <p className="text-[11px] text-[var(--muted)]">No insufficiency requests have been recorded for this candidate.</p>
+        ) : (
+          [...issues].reverse().map(({ check, issue }) => (
+            <article key={issue.id} className="rounded-lg border border-[var(--border)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold">{check.checkType?.label || check.type.replaceAll('_', ' ')}</p>
+                  <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                    Requested by {issue.authorName} · {new Date(issue.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${issue.status === 'OPEN' ? 'bg-amber-500/10 text-amber-700' : 'bg-emerald-500/10 text-emerald-700'}`}
+                >
+                  {issue.status === 'OPEN' ? 'Open' : 'Resolved'}
+                </span>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap text-[11.5px] leading-5">
+                <strong>Provided:</strong> {issue.provided}
+              </p>
+              <p className="mt-2 whitespace-pre-wrap text-[11.5px] leading-5">
+                <strong>What is needed?</strong> {issue.needed}
+              </p>
+              {issue.status === 'RESOLVED' && issue.resolvedAt && (
+                <p className="mt-2 text-[10.5px] text-emerald-700">
+                  Resolved by {issue.resolvedByName || 'Verification team'} ·{' '}
+                  {new Date(issue.resolvedAt).toLocaleString()}
+                </p>
+              )}
+              {issue.replies.map((reply) => (
+                <div key={reply.id} className="mt-3 rounded-md bg-[var(--surface-muted)] p-3 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold">
+                      {reply.authorName} · {new Date(reply.createdAt).toLocaleString()}
+                    </p>
+                    <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[9px] font-semibold">
+                      {reply.reviewStatus.replaceAll('_', ' ')}
+                    </span>
+                  </div>
+                  {reply.message && <p className="mt-1 whitespace-pre-wrap leading-5">{reply.message}</p>}
+                  {reply.documents.map((document) => (
+                    <a
+                      key={document.id}
+                      href={resolveFileUrl(document.fileUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 block text-[var(--primary)] underline"
+                    >
+                      {document.fileName}
+                    </a>
+                  ))}
+                  {reply.reviewReason && (
+                    <p className="mt-2 whitespace-pre-wrap text-rose-700">
+                      Returned by {reply.reviewedByName || 'Verification team'}: {reply.reviewReason}
+                    </p>
+                  )}
+                  {issue.status === 'OPEN' &&
+                    reply.reviewStatus === 'PENDING_REVIEW' &&
+                    !readOnly &&
+                    !check.isLocked && (
+                    <div className="mt-3 border-t border-[var(--border)] pt-3">
+                      <TextArea
+                        label="Return note (required to reject)"
+                        rows={2}
+                        value={reviewReasons[reply.id] || ''}
+                        onChange={(value) =>
+                          setReviewReasons((current) => ({ ...current, [reply.id]: value }))
+                        }
+                        disabled={reviewingReplyId === reply.id}
+                      />
+                      <div className="mt-2 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void reviewReply(check.id, issue.id, reply.id, 'REJECT')}
+                          disabled={reviewingReplyId === reply.id || !reviewReasons[reply.id]?.trim()}
+                          className="rounded-lg border border-rose-500/30 px-3 py-1.5 text-[10px] font-semibold text-rose-700 disabled:opacity-50"
+                        >
+                          {reviewingReplyId === reply.id ? 'Saving…' : 'Return for correction'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void reviewReply(check.id, issue.id, reply.id, 'ACCEPT')}
+                          disabled={reviewingReplyId === reply.id}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50"
+                        >
+                          <CheckCircle2 size={12} />
+                          {reviewingReplyId === reply.id ? 'Saving…' : 'Approve and attach'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </article>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
 
 function VerificationEditor({
   check,
@@ -1102,8 +1395,7 @@ function VerificationEditor({
   const [error, setError] = useState<string | null>(null);
   const set = (key: string, value: string) => setData((current) => ({ ...current, [key]: value }));
   const text = (key: string) => String(data[key] || '');
-  const hasUnsavedChanges =
-    status !== savedStatus || JSON.stringify(data) !== JSON.stringify(savedData);
+  const hasUnsavedChanges = status !== savedStatus || JSON.stringify(data) !== JSON.stringify(savedData);
   const save = async () => {
     const mapUrl = text('googleMapsUrl').trim();
     if (['ADDRESS', 'ADDRESS_PHYSICAL'].includes(check.type) && mapUrl && !googleMapsHref(mapUrl)) {
@@ -1155,9 +1447,7 @@ function VerificationEditor({
   };
   const locked = readOnly || !!check.isLocked;
   const currentMode = text('modeOfVerification');
-  const modeOptions = verificationModes.filter(
-    (mode) => mode.isActive || mode.name === currentMode,
-  );
+  const modeOptions = verificationModes.filter((mode) => mode.isActive || mode.name === currentMode);
   const common = (
     <>
       <Field
@@ -1280,9 +1570,7 @@ function VerificationEditor({
         {(check.type === 'ADDRESS' || check.type === 'ADDRESS_PHYSICAL') && (
           <>
             <TextArea
-              label={
-                check.type === 'ADDRESS_PHYSICAL' ? 'Physical address visited' : 'Current address'
-              }
+              label={check.type === 'ADDRESS_PHYSICAL' ? 'Physical address visited' : 'Current address'}
               value={text('currentAddress')}
               onChange={(value) => set('currentAddress', value)}
               disabled={locked}
@@ -1374,18 +1662,9 @@ function VerificationEditor({
             candidateName={candidateName}
           />
         )}
-        {[
-          'GAP',
-          'REFERENCE',
-          'CV',
-          'SOCIAL_MEDIA',
-          'CIBIL',
-          'TWENTY_SIX_AS',
-          'POLICE',
-          'POLICE_RECORD',
-        ].includes(check.type) && (
-          <DynamicCheckFields type={check.type} data={data} set={set} disabled={locked} />
-        )}
+        {['GAP', 'REFERENCE', 'CV', 'SOCIAL_MEDIA', 'CIBIL', 'TWENTY_SIX_AS', 'POLICE', 'POLICE_RECORD'].includes(
+          check.type,
+        ) && <DynamicCheckFields type={check.type} data={data} set={set} disabled={locked} />}
         <div className="sm:col-span-2">
           <TextArea
             label="Remarks"
@@ -1401,6 +1680,7 @@ function VerificationEditor({
         token={token}
         onSaved={onSaved}
         readOnly={readOnly}
+        attachmentsCollapsedByDefault
       />
       <div className="mt-4 flex gap-2">
         <button
@@ -1540,7 +1820,10 @@ function RepeatableEntries({
           { key: 'source', label: 'Source' },
           { key: 'jobDescription', label: 'Job description' },
           { key: 'integrityIssues', label: 'Integrity issues' },
-          { key: 'exitFormalitiesCompleted', label: 'Exit formalities completed' },
+          {
+            key: 'exitFormalitiesCompleted',
+            label: 'Exit formalities completed',
+          },
           { key: 'registeredInMCA', label: 'Registered in MCA' },
           { key: 'listedOnline', label: 'Listed online' },
           { key: 'domainName', label: 'Domain name' },
@@ -1563,9 +1846,7 @@ function RepeatableEntries({
   const update = (index: number, key: string, value: string) =>
     setData({
       ...data,
-      entries: entries.map((entry, entryIndex) =>
-        entryIndex === index ? { ...entry, [key]: value } : entry,
-      ),
+      entries: entries.map((entry, entryIndex) => (entryIndex === index ? { ...entry, [key]: value } : entry)),
     });
   return (
     <div className="sm:col-span-2 space-y-4">

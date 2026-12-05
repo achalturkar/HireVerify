@@ -5,6 +5,7 @@ import type {
   CreateBGVCasePayload,
   VerificationCheck,
   VerificationCheckType,
+  VerificationInsufficiency,
   VerificationProvider,
   VerificationResult,
   VerificationStatus,
@@ -36,6 +37,17 @@ export interface CompanyVerificationMode {
   companyId: string;
   name: string;
   isActive: boolean;
+}
+export interface CompanyInsufficiency extends VerificationInsufficiency {
+  case: { id: string; caseNumber: string; status: BGVCaseStatus };
+  candidate: { id: string; fullName: string; candidateCode: string };
+  check: {
+    id: string;
+    type: VerificationType;
+    label: string;
+    status: VerificationStatus;
+    isLocked: boolean;
+  } | null;
 }
 
 async function request<T>(
@@ -159,6 +171,22 @@ export async function listVerifications(
     token,
   );
   return data.data;
+}
+export async function listCompanyInsufficiencies(
+  params: {
+    page: number;
+    limit?: number;
+    search?: string;
+    status?: 'OPEN' | 'RESOLVED' | 'ALL';
+    caseId?: string;
+  },
+  token: string | null,
+): Promise<{ items: CompanyInsufficiency[]; meta: PaginationMeta }> {
+  const data = await request<{ data: CompanyInsufficiency[]; meta: PaginationMeta }>(
+    `/bgv/verifications/insufficiencies${query(params)}`,
+    token,
+  );
+  return { items: data.data, meta: data.meta };
 }
 export async function listVerificationCheckTypes(
   token: string | null,
@@ -296,6 +324,49 @@ export async function updateVerificationResult(
     method: 'PATCH',
     body: JSON.stringify(payload),
   });
+  return data.data;
+}
+export async function createVerificationInsufficiency(
+  id: string,
+  provided: string,
+  needed: string,
+  token: string | null,
+): Promise<VerificationCheck> {
+  const data = await request<{ data: VerificationCheck }>(
+    `/bgv/verifications/${id}/insufficiencies`,
+    token,
+    { method: 'POST', body: JSON.stringify({ provided, needed }) },
+  );
+  return data.data;
+}
+export async function resolveVerificationInsufficiency(
+  id: string,
+  insufficiencyId: string,
+  token: string | null,
+): Promise<VerificationCheck> {
+  const data = await request<{ data: VerificationCheck }>(
+    `/bgv/verifications/${id}/insufficiencies/${insufficiencyId}/resolve`,
+    token,
+    { method: 'POST' },
+  );
+  return data.data;
+}
+export async function reviewVerificationInsufficiencyReply(
+  id: string,
+  insufficiencyId: string,
+  replyId: string,
+  decision: 'ACCEPT' | 'REJECT',
+  reason: string,
+  token: string | null,
+): Promise<VerificationCheck> {
+  const data = await request<{ data: VerificationCheck }>(
+    `/bgv/verifications/${id}/insufficiencies/${insufficiencyId}/replies/${replyId}/review`,
+    token,
+    {
+      method: 'POST',
+      body: JSON.stringify({ decision, reason }),
+    },
+  );
   return data.data;
 }
 export async function lockVerification(

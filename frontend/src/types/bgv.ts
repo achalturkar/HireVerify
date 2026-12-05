@@ -1,19 +1,7 @@
 export type BGVCaseStatus =
-  | 'DRAFT'
-  | 'INITIATED'
-  | 'CONSENT_PENDING'
-  | 'IN_PROGRESS'
-  | 'UNDER_REVIEW'
-  | 'COMPLETED'
-  | 'ON_HOLD'
-  | 'CANCELLED';
+  'DRAFT' | 'INITIATED' | 'CONSENT_PENDING' | 'IN_PROGRESS' | 'UNDER_REVIEW' | 'COMPLETED' | 'ON_HOLD' | 'CANCELLED';
 export type BGVOverallResult =
-  | 'PENDING'
-  | 'CLEAR'
-  | 'MINOR_DISCREPANCY'
-  | 'MAJOR_DISCREPANCY'
-  | 'UNABLE_TO_VERIFY'
-  | 'REQUIRES_REVIEW';
+  'PENDING' | 'CLEAR' | 'MINOR_DISCREPANCY' | 'MAJOR_DISCREPANCY' | 'UNABLE_TO_VERIFY' | 'REQUIRES_REVIEW';
 export type VerificationType = string;
 export type VerificationProvider = 'SUREPASS' | 'MANUAL' | 'INTERNAL';
 export type VerificationStatus =
@@ -37,6 +25,40 @@ export interface VerificationCheckType {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface VerificationDocumentSummary {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  documentType: string;
+  mimeType?: string | null;
+  uploadedAt: string;
+}
+
+export interface VerificationInsufficiencyReply {
+  id: string;
+  message: string;
+  authorName: string;
+  createdAt: string;
+  documents: VerificationDocumentSummary[];
+  reviewStatus: 'PENDING_REVIEW' | 'ACCEPTED' | 'REJECTED';
+  reviewReason: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
+export interface VerificationInsufficiency {
+  id: string;
+  provided: string;
+  needed: string;
+  authorName: string;
+  createdAt: string;
+  status: 'OPEN' | 'RESOLVED';
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  replies: VerificationInsufficiencyReply[];
+  documents: VerificationDocumentSummary[];
 }
 
 export interface VerificationCheck {
@@ -66,7 +88,13 @@ export interface VerificationCheck {
     mimeType?: string | null;
     uploadedAt: string;
   }[];
-  case?: { id: string; candidateId: string; caseNumber?: string; companyId?: string };
+  insufficiencies?: VerificationInsufficiency[];
+  case?: {
+    id: string;
+    candidateId: string;
+    caseNumber?: string;
+    companyId?: string;
+  };
 }
 
 export interface BGVCase {
@@ -97,6 +125,14 @@ export interface BGVCase {
     dateOfBirth?: string | null;
     currentAddress?: string | null;
     permanentAddress?: string | null;
+    documents?: {
+      id: string;
+      documentType: string;
+      fileName: string;
+      fileUrl: string;
+      verificationStatus: string;
+      uploadedAt: string;
+    }[];
   };
   client?: { id: string; name: string; clientCode: string };
   subclient?: { id: string; name: string; clientCode: string } | null;
@@ -108,6 +144,7 @@ export interface BGVCase {
   }[];
   verificationStatuses?: VerificationStatus[];
   reportVerificationStatus?: string;
+  openInsufficiencyCount?: number;
   consents?: {
     consentType: string;
     consentGiven: boolean;
@@ -122,6 +159,7 @@ export interface BGVCase {
     eventType: string;
     status?: string | null;
     message?: string | null;
+    metadata?: Record<string, unknown> | null;
     createdAt: string;
   }[];
   _count?: { checks: number };
@@ -134,5 +172,9 @@ export interface CreateBGVCasePayload {
   clientReference?: string;
   packageName?: string;
   remarks?: string;
-  checks?: { type: VerificationType; provider?: VerificationProvider; priority?: number }[];
+  checks?: {
+    type: VerificationType;
+    provider?: VerificationProvider;
+    priority?: number;
+  }[];
 }

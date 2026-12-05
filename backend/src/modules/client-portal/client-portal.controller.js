@@ -10,10 +10,18 @@ const clientService = require('../client/client.service');
 const caseService = require('../bgv-case/bgv-case.service');
 const { buildReport, getOverallVerificationStatus } = require('../bgv-case/bgv-report.generator');
 const candidatePortalService = require('../candidate-portal/candidate-portal.service');
+const verificationService = require('../verification/verification.service');
+const { buildInsufficiencyHistory } = require('../verification/insufficiency-history');
+const { buildClientPortalCheckDetails } = require('./client-portal-check-details');
 const { IDENTITY_FIELDS, normalizeConfig } = require('../client/candidate-intake-config');
 const { buildInvoicePdf } = require('../invoice/invoice.pdf');
 const invoiceService = require('../invoice/invoice.service');
 const clientAccessService = require('../client/client-access.service');
+
+const maskClientIdentity = (value) => {
+  if (typeof value !== 'string' || value.length <= 4) return value;
+  return `****${value.slice(-4)}`;
+};
 
 const SUBCLIENT_PORTAL_PERMISSIONS = [
   'clientportal.candidates.view',
@@ -42,7 +50,10 @@ const listSubclients = asyncHandler(async (req, res) => {
     parentClientId: req.user.clientId,
     companyId: req.user.companyId,
   });
-  return success(res, { message: 'Client subclients', data: items.map(subclientDto) });
+  return success(res, {
+    message: 'Client subclients',
+    data: items.map(subclientDto),
+  });
 });
 
 const createSubclient = asyncHandler(async (req, res) => {
@@ -52,7 +63,10 @@ const createSubclient = asyncHandler(async (req, res) => {
     payload: req.body,
     currentUser: req.user,
   });
-  return created(res, { message: 'Subclient created successfully.', data: subclientDto(item) });
+  return created(res, {
+    message: 'Subclient created successfully.',
+    data: subclientDto(item),
+  });
 });
 
 const updateSubclient = asyncHandler(async (req, res) => {
@@ -62,7 +76,10 @@ const updateSubclient = asyncHandler(async (req, res) => {
     companyId: req.user.companyId,
     payload: req.body,
   });
-  return success(res, { message: 'Subclient updated successfully.', data: subclientDto(item) });
+  return success(res, {
+    message: 'Subclient updated successfully.',
+    data: subclientDto(item),
+  });
 });
 
 const assertManagedSubclient = async (req) => {
@@ -121,7 +138,11 @@ const removeSubclientUser = asyncHandler(async (req, res) => {
 
 const getCandidateFormConfig = asyncHandler(async (req, res) => {
   const client = await prisma.client.findFirst({
-    where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
+    where: {
+      id: req.user.clientId,
+      companyId: req.user.companyId,
+      isDeleted: false,
+    },
     select: { candidateFormConfig: true },
   });
   if (!client) throw new NotFoundError('Client not found.');
@@ -140,7 +161,12 @@ const getNotifications = asyncHandler(async (req, res) => {
           where: { ...scope, isDeleted: false },
           orderBy: { createdAt: 'desc' },
           take: 10,
-          select: { id: true, candidateCode: true, fullName: true, createdAt: true },
+          select: {
+            id: true,
+            candidateCode: true,
+            fullName: true,
+            createdAt: true,
+          },
         })
       : [],
     req.permissions.has('clientportal.cases.view')
@@ -160,7 +186,11 @@ const getNotifications = asyncHandler(async (req, res) => {
       : [],
     req.permissions.has('clientportal.cases.view')
       ? prisma.bGVCase.findMany({
-          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          where: {
+            ...scope,
+            status: 'COMPLETED',
+            completedAt: { not: null },
+          },
           orderBy: { completedAt: 'desc' },
           take: 10,
           select: {
@@ -173,7 +203,11 @@ const getNotifications = asyncHandler(async (req, res) => {
       : [],
     req.permissions.has('clientportal.reports.view')
       ? prisma.bGVCase.findMany({
-          where: { ...scope, status: 'COMPLETED', completedAt: { not: null } },
+          where: {
+            ...scope,
+            status: 'COMPLETED',
+            completedAt: { not: null },
+          },
           orderBy: { completedAt: 'desc' },
           take: 10,
           select: {
@@ -273,7 +307,10 @@ const getNotifications = asyncHandler(async (req, res) => {
   ]
     .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))
     .slice(0, 20);
-  return success(res, { message: 'Client portal notifications', data: notifications });
+  return success(res, {
+    message: 'Client portal notifications',
+    data: notifications,
+  });
 });
 
 const getDashboard = asyncHandler(async (req, res) => {
@@ -283,8 +320,7 @@ const getDashboard = asyncHandler(async (req, res) => {
   const canViewReports = req.permissions.has('clientportal.reports.view');
   const canViewInvoices = req.permissions.has('clientportal.invoices.view');
   const canViewSubclients =
-    req.permissions.has('clientportal.subclients.view') ||
-    req.permissions.has('clientportal.subclients.manage');
+    req.permissions.has('clientportal.subclients.view') || req.permissions.has('clientportal.subclients.manage');
   const scope = { companyId: req.user.companyId, clientId: req.user.clientId };
   const period = req.query.period === 'yearly' ? 'yearly' : 'monthly';
   const requestedYear = Number(req.query.year);
@@ -302,6 +338,13 @@ const getDashboard = asyncHandler(async (req, res) => {
     candidateCount,
     caseCount,
     openCaseCount,
+    insufficiencyRequests,
+    candidateStatusGroups,
+    caseStatusGroups,
+    caseResultGroups,
+    checkStatusGroups,
+    checkResultGroups,
+    checkTypeStatusGroups,
     completedCaseCount,
     reportCount,
     invoiceCount,
@@ -317,14 +360,71 @@ const getDashboard = asyncHandler(async (req, res) => {
     invoiceRows,
   ] = await Promise.all([
     prisma.client.findFirst({
-      where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
+      where: {
+        id: req.user.clientId,
+        companyId: req.user.companyId,
+        isDeleted: false,
+      },
       select: { supportEmail: true, supportPhone: true },
     }),
     canViewCandidates ? prisma.candidate.count({ where: { ...scope, isDeleted: false } }) : null,
     canViewCases ? prisma.bGVCase.count({ where: scope }) : null,
     canViewCases
-      ? prisma.bGVCase.count({ where: { ...scope, status: { notIn: ['COMPLETED', 'CANCELLED'] } } })
+      ? prisma.bGVCase.count({
+          where: { ...scope, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+        })
       : null,
+    canViewCases
+      ? prisma.verificationEvent.findMany({
+          where: {
+            case: { is: scope },
+            metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' },
+          },
+          select: { caseId: true, metadata: true },
+        })
+      : [],
+    canViewCandidates
+      ? prisma.candidate.groupBy({
+          by: ['status'],
+          where: { ...scope, isDeleted: false },
+          _count: { _all: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.bGVCase.groupBy({
+          by: ['status'],
+          where: scope,
+          _count: { _all: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.bGVCase.groupBy({
+          by: ['overallResult'],
+          where: scope,
+          _count: { _all: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.verificationCheck.groupBy({
+          by: ['status'],
+          where: { case: { is: scope } },
+          _count: { _all: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.verificationCheck.groupBy({
+          by: ['result'],
+          where: { case: { is: scope } },
+          _count: { _all: true },
+        })
+      : [],
+    canViewCases
+      ? prisma.verificationCheck.groupBy({
+          by: ['type', 'status'],
+          where: { case: { is: scope } },
+          _count: { _all: true },
+        })
+      : [],
     canViewCases ? prisma.bGVCase.count({ where: { ...scope, status: 'COMPLETED' } }) : null,
     canViewReports ? prisma.bGVCase.count({ where: { ...scope, status: 'COMPLETED' } }) : null,
     canViewInvoices ? prisma.invoice.count({ where: invoiceWhere }) : null,
@@ -339,7 +439,11 @@ const getDashboard = asyncHandler(async (req, res) => {
       : null,
     canViewCandidates
       ? prisma.candidate.findMany({
-          where: { ...scope, isDeleted: false, createdAt: { gte: trendStart, lt: trendEnd } },
+          where: {
+            ...scope,
+            isDeleted: false,
+            createdAt: { gte: trendStart, lt: trendEnd },
+          },
           select: { createdAt: true },
         })
       : [],
@@ -351,7 +455,11 @@ const getDashboard = asyncHandler(async (req, res) => {
       : [],
     canViewReports
       ? prisma.bGVCase.findMany({
-          where: { ...scope, status: 'COMPLETED', completedAt: { gte: trendStart, lt: trendEnd } },
+          where: {
+            ...scope,
+            status: 'COMPLETED',
+            completedAt: { gte: trendStart, lt: trendEnd },
+          },
           select: { completedAt: true },
         })
       : [],
@@ -360,7 +468,12 @@ const getDashboard = asyncHandler(async (req, res) => {
           where: { ...scope, isDeleted: false },
           orderBy: { createdAt: 'desc' },
           take: 10,
-          select: { id: true, candidateCode: true, fullName: true, createdAt: true },
+          select: {
+            id: true,
+            candidateCode: true,
+            fullName: true,
+            createdAt: true,
+          },
         })
       : [],
     canViewCases
@@ -463,11 +576,26 @@ const getDashboard = asyncHandler(async (req, res) => {
         })
       : [],
   ]);
+  const openInsufficiencyCountsByCaseId = new Map();
+  insufficiencyRequests.forEach((event) => {
+    if (event.metadata?.state === 'RESOLVED') return;
+    openInsufficiencyCountsByCaseId.set(
+      event.caseId,
+      (openInsufficiencyCountsByCaseId.get(event.caseId) || 0) + 1,
+    );
+  });
+  const casesWithOpenInsufficiencies = openInsufficiencyCountsByCaseId.size;
+  const checkTypesByName = new Map();
+  checkTypeStatusGroups.forEach((group) => {
+    const checkType =
+      checkTypesByName.get(group.type) || { type: group.type, total: 0, statuses: [] };
+    checkType.total += group._count._all;
+    checkType.statuses.push({ status: group.status, count: group._count._all });
+    checkTypesByName.set(group.type, checkType);
+  });
   const months = Array.from({ length: bucketCount }, (_, index) => {
     const date =
-      period === 'monthly'
-        ? new Date(Date.UTC(selectedYear, index, 1))
-        : new Date(Date.UTC(firstYear + index, 0, 1));
+      period === 'monthly' ? new Date(Date.UTC(selectedYear, index, 1)) : new Date(Date.UTC(firstYear + index, 0, 1));
     return {
       key:
         period === 'monthly'
@@ -475,7 +603,10 @@ const getDashboard = asyncHandler(async (req, res) => {
           : String(date.getUTCFullYear()),
       month:
         period === 'monthly'
-          ? date.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })
+          ? date.toLocaleDateString('en-IN', {
+              month: 'short',
+              timeZone: 'UTC',
+            })
           : String(date.getUTCFullYear()),
       candidates: 0,
       cases: 0,
@@ -650,10 +781,34 @@ const getDashboard = asyncHandler(async (req, res) => {
         candidates: candidateCount,
         cases: caseCount,
         openCases: openCaseCount,
+        casesWithOpenInsufficiencies: canViewCases ? casesWithOpenInsufficiencies : null,
         completedCases: completedCaseCount,
         reports: reportCount,
         invoices: invoiceCount,
         subclients: subclientCount,
+      },
+      analytics: {
+        candidateStatusBreakdown: candidateStatusGroups.map((group) => ({
+          status: group.status,
+          count: group._count._all,
+        })),
+        caseStatusBreakdown: caseStatusGroups.map((group) => ({
+          status: group.status,
+          count: group._count._all,
+        })),
+        caseResultBreakdown: caseResultGroups.map((group) => ({
+          result: group.overallResult,
+          count: group._count._all,
+        })),
+        checkStatusBreakdown: checkStatusGroups.map((group) => ({
+          status: group.status,
+          count: group._count._all,
+        })),
+        checkResultBreakdown: checkResultGroups.map((group) => ({
+          result: group.result,
+          count: group._count._all,
+        })),
+        checksByType: [...checkTypesByName.values()],
       },
       monthlyActivity:
         canViewCandidates || canViewCases || canViewReports || canViewInvoices
@@ -670,14 +825,14 @@ const getDashboard = asyncHandler(async (req, res) => {
       invoiceAnalytics: canViewInvoices ? [...financialTotals.values()] : [],
       notifications: notifications.slice(0, 20),
       recentCandidates,
-      recentCases,
+      recentCases: recentCases.map((item) => ({
+        ...item,
+        openInsufficiencyCount: openInsufficiencyCountsByCaseId.get(item.id) || 0,
+      })),
       recentReports,
       recentInvoices: canViewInvoices
         ? recentInvoices.map((invoice) => {
-            const amountPaid = invoice.payments.reduce(
-              (sum, payment) => sum + Number(payment.amount),
-              0,
-            );
+            const amountPaid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
             const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
             const overdue =
               ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) &&
@@ -697,7 +852,7 @@ const getDashboard = asyncHandler(async (req, res) => {
   });
 });
 
-const candidateSummary = (candidate) => ({
+const candidateSummary = (candidate, includeInsufficiencyCount = false) => ({
   id: candidate.id,
   candidateCode: candidate.candidateCode,
   fullName: candidate.fullName,
@@ -709,6 +864,9 @@ const candidateSummary = (candidate) => ({
   status: candidate.status,
   detailsSubmitted: candidate.intakeProgress?.pendingCount === 0,
   createdAt: candidate.createdAt,
+  ...(includeInsufficiencyCount
+    ? { openInsufficiencyCount: candidate.openInsufficiencyCount ?? 0 }
+    : {}),
   subclient: candidate.subclient
     ? {
         id: candidate.subclient.id,
@@ -720,6 +878,7 @@ const candidateSummary = (candidate) => ({
 
 const listCandidates = asyncHandler(async (req, res) => {
   const pagination = parsePagination(req.query);
+  const canViewCases = req.permissions.has('clientportal.cases.view');
   const { items, total } = await candidateService.list({
     companyId: req.user.companyId,
     query: {
@@ -736,7 +895,7 @@ const listCandidates = asyncHandler(async (req, res) => {
   });
   return success(res, {
     message: 'Client candidates',
-    data: items.map(candidateSummary),
+    data: items.map((candidate) => candidateSummary(candidate, canViewCases)),
     meta: buildMeta({ page: pagination.page, limit: pagination.limit, total }),
   });
 });
@@ -747,7 +906,10 @@ const createCandidate = asyncHandler(async (req, res) => {
     currentUser: req.user,
     payload: { ...req.body, clientId: req.user.clientId },
   });
-  return created(res, { message: 'Candidate created.', data: candidateSummary(data) });
+  return created(res, {
+    message: 'Candidate created.',
+    data: candidateSummary(data),
+  });
 });
 
 const updateCandidate = asyncHandler(async (req, res) => {
@@ -758,19 +920,22 @@ const updateCandidate = asyncHandler(async (req, res) => {
       companyId: req.user.companyId,
       isDeleted: false,
     },
-    select: { id: true, status: true, bgvCases: { select: { id: true }, take: 1 } },
+    select: {
+      id: true,
+      status: true,
+      bgvCases: { select: { id: true }, take: 1 },
+    },
   });
   if (!existing) throw new NotFoundError('Candidate not found.');
-  if (
-    existing.bgvCases.length > 0 ||
-    ['COMPLETED', 'VERIFICATION_IN_PROGRESS'].includes(existing.status)
-  ) {
-    throw new ConflictError(
-      'Candidate details cannot be changed after verification has started or completed.',
-    );
+  if (existing.bgvCases.length > 0 || ['COMPLETED', 'VERIFICATION_IN_PROGRESS'].includes(existing.status)) {
+    throw new ConflictError('Candidate details cannot be changed after verification has started or completed.');
   }
   const client = await prisma.client.findFirst({
-    where: { id: req.user.clientId, companyId: req.user.companyId, isDeleted: false },
+    where: {
+      id: req.user.clientId,
+      companyId: req.user.companyId,
+      isDeleted: false,
+    },
     select: { candidateFormConfig: true },
   });
   const intakeConfig = normalizeConfig(client?.candidateFormConfig);
@@ -785,7 +950,10 @@ const updateCandidate = asyncHandler(async (req, res) => {
     currentUser: req.user,
     payload: req.body,
   });
-  return success(res, { message: 'Candidate updated.', data: candidateSummary(data) });
+  return success(res, {
+    message: 'Candidate updated.',
+    data: candidateSummary(data),
+  });
 });
 
 const getCandidate = asyncHandler(async (req, res) => {
@@ -858,7 +1026,12 @@ const getCandidate = asyncHandler(async (req, res) => {
       },
       consents: {
         where: { consentType: 'BGV_CONSENT' },
-        select: { consentType: true, consentGiven: true, revokedAt: true, createdAt: true },
+        select: {
+          consentType: true,
+          consentGiven: true,
+          revokedAt: true,
+          createdAt: true,
+        },
       },
       bgvCases: {
         orderBy: { createdAt: 'desc' },
@@ -874,7 +1047,14 @@ const getCandidate = asyncHandler(async (req, res) => {
         },
       },
       client: { select: { candidateFormConfig: true } },
-      subclient: { select: { id: true, name: true, clientCode: true, candidateFormConfig: true } },
+      subclient: {
+        select: {
+          id: true,
+          name: true,
+          clientCode: true,
+          candidateFormConfig: true,
+        },
+      },
     },
   });
   if (!candidate) throw new NotFoundError('Candidate not found.');
@@ -891,7 +1071,9 @@ const getCandidate = asyncHandler(async (req, res) => {
       ...candidateData,
       bgvCases,
       intakeProgress,
-      client: { candidateFormConfig: normalizeConfig(candidate.client?.candidateFormConfig) },
+      client: {
+        candidateFormConfig: normalizeConfig(candidate.client?.candidateFormConfig),
+      },
       subclient: candidate.subclient
         ? {
             id: candidate.subclient.id,
@@ -927,9 +1109,7 @@ const inviteCandidate = asyncHandler(async (req, res) => {
     url: invitation.url,
   };
   return success(res, {
-    message: data.emailSent
-      ? 'Candidate invitation sent.'
-      : 'Invitation could not be delivered by email.',
+    message: data.emailSent ? 'Candidate invitation sent.' : 'Invitation could not be delivered by email.',
     data,
   });
 });
@@ -990,7 +1170,9 @@ const listCases = asyncHandler(async (req, res) => {
           createdAt: {
             ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
             ...(req.query.dateTo
-              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              ? {
+                  lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`),
+                }
               : {}),
           },
         }
@@ -999,11 +1181,31 @@ const listCases = asyncHandler(async (req, res) => {
       ? {
           OR: [
             { caseNumber: { contains: search, mode: 'insensitive' } },
-            { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
+            {
+              candidate: {
+                fullName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                firstName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                middleName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                lastName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                candidateCode: { contains: search, mode: 'insensitive' },
+              },
+            },
           ],
         }
       : {}),
@@ -1023,7 +1225,19 @@ const listCases = asyncHandler(async (req, res) => {
         completedAt: true,
         createdAt: true,
         updatedAt: true,
-        checks: { select: { type: true, status: true, checkType: { select: { label: true } } } },
+        checks: {
+          select: {
+            type: true,
+            status: true,
+            checkType: { select: { label: true } },
+            events: {
+              where: {
+                metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' },
+              },
+              select: { metadata: true },
+            },
+          },
+        },
         candidate: {
           select: {
             fullName: true,
@@ -1041,6 +1255,12 @@ const listCases = asyncHandler(async (req, res) => {
     message: 'Client cases',
     data: items.map(({ checks, ...item }) => ({
       ...item,
+      openInsufficiencyCount: checks.reduce(
+        (count, check) =>
+          count +
+          (check.events || []).filter((event) => event.metadata?.state !== 'RESOLVED').length,
+        0,
+      ),
       verificationStatuses: checks.map((check) => check.status),
       verificationChecks: checks.map((check) => ({
         type: check.type,
@@ -1070,7 +1290,9 @@ const listReports = asyncHandler(async (req, res) => {
           completedAt: {
             ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
             ...(req.query.dateTo
-              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              ? {
+                  lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`),
+                }
               : {}),
           },
         }
@@ -1079,11 +1301,31 @@ const listReports = asyncHandler(async (req, res) => {
       ? {
           OR: [
             { caseNumber: { contains: search, mode: 'insensitive' } },
-            { candidate: { fullName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { firstName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { middleName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { lastName: { contains: search, mode: 'insensitive' } } },
-            { candidate: { candidateCode: { contains: search, mode: 'insensitive' } } },
+            {
+              candidate: {
+                fullName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                firstName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                middleName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                lastName: { contains: search, mode: 'insensitive' },
+              },
+            },
+            {
+              candidate: {
+                candidateCode: { contains: search, mode: 'insensitive' },
+              },
+            },
           ],
         }
       : {}),
@@ -1134,17 +1376,31 @@ const listReports = asyncHandler(async (req, res) => {
 });
 
 const getCase = asyncHandler(async (req, res) => {
-  const item = await caseService.getById({ id: req.params.id, companyId: req.user.companyId });
+  const item = await caseService.getById({
+    id: req.params.id,
+    companyId: req.user.companyId,
+  });
   if (item.clientId !== req.user.clientId) throw new NotFoundError('BGV case not found.');
   const data = {
     id: item.id,
     caseNumber: item.caseNumber,
     status: item.status,
     overallResult: item.overallResult,
+    remarks: item.remarks,
     initiatedAt: item.initiatedAt,
     completedAt: item.completedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
+    statusEvents: (item.events || [])
+      .filter((event) => event.eventType === 'STATUS_CHANGED')
+      .map((event) => ({
+        eventType: event.eventType,
+        metadata: {
+          from: event.metadata?.from,
+          to: event.metadata?.to,
+        },
+        createdAt: event.createdAt,
+      })),
     candidate: item.candidate
       ? {
           id: item.candidate.id,
@@ -1155,6 +1411,27 @@ const getCase = asyncHandler(async (req, res) => {
           lastName: item.candidate.lastName,
           email: item.candidate.email,
           phone: item.candidate.phone,
+          gender: item.candidate.gender,
+          dateOfBirth: item.candidate.dateOfBirth,
+          fatherName: item.candidate.fatherName,
+          motherName: item.candidate.motherName,
+          maritalStatus: item.candidate.maritalStatus,
+          spouseName: item.candidate.spouseName,
+          childrenCount: item.candidate.childrenCount,
+          employeeId: item.candidate.employeeId,
+          currentEmployer: item.candidate.currentEmployer,
+          employeeDesignation: item.candidate.employeeDesignation,
+          joiningDate: item.candidate.joiningDate,
+          highestQualification: item.candidate.highestQualification,
+          courseName: item.candidate.courseName,
+          institutionName: item.candidate.institutionName,
+          universityName: item.candidate.universityName,
+          yearOfPassing: item.candidate.yearOfPassing,
+          currentAddress: item.candidate.currentAddress,
+          permanentAddress: item.candidate.permanentAddress,
+          aadhaarNumber: maskClientIdentity(item.candidate.aadhaarNumber),
+          panNumber: maskClientIdentity(item.candidate.panNumber),
+          uanNumber: maskClientIdentity(item.candidate.uanNumber),
         }
       : null,
     checks: (item.checks || []).map((check) => ({
@@ -1165,14 +1442,62 @@ const getCase = asyncHandler(async (req, res) => {
       result: check.result,
       startedAt: check.startedAt,
       completedAt: check.completedAt,
-      remarks: check.remarks,
+      remarks:
+        (typeof check.remarks === 'string' && check.remarks.trim()) ||
+        (typeof check.resultData?.remarks === 'string' && check.resultData.remarks.trim()) ||
+        null,
+      details: buildClientPortalCheckDetails(check.type, check.resultData),
+      documents: (check.documents || []).map((document) => ({
+        id: document.id,
+        fileName: document.fileName,
+        fileUrl: document.fileUrl,
+        mimeType: document.mimeType,
+        uploadedAt: document.uploadedAt,
+      })),
+      insufficiencies: buildInsufficiencyHistory(
+        (item.events || []).filter((event) => event.verificationId === check.id),
+        [
+          ...(check.documents || []),
+          ...(item.candidate?.documents || []).filter((document) => !document.verificationId),
+        ],
+      ),
     })),
   };
   return success(res, { message: 'Client BGV case', data });
 });
 
+const replyToInsufficiency = asyncHandler(async (req, res) => {
+  const files = (req.files || []).map((file) => ({
+    fileName: file.originalname,
+    fileUrl: `/uploads/candidate-documents/${req.params.verificationId}/${file.filename}`,
+    mimeType: file.mimetype,
+    fileSize: file.size,
+  }));
+  const user = req.user;
+  const authorName =
+    [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ') ||
+    user.name ||
+    user.email ||
+    'Client user';
+  await verificationService.replyToInsufficiency({
+    id: req.params.verificationId,
+    caseId: req.params.caseId,
+    companyId: user.companyId,
+    clientId: user.clientId,
+    insufficiencyId: req.params.eventId,
+    message: req.body.message || '',
+    files,
+    authorName,
+    userId: user.id,
+  });
+  return success(res, { message: 'Your response was sent.' });
+});
+
 const downloadReport = asyncHandler(async (req, res) => {
-  const item = await caseService.getById({ id: req.params.id, companyId: req.user.companyId });
+  const item = await caseService.getById({
+    id: req.params.id,
+    companyId: req.user.companyId,
+  });
   if (item.clientId !== req.user.clientId) throw new NotFoundError('Report not found.');
   if (item.status !== 'COMPLETED') throw new BadRequestError('This report is not ready yet.');
 
@@ -1221,7 +1546,9 @@ const listInvoices = asyncHandler(async (req, res) => {
           invoiceDate: {
             ...(req.query.dateFrom ? { gte: new Date(req.query.dateFrom) } : {}),
             ...(req.query.dateTo
-              ? { lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`) }
+              ? {
+                  lte: new Date(`${req.query.dateTo.slice(0, 10)}T23:59:59.999Z`),
+                }
               : {}),
           },
         }
@@ -1238,9 +1565,7 @@ const listInvoices = asyncHandler(async (req, res) => {
   const [invoices, total] = await Promise.all([
     prisma.invoice.findMany({
       where,
-      ...(!req.query.status || req.query.status !== 'OVERDUE'
-        ? { skip: pagination.skip, take: pagination.limit }
-        : {}),
+      ...(!req.query.status || req.query.status !== 'OVERDUE' ? { skip: pagination.skip, take: pagination.limit } : {}),
       orderBy: [{ invoiceDate: 'desc' }, { createdAt: 'desc' }],
       select: {
         id: true,
@@ -1268,9 +1593,7 @@ const listInvoices = asyncHandler(async (req, res) => {
       const amountPaid = invoice.payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
       const balanceDue = Math.max(0, Number(invoice.total) - amountPaid);
       const status =
-        ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) &&
-        balanceDue > 0 &&
-        invoice.dueDate < today
+        ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status) && balanceDue > 0 && invoice.dueDate < today
           ? 'OVERDUE'
           : invoice.status;
       return {
@@ -1299,7 +1622,11 @@ const listInvoices = asyncHandler(async (req, res) => {
   return success(res, {
     message: 'Client invoices',
     data: items,
-    meta: buildMeta({ page: pagination.page, limit: pagination.limit, total: resultTotal }),
+    meta: buildMeta({
+      page: pagination.page,
+      limit: pagination.limit,
+      total: resultTotal,
+    }),
   });
 });
 
@@ -1340,6 +1667,7 @@ module.exports = {
   updateCandidatePortalAccess,
   listCases,
   getCase,
+  replyToInsufficiency,
   listReports,
   downloadReport,
   listInvoices,

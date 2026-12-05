@@ -8,6 +8,7 @@ import {
   Bell,
   Building2,
   CheckCheck,
+  ChevronLeft,
   FileCheck2,
   FileText,
   KeyRound,
@@ -65,14 +66,16 @@ function Brand({
   src,
   name,
   fallback,
+  collapsed = false,
 }: {
   src: string | null | undefined;
   name: string;
   fallback: ReactNode;
+  collapsed?: boolean;
 }) {
   const logoUrl = resolveLogoUrl(src);
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-2.5'}`}>
       {logoUrl ? (
         <Image
           src={logoUrl}
@@ -87,7 +90,9 @@ function Brand({
           {fallback}
         </span>
       )}
-      <span className="truncate text-[12px] font-semibold text-[var(--foreground)]">{name}</span>
+      {!collapsed && (
+        <span className="truncate text-[12px] font-semibold text-[var(--foreground)]">{name}</span>
+      )}
     </div>
   );
 }
@@ -97,6 +102,7 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const isCompanyAdmin = user?.role.isCompanyAdmin ?? false;
   const [availableClients, setAvailableClients] = useState<Client[]>([]);
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
@@ -279,67 +285,71 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
     );
 
   const sidebar = (
-    <div className="flex h-full flex-col bg-[var(--surface)]">
-      <div className="shrink-0 space-y-3 border-b border-[var(--border)] px-4 py-4">
+    <div className="client-portal-sidebar flex h-full flex-col bg-gradient-to-b from-blue-50 via-cyan-50 to-emerald-50 dark:from-[#0B0F26] dark:via-[#10243A] dark:to-[#0B302D]">
+      <div className={`client-portal-sidebar-header shrink-0 space-y-3 border-b border-blue-100/80 py-4 dark:border-white/[0.08] ${sidebarCollapsed ? 'px-2' : 'px-4'}`}>
         <Brand
           src={company?.logoUrl}
           name={company?.name || 'Verification provider'}
           fallback={<Building2 size={17} />}
+          collapsed={sidebarCollapsed}
         />
-        <div className="flex items-center gap-2 pl-1">
-          <span className="h-px flex-1 bg-[var(--border)]" />
-          <span className="text-[9px] font-semibold uppercase tracking-[0.13em] text-[var(--muted)]">
+        {!sidebarCollapsed && <div className="flex items-center gap-2 pl-1">
+          <span className="client-portal-sidebar-divider h-px flex-1 bg-blue-200/80 dark:bg-slate-700" />
+          <span className="client-portal-sidebar-label text-[9px] font-semibold uppercase tracking-[0.13em] text-slate-500 dark:text-slate-400">
             Client workspace
           </span>
-          <span className="h-px flex-1 bg-[var(--border)]" />
-        </div>
+          <span className="client-portal-sidebar-divider h-px flex-1 bg-blue-200/80 dark:bg-slate-700" />
+        </div>}
         <Brand
           src={client?.logoUrl}
           name={client?.name || 'Client'}
           fallback={<Building2 size={17} />}
+          collapsed={sidebarCollapsed}
         />
       </div>
       <nav
         aria-label="Client portal navigation"
-        className="min-h-0 flex-1 space-y-1 overflow-y-auto p-3"
+        className={`min-h-0 flex-1 space-y-1 overflow-y-auto ${sidebarCollapsed ? 'p-2' : 'p-3'}`}
       >
-        <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+        {!sidebarCollapsed && <p className="client-portal-sidebar-label px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
           Workspace
-        </p>
+        </p>}
         {links.map(({ id, label, icon: Icon }) => (
           <Link
             key={id}
             href={id === 'dashboard' ? '/client-portal' : `/client-portal/${id}`}
             onClick={() => setMobileOpen(false)}
             aria-current={section === id ? 'page' : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors ${section === id ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'}`}
+            title={sidebarCollapsed ? label : undefined}
+            className={`client-portal-sidebar-link flex items-center rounded-lg py-2.5 text-[13px] font-medium transition-colors ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} ${section === id ? 'bg-gradient-to-r from-blue-100 to-emerald-100 text-blue-800 ring-1 ring-blue-200/70 dark:from-blue-500/20 dark:to-emerald-500/20 dark:text-blue-200 dark:ring-white/10' : 'text-slate-600 hover:bg-white/70 hover:text-blue-800 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-blue-200'}`}
           >
             <Icon size={17} />
-            <span className="flex-1">{label}</span>
-            {section === id && <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />}
+            {!sidebarCollapsed && <span className="flex-1">{label}</span>}
+            {section === id && !sidebarCollapsed && <span className="client-portal-sidebar-active-dot h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />}
           </Link>
         ))}
-        <p className="px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+        {!sidebarCollapsed && <p className="client-portal-sidebar-label px-3 pb-1 pt-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
           Account
-        </p>
+        </p>}
         <Link
           href="/client-portal/account"
           onClick={() => setMobileOpen(false)}
           aria-current={section === 'account' ? 'page' : undefined}
-          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors ${section === 'account' ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'}`}
+          title={sidebarCollapsed ? 'Account settings' : undefined}
+          className={`client-portal-sidebar-link flex items-center rounded-lg py-2.5 text-[13px] font-medium transition-colors ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} ${section === 'account' ? 'bg-gradient-to-r from-blue-100 to-emerald-100 text-blue-800 ring-1 ring-blue-200/70 dark:from-blue-500/20 dark:to-emerald-500/20 dark:text-blue-200 dark:ring-white/10' : 'text-slate-600 hover:bg-white/70 hover:text-blue-800 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-blue-200'}`}
         >
           <KeyRound size={17} />
-          <span className="flex-1">Account settings</span>
-          {section === 'account' && (
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
+          {!sidebarCollapsed && <span className="flex-1">Account settings</span>}
+          {section === 'account' && !sidebarCollapsed && (
+            <span className="client-portal-sidebar-active-dot h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
         </Link>
       </nav>
-      <div className="shrink-0 border-t border-[var(--border)] px-4 py-3">
-        {(client?.supportEmail || client?.supportPhone) && (
+      <div className={`client-portal-sidebar-footer shrink-0 border-t border-blue-100/80 py-3 dark:border-white/[0.08] ${sidebarCollapsed ? 'px-2' : 'px-4'}`}>
+        {!sidebarCollapsed && (client?.supportEmail || client?.supportPhone) && (
           <section
             aria-label="Candidate support contacts"
-            className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3"
+            className="client-portal-sidebar-support mb-3 rounded-xl border border-blue-100 bg-white/70 p-3 dark:border-white/[0.08] dark:bg-white/[0.04]"
           >
             <h2 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
               Support contacts
@@ -366,22 +376,22 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
             </div>
           </section>
         )}
-        <div className="truncate text-[11px] font-semibold text-[var(--foreground)]">
+        {!sidebarCollapsed && <div className="truncate text-[11px] font-semibold text-[var(--foreground)]">
           {user ? `${user.firstName} ${user.lastName}`.trim() || user.email : 'Client account'}
-        </div>
-        <div className="mt-1 truncate text-[10px] text-[var(--muted)]">
+        </div>}
+        {!sidebarCollapsed && <div className="mt-1 truncate text-[10px] text-[var(--muted)]">
           {client?.industry || client?.clientCode || 'Client account'}
-        </div>
-        <div className="mt-3 flex items-center gap-2 border-t border-[var(--border)] pt-3">
+        </div>}
+        <div className={`flex items-center gap-2 border-t border-[var(--border)] pt-3 ${sidebarCollapsed ? 'justify-center' : 'mt-3'}`}>
           <span
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/15"
             title="HireVerify"
           >
             <BrandMark size={16} />
           </span>
-          <span className="text-[12px] font-semibold tracking-tight text-[var(--foreground)]">
+          {!sidebarCollapsed && <span className="text-[12px] font-semibold tracking-tight text-[var(--foreground)]">
             HireVerify
-          </span>
+          </span>}
         </div>
       </div>
     </div>
@@ -394,7 +404,7 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
         { '--primary': primaryColor, '--primary-foreground': primaryForeground } as CSSProperties
       }
     >
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-[var(--border)] md:block">
+      <aside className={`sticky top-0 hidden h-screen shrink-0 border-r border-[var(--border)] transition-[width] duration-200 md:block ${sidebarCollapsed ? 'w-16' : 'w-64'}`}>
         {sidebar}
       </aside>
       {mobileOpen && (
@@ -420,6 +430,18 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
       )}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)]/90 px-4 backdrop-blur md:px-6">
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden rounded-md p-1.5 text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] md:inline-flex"
+          >
+            <ChevronLeft
+              size={20}
+              className={`transition-transform duration-200 ${sidebarCollapsed ? 'rotate-180' : ''}`}
+            />
+          </button>
           <button
             type="button"
             onClick={() => setMobileOpen(true)}

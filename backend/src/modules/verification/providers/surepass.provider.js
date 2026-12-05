@@ -1,7 +1,7 @@
 'use strict';
 
 const config = require('../../../config');
-const { BadRequestError, UnprocessableEntityError } = require('../../../utils/errors');
+const { AppError, BadRequestError, UnprocessableEntityError } = require('../../../utils/errors');
 
 const normalizeResponse = (payload) => {
   const data = payload?.data || payload?.result || payload || {};
@@ -190,6 +190,15 @@ const verifyCheck = async ({ type, inputData, apiVersion = 'v1' }) => {
     body: JSON.stringify(requestData),
   });
   const body = await response.json().catch(() => null);
+  if (
+    type === 'UAN' &&
+    (response.status >= 500 || Number(body?.status_code) >= 500)
+  ) {
+    throw new AppError(
+      'Surepass UAN verification is temporarily unavailable. Please try again later.',
+      502,
+    );
+  }
   if (!response.ok) {
     if (type === 'UAN' && body && typeof body === 'object' && body.message_code) {
       return uanResult(body);

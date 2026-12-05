@@ -5,6 +5,12 @@ const { success, created } = require('../../utils/response');
 const { writeAudit } = require('../../utils/audit');
 const service = require('./verification.service');
 
+const userDisplayName = (user, fallback) =>
+  [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ') ||
+  user.name ||
+  user.email ||
+  fallback;
+
 const list = asyncHandler(async (req, res) =>
   success(res, {
     message: 'Verification checks',
@@ -18,6 +24,21 @@ const list = asyncHandler(async (req, res) =>
     ).items,
   }),
 );
+const listInsufficiencies = asyncHandler(async (req, res) => {
+  const result = await service.listInsufficiencies({
+    companyId: req.user.companyId,
+    page: Number(req.query.page) || 1,
+    limit: Number(req.query.limit) || 20,
+    search: req.query.search,
+    caseId: req.query.caseId,
+    status: req.query.status || 'OPEN',
+  });
+  return success(res, {
+    message: 'Company insufficiency requests',
+    data: result.items,
+    meta: result.meta,
+  });
+});
 const get = asyncHandler(async (req, res) =>
   success(res, {
     message: 'Verification check',
@@ -144,8 +165,52 @@ const deleteDocument = asyncHandler(async (req, res) =>
     }),
   }),
 );
+const createInsufficiency = asyncHandler(async (req, res) =>
+  created(res, {
+    message: 'Insufficiency request created.',
+    data: await service.createInsufficiency({
+      id: req.params.id,
+      companyId: req.user.companyId,
+      provided: req.body.provided,
+      needed: req.body.needed,
+      authorName: userDisplayName(req.user, 'Verification team'),
+      userId: req.user.id,
+    }),
+  }),
+);
+const resolveInsufficiency = asyncHandler(async (req, res) =>
+  success(res, {
+    message: 'Insufficiency request resolved.',
+    data: await service.resolveInsufficiency({
+      id: req.params.id,
+      companyId: req.user.companyId,
+      insufficiencyId: req.params.eventId,
+      authorName: userDisplayName(req.user, 'Verification team'),
+      userId: req.user.id,
+    }),
+  }),
+);
+const reviewInsufficiencyReply = asyncHandler(async (req, res) =>
+  success(res, {
+    message:
+      req.body.decision === 'ACCEPT'
+        ? 'Client documents were approved and attached to the verification.'
+        : 'Client response was returned for correction.',
+    data: await service.reviewInsufficiencyReply({
+      id: req.params.id,
+      companyId: req.user.companyId,
+      insufficiencyId: req.params.eventId,
+      replyId: req.params.replyId,
+      decision: req.body.decision,
+      reason: req.body.reason,
+      authorName: userDisplayName(req.user, 'Verification team'),
+      userId: req.user.id,
+    }),
+  }),
+);
 module.exports = {
   list,
+  listInsufficiencies,
   get,
   create,
   update,
@@ -158,4 +223,7 @@ module.exports = {
   lock,
   uploadDocument,
   deleteDocument,
+  createInsufficiency,
+  resolveInsufficiency,
+  reviewInsufficiencyReply,
 };

@@ -369,6 +369,10 @@ export interface Client {
   reportShowCompanyBranding: boolean;
   reportShowClientBranding: boolean;
   reportAttachmentsPerPage: 1 | 2;
+  dailyStatusDigestEnabled: boolean;
+  dailyStatusDigestTime: string;
+  dailyStatusDigestTimezone: string;
+  dailyStatusDigestLastSentAt: string | null;
   candidateFormConfig: CandidateFormConfig;
   serviceRates?: { checkType: string; rate: number }[];
   packageRate?: number | null;
@@ -451,6 +455,9 @@ export interface UpdateClientPayload {
   reportShowCompanyBranding?: boolean;
   reportShowClientBranding?: boolean;
   reportAttachmentsPerPage?: 1 | 2;
+  dailyStatusDigestEnabled?: boolean;
+  dailyStatusDigestTime?: string;
+  dailyStatusDigestTimezone?: string;
   candidateFormConfig?: CandidateFormConfig;
   website?: string;
   industry?: string;

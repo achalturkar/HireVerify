@@ -121,6 +121,7 @@ type TabKey =
   | 'reports'
   | 'invoices'
   | 'report-branding'
+  | 'daily-updates'
   | 'candidate-form'
   | 'portal-access'
   | 'client-portal';
@@ -134,6 +135,7 @@ const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
   { key: 'reports', label: 'Reports', icon: FileText },
   { key: 'invoices', label: 'Invoices', icon: Receipt },
   { key: 'report-branding', label: 'Report branding', icon: Building2 },
+  { key: 'daily-updates', label: 'Daily email updates', icon: Mail },
   { key: 'candidate-form', label: 'Candidate form', icon: SlidersHorizontal },
   { key: 'portal-access', label: 'Portal access', icon: ShieldCheck },
   { key: 'client-portal', label: 'Client portal', icon: Building2 },
@@ -457,6 +459,14 @@ export default function ClientDetailPage() {
   const [reportBrandingSaving, setReportBrandingSaving] = useState(false);
   const [reportBrandingError, setReportBrandingError] = useState<string | null>(null);
   const [reportBrandingSaved, setReportBrandingSaved] = useState(false);
+  const [dailyDigestSaving, setDailyDigestSaving] = useState(false);
+  const [dailyDigestError, setDailyDigestError] = useState<string | null>(null);
+  const [dailyDigestSaved, setDailyDigestSaved] = useState(false);
+  const [dailyDigestTime, setDailyDigestTime] = useState('09:00');
+  const [dailyDigestTimezone, setDailyDigestTimezone] = useState('Asia/Kolkata');
+  const [dailyDigestScheduleSaving, setDailyDigestScheduleSaving] = useState(false);
+  const [dailyDigestScheduleError, setDailyDigestScheduleError] = useState<string | null>(null);
+  const [dailyDigestScheduleSaved, setDailyDigestScheduleSaved] = useState(false);
   const [candidateFormConfig, setCandidateFormConfig] = useState<CandidateFormConfig>(
     DEFAULT_CANDIDATE_FORM_CONFIG,
   );
@@ -494,6 +504,8 @@ export default function ClientDetailPage() {
       setClient(loaded);
       setCheckTypes(availableTypes);
       setCandidateFormConfig(loaded.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG);
+      setDailyDigestTime(loaded.dailyStatusDigestTime);
+      setDailyDigestTimezone(loaded.dailyStatusDigestTimezone);
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : 'Failed to load client.');
     } finally {
@@ -578,6 +590,53 @@ export default function ClientDetailPage() {
       );
     } finally {
       setReportBrandingSaving(false);
+    }
+  };
+
+  const saveDailyDigest = async (enabled: boolean) => {
+    if (!client) return;
+    setDailyDigestSaving(true);
+    setDailyDigestError(null);
+    setDailyDigestSaved(false);
+    try {
+      const updated = await updateClient(
+        client.id,
+        { dailyStatusDigestEnabled: enabled },
+        accessToken,
+      );
+      setClient(updated);
+      setDailyDigestSaved(true);
+    } catch (err) {
+      setDailyDigestError(
+        err instanceof ClientApiError ? err.message : 'Could not save daily email settings.',
+      );
+    } finally {
+      setDailyDigestSaving(false);
+    }
+  };
+
+  const saveDailyDigestSchedule = async () => {
+    if (!client) return;
+    setDailyDigestScheduleSaving(true);
+    setDailyDigestScheduleError(null);
+    setDailyDigestScheduleSaved(false);
+    try {
+      const updated = await updateClient(
+        client.id,
+        {
+          dailyStatusDigestTime: dailyDigestTime,
+          dailyStatusDigestTimezone: dailyDigestTimezone.trim(),
+        },
+        accessToken,
+      );
+      setClient(updated);
+      setDailyDigestScheduleSaved(true);
+    } catch (err) {
+      setDailyDigestScheduleError(
+        err instanceof ClientApiError ? err.message : 'Could not save the digest schedule.',
+      );
+    } finally {
+      setDailyDigestScheduleSaving(false);
     }
   };
 
@@ -1849,12 +1908,14 @@ export default function ClientDetailPage() {
         >
           <div className="flex w-max min-w-full items-center gap-1">
             {TABS.filter((t) =>
-              t.key === 'client-portal'
-                ? user?.role.isCompanyAdmin === true
-                : canManageAccess ||
-                  (t.key !== 'portal-access' &&
-                    t.key !== 'report-branding' &&
-                    t.key !== 'candidate-form'),
+              t.key === 'daily-updates'
+                ? canManageAccess && client?.parentClientId == null
+                : t.key === 'client-portal'
+                  ? user?.role.isCompanyAdmin === true
+                  : canManageAccess ||
+                    (t.key !== 'portal-access' &&
+                      t.key !== 'report-branding' &&
+                      t.key !== 'candidate-form'),
             ).map((t) => (
               <button
                 key={t.key}
@@ -2340,6 +2401,141 @@ export default function ClientDetailPage() {
             At least one identity must remain enabled. If both are selected, the report shows both
             identities.
           </p>
+        </section>
+      )}
+
+      {tab === 'daily-updates' && client.parentClientId == null && (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <div className="max-w-3xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+              Client notifications
+            </p>
+            <h2 className="mt-1 text-[16px] font-semibold">Daily BGV status email</h2>
+            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+              Send this client’s primary contact a daily summary of case activity from the previous
+              24 hours. The digest includes candidate and case names, recent update descriptions,
+              and current case status. It never includes verification documents or detailed findings.
+              Set the send time in the client’s timezone. Emails are skipped when there are no
+              updates.
+            </p>
+          </div>
+          <div className="mt-5 grid max-w-2xl gap-4 sm:grid-cols-2">
+            <label className="text-[12px] font-medium text-[var(--muted)]">
+              Daily send time
+              <input
+                type="time"
+                required
+                value={dailyDigestTime}
+                disabled={!canManageAccess || dailyDigestScheduleSaving}
+                onChange={(event) => setDailyDigestTime(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              />
+            </label>
+            <label className="text-[12px] font-medium text-[var(--muted)]">
+              Client timezone (IANA)
+              <input
+                type="text"
+                required
+                list={`digest-timezones-${client.id}`}
+                value={dailyDigestTimezone}
+                disabled={!canManageAccess || dailyDigestScheduleSaving}
+                onChange={(event) => setDailyDigestTimezone(event.target.value)}
+                placeholder="Asia/Kolkata"
+                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              />
+              <datalist id={`digest-timezones-${client.id}`}>
+                {[
+                  'Asia/Kolkata',
+                  'Asia/Dubai',
+                  'Asia/Singapore',
+                  'Asia/Tokyo',
+                  'Australia/Sydney',
+                  'Europe/London',
+                  'Europe/Paris',
+                  'America/New_York',
+                  'America/Chicago',
+                  'America/Denver',
+                  'America/Los_Angeles',
+                  'Pacific/Auckland',
+                ].map((timezone) => (
+                  <option key={timezone} value={timezone} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+          <p className="mt-2 max-w-2xl text-[11px] leading-5 text-[var(--muted)]">
+            Enter a valid IANA timezone, for example Asia/Kolkata or America/New_York. The schedule
+            follows local time, including daylight-saving changes where applicable.
+          </p>
+          <button
+            type="button"
+            onClick={() => void saveDailyDigestSchedule()}
+            disabled={!canManageAccess || dailyDigestScheduleSaving}
+            className="mt-3 rounded-lg border border-[var(--border)] px-4 py-2 text-[12px] font-semibold disabled:opacity-50"
+          >
+            {dailyDigestScheduleSaving ? 'Saving schedule…' : 'Save schedule'}
+          </button>
+          {dailyDigestScheduleError && (
+            <p role="alert" className="mt-3 text-[12px] text-rose-700">
+              {dailyDigestScheduleError}
+            </p>
+          )}
+          {dailyDigestScheduleSaved && (
+            <p role="status" className="mt-3 text-[12px] text-emerald-700">
+              Daily send time and timezone saved.
+            </p>
+          )}
+          <label className="mt-5 flex max-w-2xl items-start gap-3 rounded-xl border border-[var(--border)] p-4">
+            <input
+              type="checkbox"
+              checked={client.dailyStatusDigestEnabled}
+              disabled={
+                !canManageAccess ||
+                dailyDigestSaving ||
+                (!client.contactEmail && !client.dailyStatusDigestEnabled)
+              }
+              onChange={(event) => void saveDailyDigest(event.target.checked)}
+              className="mt-1 accent-[var(--primary)]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold">
+                Enable daily updates for {client.name}
+              </span>
+              <span className="mt-1 block text-[11px] leading-5 text-[var(--muted)]">
+                Recipient: {client.contactEmail || 'Add a primary contact email to enable updates.'}
+              </span>
+              {client.dailyStatusDigestLastSentAt && (
+                <span className="mt-1 block text-[11px] text-[var(--muted)]">
+                  Last email sent:{' '}
+                  {new Date(client.dailyStatusDigestLastSentAt).toLocaleString('en-IN', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    timeZone: 'Asia/Kolkata',
+                  })}{' '}
+                  IST
+                </span>
+              )}
+            </span>
+          </label>
+          {dailyDigestError && (
+            <p role="alert" className="mt-3 text-[12px] text-rose-700">
+              {dailyDigestError}
+            </p>
+          )}
+          {dailyDigestSaved && (
+            <p role="status" className="mt-3 text-[12px] text-emerald-700">
+              Daily email settings saved.
+            </p>
+          )}
+          {dailyDigestSaving && (
+            <p className="mt-3 text-[12px] text-[var(--muted)]">Saving daily email settings…</p>
+          )}
+          {!client.contactEmail && (
+            <p className="mt-3 text-[11px] text-amber-700">
+              Add the client’s primary contact email in the client profile before enabling this
+              feature.
+            </p>
+          )}
         </section>
       )}
 

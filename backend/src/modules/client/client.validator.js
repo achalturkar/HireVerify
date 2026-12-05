@@ -16,6 +16,15 @@ const isLogoUrlValid = (value) => {
   return validatorLib.isURL(value);
 };
 
+const isTimeZoneValid = (value) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Create Client Validation
  */
@@ -83,6 +92,15 @@ const updateValidator = [
   body('reportShowCompanyBranding').optional().isBoolean(),
   body('reportShowClientBranding').optional().isBoolean(),
   body('reportAttachmentsPerPage').optional().isInt({ min: 1, max: 2 }),
+  body('dailyStatusDigestEnabled').optional().isBoolean(),
+  body('dailyStatusDigestTime')
+    .optional()
+    .matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .withMessage('Daily digest time must use 24-hour HH:mm format.'),
+  body('dailyStatusDigestTimezone')
+    .optional()
+    .custom(isTimeZoneValid)
+    .withMessage('Daily digest timezone must be a valid IANA timezone.'),
   body('candidateFormConfig').optional().isObject(),
 
   body('website').optional({ values: 'falsy' }).isURL(),

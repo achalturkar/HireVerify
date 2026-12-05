@@ -1,5 +1,5 @@
 import type { CandidateFormConfig, ClientPortalPermission } from '@/src/types/client';
-import type { VerificationType } from '@/src/types/bgv';
+import type { VerificationDocumentSummary, VerificationInsufficiency, VerificationType } from '@/src/types/bgv';
 import { ApiError, authFetch } from './http';
 
 const API_BASE = process.env.NEXT_PUBLIC_API ?? '/api/v1';
@@ -37,6 +37,7 @@ export interface PortalCandidate {
   email: string | null;
   phone: string | null;
   status: string;
+  openInsufficiencyCount?: number;
   detailsSubmitted?: boolean;
   createdAt: string;
   subclient:
@@ -176,22 +177,53 @@ export interface PortalCase {
   status: string;
   overallResult: string | null;
   verificationStatuses: string[];
+  openInsufficiencyCount?: number;
   verificationChecks?: { type: string; label?: string | null; status: string }[];
   initiatedAt: string | null;
   completedAt: string | null;
   createdAt: string;
   updatedAt?: string;
   candidate: {
+    id: string;
     fullName: string;
     firstName: string;
     middleName: string | null;
     lastName: string;
     candidateCode: string;
+    email?: string | null;
+    phone?: string | null;
+    gender?: string | null;
+    dateOfBirth?: string | null;
+    fatherName?: string | null;
+    motherName?: string | null;
+    maritalStatus?: string | null;
+    spouseName?: string | null;
+    childrenCount?: number | null;
+    employeeId?: string | null;
+    currentEmployer?: string | null;
+    employeeDesignation?: string | null;
+    joiningDate?: string | null;
+    highestQualification?: string | null;
+    courseName?: string | null;
+    institutionName?: string | null;
+    universityName?: string | null;
+    yearOfPassing?: number | null;
+    currentAddress?: string | null;
+    permanentAddress?: string | null;
+    aadhaarNumber?: string | null;
+    panNumber?: string | null;
+    uanNumber?: string | null;
   };
 }
 
 export interface PortalCaseDetail extends PortalCase {
   updatedAt: string;
+  remarks: string | null;
+  statusEvents: {
+    eventType: string;
+    metadata: Record<string, unknown> | null;
+    createdAt: string;
+  }[];
   checks: {
     id: string;
     type: string;
@@ -201,6 +233,12 @@ export interface PortalCaseDetail extends PortalCase {
     startedAt: string | null;
     completedAt: string | null;
     remarks: string | null;
+    details: {
+      fields: { label: string; value: string }[];
+      records: { fields: { label: string; value: string }[] }[];
+    };
+    documents: VerificationDocumentSummary[];
+    insufficiencies: VerificationInsufficiency[];
   }[];
 }
 
@@ -240,10 +278,23 @@ export interface PortalDashboardSummary {
     candidates: number | null;
     cases: number | null;
     openCases: number | null;
+    casesWithOpenInsufficiencies: number | null;
     completedCases: number | null;
     reports: number | null;
     invoices: number | null;
     subclients: number | null;
+  };
+  analytics: {
+    candidateStatusBreakdown: { status: string; count: number }[];
+    caseStatusBreakdown: { status: string; count: number }[];
+    caseResultBreakdown: { result: string; count: number }[];
+    checkStatusBreakdown: { status: string; count: number }[];
+    checkResultBreakdown: { result: string; count: number }[];
+    checksByType: {
+      type: string;
+      total: number;
+      statuses: { status: string; count: number }[];
+    }[];
   };
   monthlyActivity: {
     key: string;
@@ -275,6 +326,7 @@ export interface PortalDashboardSummary {
     status: string;
     createdAt: string;
     completedAt: string | null;
+    openInsufficiencyCount: number;
     candidate: PortalCase['candidate'];
   }[];
   recentReports: {
@@ -644,6 +696,38 @@ export const listPortalCases = (page: number, token: string | null, filters?: Po
 export async function getPortalCase(id: string, token: string | null): Promise<PortalCaseDetail> {
   const result = await request<{ data: PortalCaseDetail }>(`/cases/${id}`, token);
   return result.data;
+}
+
+export async function replyToPortalInsufficiency(
+  caseId: string,
+  verificationId: string,
+  insufficiencyId: string,
+  message: string,
+  files: File[],
+  token: string | null,
+): Promise<void> {
+  const form = new FormData();
+  form.append('message', message);
+  files.forEach((file) => form.append('files', file));
+  const response = await fetch(
+    `${API_BASE}/client-portal/cases/${caseId}/checks/${verificationId}/insufficiencies/${insufficiencyId}/replies${scopedPortalQuery()}`,
+    {
+      method: 'POST',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...scopedPortalHeaders(),
+      },
+      body: form,
+    },
+  );
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.success === false) {
+    const messageText =
+      typeof body?.message === 'string'
+        ? body.message
+        : (body?.message?.message ?? `Request failed (${response.status})`);
+    throw new ClientPortalApiError(messageText, response.status);
+  }
 }
 
 export const listPortalReports = (

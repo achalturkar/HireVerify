@@ -80,6 +80,12 @@ const menuGroups: { label: string; items: CompanyMenuItem[] }[] = [
         icon: FileCheck2,
         permission: 'bgv.case.view',
       },
+      {
+        name: 'Insufficiencies',
+        href: '/company/insufficiencies',
+        icon: MessageSquareText,
+        permission: 'bgv.verification.view',
+      },
       { name: 'Reports', href: '/company/reports', icon: FileText, permission: 'bgv.report.view' },
       // { name: 'Verification Checks', href: '/company/verifications', icon: ShieldCheck, permission: 'bgv.verification.view' },
       {

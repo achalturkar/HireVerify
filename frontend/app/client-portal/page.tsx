@@ -90,15 +90,55 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof ClientPortalApiError ? error.message : fallback;
 }
 
-function dateText(value: string | null | undefined) {
-  return value ? new Date(value).toLocaleDateString() : '—';
+function AnalyticsBreakdown({
+  items,
+  emptyMessage,
+  barColor = 'bg-[var(--primary)]',
+}: {
+  items: { label: string; count: number }[];
+  emptyMessage: string;
+  barColor?: string;
+}) {
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+  if (total === 0) {
+    return (
+      <p className="rounded-xl bg-[var(--surface-muted)] px-4 py-6 text-center text-[11px] text-[var(--muted)]">
+        {emptyMessage}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {items.map((item) => {
+        const percentage = Math.round((item.count / total) * 100);
+        return (
+          <div key={item.label}>
+            <div className="mb-1 flex items-center justify-between gap-3 text-[11px]">
+              <span className="truncate text-[var(--muted)]">{item.label}</span>
+              <span className="shrink-0 font-semibold tabular-nums">
+                {item.count.toLocaleString()}{' '}
+                <span className="font-normal text-[var(--muted)]">({percentage}%)</span>
+              </span>
+            </div>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-[var(--surface-muted)]"
+              role="img"
+              aria-label={`${item.label}: ${item.count} of ${total}, ${percentage}%`}
+            >
+              <div
+                className={`h-full rounded-full ${barColor}`}
+                style={{ width: `${percentage}%` }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-function dateTimeText(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? 'Date unavailable'
-    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+function dateText(value: string | null | undefined) {
+  return value ? new Date(value).toLocaleDateString() : '—';
 }
 
 function statusClass(status: string) {
@@ -623,6 +663,30 @@ export default function ClientPortalPage() {
           (month.reports ?? 0) > 0 ||
           (month.invoices ?? 0) > 0,
       ) ?? false;
+    const candidateStatusBreakdown =
+      dashboard?.analytics.candidateStatusBreakdown
+        .map((item) => ({ label: candidateStatusLabel(item.status), count: item.count }))
+        .sort((left, right) => right.count - left.count) ?? [];
+    const caseStatusBreakdown =
+      dashboard?.analytics.caseStatusBreakdown
+        .map((item) => ({ label: bgvCaseStatusLabel(item.status), count: item.count }))
+        .sort((left, right) => right.count - left.count) ?? [];
+    const caseResultBreakdown =
+      dashboard?.analytics.caseResultBreakdown
+        .map((item) => ({
+          label: item.result.replaceAll('_', ' '),
+          count: item.count,
+        }))
+        .sort((left, right) => right.count - left.count) ?? [];
+    const checkStatusBreakdown =
+      dashboard?.analytics.checkStatusBreakdown
+        .map((item) => ({ label: item.status.replaceAll('_', ' '), count: item.count }))
+        .sort((left, right) => right.count - left.count) ?? [];
+    const checkResultBreakdown =
+      dashboard?.analytics.checkResultBreakdown
+        .map((item) => ({ label: item.result.replaceAll('_', ' '), count: item.count }))
+        .sort((left, right) => right.count - left.count) ?? [];
+    const checksByType = dashboard?.analytics.checksByType ?? [];
     const invoiceCurrencies = dashboard?.invoiceAnalytics.map((item) => item.currency) ?? [];
     const activeCurrency = invoiceCurrencies.includes(analyticsCurrency)
       ? analyticsCurrency
@@ -685,97 +749,6 @@ export default function ClientPortalPage() {
         accent: 'bg-sky-500/10 text-sky-700',
       },
     ];
-    const recentUpdateGroups = [
-      ...(dashboard?.permissions.candidates
-        ? [
-            {
-              id: 'candidates',
-              title: 'Candidates',
-              count: dashboard.counts.candidates ?? 0,
-              countLabel: 'candidate records',
-              href: '/client-portal/candidates',
-              icon: Users,
-              accent: 'bg-sky-500/10 text-sky-700',
-              latest: dashboard.recentCandidates[0]
-                ? {
-                    title: dashboard.recentCandidates[0].fullName,
-                    detail: `${dashboard.recentCandidates[0].candidateCode} · New candidate`,
-                    date: dateTimeText(dashboard.recentCandidates[0].createdAt),
-                    href: `/client-portal/candidates/${dashboard.recentCandidates[0].id}`,
-                    action: 'View candidate',
-                  }
-                : null,
-            },
-          ]
-        : []),
-      ...(dashboard?.permissions.cases
-        ? [
-            {
-              id: 'cases',
-              title: 'BGV cases',
-              count: dashboard.counts.cases ?? 0,
-              countLabel: 'total cases',
-              href: '/client-portal/cases',
-              icon: FileCheck2,
-              accent: 'bg-amber-500/10 text-amber-700',
-              latest: dashboard.recentCases[0]
-                ? {
-                    title: `Case ${dashboard.recentCases[0].caseNumber}`,
-                    detail: `${formatCandidateName(dashboard.recentCases[0].candidate)} · ${dashboard.recentCases[0].status.replaceAll('_', ' ')}`,
-                    date: dateTimeText(dashboard.recentCases[0].createdAt),
-                    href: `/client-portal/cases/${dashboard.recentCases[0].id}`,
-                    action: 'View case',
-                  }
-                : null,
-            },
-          ]
-        : []),
-      ...(dashboard?.permissions.reports
-        ? [
-            {
-              id: 'reports',
-              title: 'Completed reports',
-              count: dashboard.counts.reports ?? 0,
-              countLabel: 'reports completed',
-              href: '/client-portal/reports',
-              icon: FileText,
-              accent: 'bg-emerald-500/10 text-emerald-700',
-              latest: dashboard.recentReports[0]
-                ? {
-                    title: `Report for ${formatCandidateName(dashboard.recentReports[0].candidate)}`,
-                    detail: `${dashboard.recentReports[0].caseNumber} · Completed`,
-                    date: dateTimeText(dashboard.recentReports[0].completedAt),
-                    href: '/client-portal/reports',
-                    action: 'View reports',
-                  }
-                : null,
-            },
-          ]
-        : []),
-      ...(dashboard?.permissions.invoices
-        ? [
-            {
-              id: 'invoices',
-              title: 'Invoices',
-              count: dashboard.counts.invoices ?? 0,
-              countLabel: 'issued invoices',
-              href: '/client-portal/invoices',
-              icon: Receipt,
-              accent: 'bg-violet-500/10 text-violet-700',
-              latest: dashboard.recentInvoices[0]
-                ? {
-                    title: dashboard.recentInvoices[0].invoiceNumber,
-                    detail: `${dashboard.recentInvoices[0].status.replaceAll('_', ' ')} · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: dashboard.recentInvoices[0].currency, maximumFractionDigits: 2 }).format(dashboard.recentInvoices[0].total)}`,
-                    date: dateTimeText(dashboard.recentInvoices[0].invoiceDate),
-                    href: '/client-portal/invoices',
-                    action: 'View invoices',
-                  }
-                : null,
-            },
-          ]
-        : []),
-    ];
-
     return (
       <div className="space-y-6">
         <section className="relative isolate overflow-hidden rounded-3xl bg-[var(--primary)] px-5 py-6 text-[var(--primary-foreground)] shadow-lg shadow-[var(--primary)]/10 sm:px-8 sm:py-8">
@@ -881,153 +854,6 @@ export default function ClientPortalPage() {
           </section>
         )}
 
-        {dashboard?.notifications.length ? (
-          <section
-            aria-label="Client portal notifications"
-            className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm"
-          >
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4 sm:px-6">
-              <div>
-                <h3 className="text-[14px] font-semibold">Latest notifications</h3>
-                <p className="mt-1 text-[11px] text-[var(--muted)]">
-                  New candidates, completed cases, reports, invoices, and payments.
-                </p>
-              </div>
-              <span className="rounded-full bg-[var(--primary)]/10 px-2.5 py-1 text-[10px] font-semibold text-[var(--primary)]">
-                {dashboard.notifications.length} updates
-              </span>
-            </div>
-            <div className="grid divide-y divide-[var(--border)] md:grid-cols-2 md:divide-y-0">
-              {dashboard.notifications.slice(0, 6).map((item) => (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  className="flex min-w-0 items-start gap-3 px-5 py-3.5 transition hover:bg-[var(--surface-muted)] sm:px-6"
-                >
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-semibold">{item.title}</span>
-                    <span className="mt-0.5 block truncate text-[10px] text-[var(--muted)]">
-                      {item.description}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-[9px] text-[var(--muted)]">
-                    {dateText(item.createdAt)}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        <section
-          aria-label="Recent portal updates"
-          className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4 sm:px-6">
-            <div>
-              <h3 className="text-[14px] font-semibold">Recent updates</h3>
-              <p className="mt-1 text-[11px] text-[var(--muted)]">
-                A quick count and the latest update for each area.
-              </p>
-            </div>
-            <span className="rounded-full bg-[var(--surface-muted)] px-2.5 py-1 text-[10px] font-medium text-[var(--muted)]">
-              By category
-            </span>
-          </div>
-          {dashboardLoading && !dashboard ? (
-            <div
-              className="grid gap-3 p-5 sm:grid-cols-2 sm:px-6 xl:grid-cols-3"
-              aria-label="Loading recent updates"
-            >
-              {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="h-36 animate-pulse rounded-xl border border-[var(--border)] p-4"
-                >
-                  <div className="h-3 w-24 rounded bg-[var(--surface-muted)]" />
-                  <div className="mt-4 h-8 w-16 rounded bg-[var(--surface-muted)]" />
-                  <div className="mt-4 h-3 w-40 rounded bg-[var(--surface-muted)]" />
-                </div>
-              ))}
-            </div>
-          ) : recentUpdateGroups.length === 0 ? (
-            <div className="px-5 py-8 text-center sm:px-6">
-              <Activity size={21} className="mx-auto text-[var(--muted)]" />
-              <p className="mt-2 text-[12px] font-medium">No update categories available</p>
-              <p className="mt-1 text-[11px] text-[var(--muted)]">
-                Ask your administrator for access to cases, reports, or invoices.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-3 p-5 sm:grid-cols-2 sm:px-6 xl:grid-cols-3">
-              {recentUpdateGroups.map(
-                ({ id, title, count, countLabel, href, icon: Icon, accent, latest }) => (
-                  <article
-                    key={id}
-                    className="flex min-h-[174px] flex-col rounded-xl border border-[var(--border)] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-semibold text-[var(--muted)]">{title}</p>
-                        <p className="mt-1 text-2xl font-semibold tabular-nums">
-                          {count.toLocaleString()}
-                        </p>
-                        <p className="text-[10px] text-[var(--muted)]">{countLabel}</p>
-                      </div>
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${accent}`}
-                      >
-                        <Icon size={16} />
-                      </span>
-                    </div>
-                    <div className="mt-4 border-t border-[var(--border)] pt-3">
-                      {latest ? (
-                        <>
-                          <p className="truncate text-[11px] font-semibold" title={latest.title}>
-                            {latest.title}
-                          </p>
-                          <p
-                            className="mt-1 truncate text-[10px] text-[var(--muted)]"
-                            title={latest.detail}
-                          >
-                            {latest.detail}
-                          </p>
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span className="truncate text-[9px] text-[var(--muted)]">
-                              {latest.date}
-                            </span>
-                            <Link
-                              href={latest.href}
-                              className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[var(--primary)] hover:underline"
-                            >
-                              {latest.action}
-                              <ArrowUpRight size={12} />
-                            </Link>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[10px] text-[var(--muted)]">
-                            No recent updates in this area.
-                          </p>
-                          <Link
-                            href={href}
-                            className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[var(--primary)] hover:underline"
-                          >
-                            View all
-                            <ArrowUpRight size={12} />
-                          </Link>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                ),
-              )}
-            </div>
-          )}
-        </section>
-
         {dashboardError && (
           <p
             role="alert"
@@ -1044,8 +870,8 @@ export default function ClientPortalPage() {
           </p>
         )}
         {dashboardLoading && !dashboard ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Loading dashboard">
-            {[1, 2, 3, 4].map((item) => (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Loading dashboard">
+            {[1, 2, 3, 4, 5].map((item) => (
               <div
                 key={item}
                 className="h-36 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"
@@ -1070,27 +896,25 @@ export default function ClientPortalPage() {
             <>
               <section
                 aria-label="Client activity summary"
-                className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
               >
                 {metrics.map(({ label, value, icon: Icon, href, detail, iconBg }) => {
                   const content = (
-                    <div className="group flex min-h-[150px] items-start justify-between rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-md">
-                      <div className="min-w-0">
-                        <p className="text-[12px] font-semibold text-[var(--muted)]">{label}</p>
-                        <p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums">
-                          {(value ?? 0).toLocaleString()}
-                        </p>
-                        <p className="mt-1.5 max-w-[210px] text-[11px] leading-4 text-[var(--muted)]">
-                          {detail}
-                        </p>
-                      </div>
+                    <div className="group grid min-h-[150px] grid-cols-[1fr_auto] grid-rows-[auto_1fr_auto] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-[var(--primary)]/40 hover:shadow-md">
+                      <p className="text-[12px] font-semibold text-[var(--muted)]">{label}</p>
                       <span
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconBg}`}
+                        className={`row-span-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconBg}`}
                       >
                         <Icon size={19} />
                       </span>
+                      <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
+                        {(value ?? 0).toLocaleString()}
+                      </p>
+                      <p className="mt-2 max-w-[210px] text-[11px] leading-4 text-[var(--muted)]">
+                        {detail}
+                      </p>
                       {href && (
-                        <span className="mt-auto self-end text-[var(--muted)] transition group-hover:text-[var(--primary)]">
+                        <span className="ml-3 self-end text-[var(--muted)] transition group-hover:text-[var(--primary)]">
                           <ArrowUpRight size={15} />
                         </span>
                       )}
@@ -1109,6 +933,37 @@ export default function ClientPortalPage() {
                   );
                 })}
               </section>
+
+              {dashboard.permissions.cases &&
+                (dashboard.counts.casesWithOpenInsufficiencies ?? 0) > 0 && (
+                  <section
+                    aria-label="Cases with open insufficiencies"
+                    className="flex flex-col gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700">
+                        <MessageSquareText size={17} />
+                      </span>
+                      <div>
+                        <h3 className="text-[13px] font-semibold">
+                          {dashboard.counts.casesWithOpenInsufficiencies} case
+                          {dashboard.counts.casesWithOpenInsufficiencies === 1 ? '' : 's'} need
+                          {dashboard.counts.casesWithOpenInsufficiencies === 1 ? 's' : ''} your attention
+                        </h3>
+                        <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                          Open insufficiency requests are waiting for information. Review the
+                          affected cases to help verification continue.
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href="/client-portal/cases"
+                      className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-amber-500/25 px-3 py-2 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/10 sm:self-center"
+                    >
+                      Review cases <ArrowRight size={13} />
+                    </Link>
+                  </section>
+                )}
 
               {quickLinks.length > 0 && (
                 <section
@@ -1330,6 +1185,163 @@ export default function ClientPortalPage() {
                 )}
               </div>
 
+              {(dashboard.permissions.candidates || dashboard.permissions.cases) && (
+                <section
+                  aria-label="Candidate and BGV case analytics"
+                  className="space-y-4"
+                >
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">
+                        Operations analytics
+                      </p>
+                      <h3 className="mt-1 text-[16px] font-semibold">
+                        Candidate &amp; BGV case insights
+                      </h3>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">
+                        Current status and verification outcome breakdowns across your workspace.
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-[var(--border)] px-3 py-1.5 text-[10px] font-medium text-[var(--muted)]">
+                      All-time totals
+                    </span>
+                  </div>
+
+                  <div
+                    className={`grid gap-4 ${dashboard.permissions.candidates && dashboard.permissions.cases ? 'xl:grid-cols-2' : 'grid-cols-1'}`}
+                  >
+                    {dashboard.permissions.candidates && (
+                      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-[13px] font-semibold">Candidate pipeline</h4>
+                            <p className="mt-1 text-[10px] text-[var(--muted)]">
+                              {dashboard.counts.candidates?.toLocaleString() ?? 0} candidate records by current status
+                            </p>
+                          </div>
+                          <Link
+                            href="/client-portal/candidates"
+                            className="shrink-0 text-[10px] font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            View candidates
+                          </Link>
+                        </div>
+                        <AnalyticsBreakdown
+                          items={candidateStatusBreakdown}
+                          emptyMessage="No candidate records are available for this workspace."
+                          barColor="bg-sky-500"
+                        />
+                      </section>
+                    )}
+
+                    {dashboard.permissions.cases && (
+                      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+                        <div className="mb-4 flex items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-[13px] font-semibold">BGV case pipeline</h4>
+                            <p className="mt-1 text-[10px] text-[var(--muted)]">
+                              {dashboard.counts.cases?.toLocaleString() ?? 0} cases by current workflow status
+                            </p>
+                          </div>
+                          <Link
+                            href="/client-portal/cases"
+                            className="shrink-0 text-[10px] font-semibold text-[var(--primary)] hover:underline"
+                          >
+                            View cases
+                          </Link>
+                        </div>
+                        <AnalyticsBreakdown
+                          items={caseStatusBreakdown}
+                          emptyMessage="No BGV cases are available for this workspace."
+                          barColor="bg-emerald-500"
+                        />
+                      </section>
+                    )}
+                  </div>
+
+                  {dashboard.permissions.cases && (
+                    <div className="grid gap-4 xl:grid-cols-3">
+                      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+                        <h4 className="text-[13px] font-semibold">Overall case outcomes</h4>
+                        <p className="mb-4 mt-1 text-[10px] text-[var(--muted)]">
+                          Final and pending results across all BGV cases.
+                        </p>
+                        <AnalyticsBreakdown
+                          items={caseResultBreakdown}
+                          emptyMessage="Case outcome data will appear when cases are created."
+                          barColor="bg-violet-500"
+                        />
+                      </section>
+
+                      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+                        <h4 className="text-[13px] font-semibold">Verification check status</h4>
+                        <p className="mb-4 mt-1 text-[10px] text-[var(--muted)]">
+                          Execution progress for every check in your cases.
+                        </p>
+                        <AnalyticsBreakdown
+                          items={checkStatusBreakdown}
+                          emptyMessage="Verification checks will appear when a BGV case is started."
+                          barColor="bg-amber-500"
+                        />
+                        <div className="mt-5 border-t border-[var(--border)] pt-4">
+                          <h5 className="mb-3 text-[11px] font-semibold">Check results</h5>
+                          <AnalyticsBreakdown
+                            items={checkResultBreakdown}
+                            emptyMessage="No check results are available yet."
+                            barColor="bg-sky-500"
+                          />
+                        </div>
+                      </section>
+
+                      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-sm">
+                        <h4 className="text-[13px] font-semibold">Checks by category</h4>
+                        <p className="mb-4 mt-1 text-[10px] text-[var(--muted)]">
+                          Verification volume and current statuses for each check type.
+                        </p>
+                        {checksByType.length === 0 ? (
+                          <p className="rounded-xl bg-[var(--surface-muted)] px-4 py-6 text-center text-[11px] text-[var(--muted)]">
+                            Check category details will appear when checks are added.
+                          </p>
+                        ) : (
+                          <div className="max-h-[390px] space-y-3 overflow-y-auto pr-1">
+                            {[...checksByType]
+                              .sort((left, right) => right.total - left.total)
+                              .map((check) => (
+                                <div
+                                  key={check.type}
+                                  className="rounded-xl border border-[var(--border)] p-3"
+                                >
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[11px] font-semibold">
+                                      {check.type.replaceAll('_', ' ')}
+                                    </span>
+                                    <span className="text-[11px] font-semibold tabular-nums">
+                                      {check.total.toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {[...check.statuses]
+                                      .sort((left, right) => right.count - left.count)
+                                      .map((item) => (
+                                        <span
+                                          key={item.status}
+                                          className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-medium ${statusClass(item.status)}`}
+                                        >
+                                          {item.status.replaceAll('_', ' ')}
+                                          <span className="font-semibold tabular-nums">{item.count}</span>
+                                        </span>
+                                      ))}
+                                  </div>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </section>
+                    </div>
+                  )}
+                </section>
+              )}
+
               {dashboard.permissions.invoices && (
                 <section
                   aria-label="Invoice analytics"
@@ -1544,6 +1556,15 @@ export default function ClientPortalPage() {
                                 >
                                   {item.caseNumber}
                                 </Link>
+                                {item.openInsufficiencyCount > 0 && (
+                                  <span
+                                    title={`${item.openInsufficiencyCount} open insufficiency request${item.openInsufficiencyCount === 1 ? '' : 's'}`}
+                                    className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                                  >
+                                    <MessageSquareText size={11} />
+                                    Needs info · {item.openInsufficiencyCount}
+                                  </span>
+                                )}
                               </td>
                               <td className="px-5 py-3.5">
                                 {formatCandidateName(item.candidate)}
@@ -1881,6 +1902,15 @@ export default function ClientPortalPage() {
                           </td>
                           <td className="px-5 py-3.5 font-medium">
                             {formatCandidateName(candidate)}
+                            {(candidate.openInsufficiencyCount ?? 0) > 0 && (
+                              <span
+                                title={`${candidate.openInsufficiencyCount} open insufficiency request${candidate.openInsufficiencyCount === 1 ? '' : 's'}`}
+                                className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                              >
+                                <MessageSquareText size={11} />
+                                Needs info · {candidate.openInsufficiencyCount}
+                              </span>
+                            )}
                           </td>
                           <td className="px-5 py-3.5">
                             {candidate.subclient ? (
@@ -1949,6 +1979,7 @@ export default function ClientPortalPage() {
                     <tbody className="divide-y divide-[var(--border)]">
                       {cases.map((item) => {
                         const verification = getVerificationStatus(item.verificationStatuses);
+                        const openInsufficiencyCount = item.openInsufficiencyCount ?? 0;
                         return (
                           <tr
                             key={item.id}
@@ -1974,7 +2005,18 @@ export default function ClientPortalPage() {
                             }}
                             className="cursor-pointer transition-colors hover:bg-[var(--surface-muted)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--primary)]"
                           >
-                            <td className="px-5 py-3.5 font-mono">{item.caseNumber}</td>
+                            <td className="px-5 py-3.5 font-mono">
+                              {item.caseNumber}
+                              {openInsufficiencyCount > 0 && (
+                                <span
+                                  title={`${openInsufficiencyCount} open insufficiency request${openInsufficiencyCount === 1 ? '' : 's'}`}
+                                  className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-sans text-[10px] font-semibold text-amber-800"
+                                >
+                                  <MessageSquareText size={11} />
+                                  Needs info · {openInsufficiencyCount}
+                                </span>
+                              )}
+                            </td>
                             <td className="px-5 py-3.5">
                               {formatCandidateName(item.candidate)}
                               <span className="block text-[10px] text-[var(--muted)]">

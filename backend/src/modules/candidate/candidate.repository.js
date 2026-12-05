@@ -180,7 +180,20 @@ const list = async ({
         bgvCases: {
           orderBy: { createdAt: 'desc' },
           take: 1,
-          include: { checks: { include: { documents: true } }, consents: true },
+          include: {
+            checks: {
+              include: {
+                documents: true,
+                events: {
+                  where: {
+                    metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' },
+                  },
+                  select: { metadata: true },
+                },
+              },
+            },
+            consents: true,
+          },
         },
       },
     }),

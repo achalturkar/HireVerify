@@ -21,8 +21,39 @@ const findById = (id, companyId) =>
           phone: true,
           gender: true,
           dateOfBirth: true,
+          fatherName: true,
+          motherName: true,
+          maritalStatus: true,
+          spouseName: true,
+          childrenCount: true,
+          employeeId: true,
+          currentEmployer: true,
+          employeeDesignation: true,
+          joiningDate: true,
+          highestQualification: true,
+          courseName: true,
+          institutionName: true,
+          universityName: true,
+          yearOfPassing: true,
           currentAddress: true,
           permanentAddress: true,
+          aadhaarNumber: true,
+          panNumber: true,
+          uanNumber: true,
+          documents: {
+            where: { verificationId: null },
+            orderBy: { uploadedAt: 'desc' },
+            select: {
+              id: true,
+              documentType: true,
+              fileName: true,
+              fileUrl: true,
+              mimeType: true,
+              verificationId: true,
+              verificationStatus: true,
+              uploadedAt: true,
+            },
+          },
         },
       },
       client: {
@@ -153,6 +184,12 @@ const list = async ({
             resultData: true,
             remarks: true,
             documents: { select: { id: true } },
+            events: {
+              where: {
+                metadata: { path: ['kind'], equals: 'INSUFFICIENCY_REQUEST' },
+              },
+              select: { metadata: true },
+            },
           },
         },
         consents: {
@@ -177,6 +214,12 @@ const list = async ({
   return {
     items: items.map(({ checks, ...item }) => ({
       ...item,
+      openInsufficiencyCount: checks.reduce(
+        (count, check) =>
+          count +
+          (check.events || []).filter((event) => event.metadata?.state !== 'RESOLVED').length,
+        0,
+      ),
       verificationStatuses: checks.map((check) => check.status),
       verificationChecks: checks.map((check) => ({
         type: check.type,

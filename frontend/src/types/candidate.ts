@@ -162,6 +162,7 @@ export interface Candidate {
   createdAt: string;
   updatedAt: string;
   bgvCaseCount?: number;
+  openInsufficiencyCount?: number;
   consents?: {
     consentGiven: boolean;
     consentVersion: string | null;

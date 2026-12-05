@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileUp, Trash2, X } from 'lucide-react';
 import type { VerificationCheck } from '@/src/types/bgv';
 import {
   ApiError,
@@ -18,17 +18,20 @@ export default function FileUploadField({
   token,
   onSaved,
   readOnly = false,
+  attachmentsCollapsedByDefault = false,
 }: {
   check: VerificationCheck;
   candidateId: string;
   token: string | null;
   onSaved: (check: VerificationCheck) => void;
   readOnly?: boolean;
+  attachmentsCollapsedByDefault?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<DocumentRef | null>(null);
+  const [attachmentsVisible, setAttachmentsVisible] = useState(!attachmentsCollapsedByDefault);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
   const pendingPreviewUrlRef = useRef<string | null>(null);
@@ -80,10 +83,13 @@ export default function FileUploadField({
       <div className="mt-5 border-t border-[var(--border)] pt-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[12.5px] font-semibold">{check.type} Attachment</p>
+            <p className="text-[12.5px] font-semibold">Verification documents</p>
+            <p className="text-[10.5px] text-[var(--muted)]">
+              Candidate-submitted documents are managed separately in the candidate profile.
+            </p>
             <p className="text-[11.5px] italic text-[var(--muted)]">
               {check.documents?.length
-                ? `${check.documents.length} file(s) attached`
+                ? `${check.documents.length} verification file(s) attached`
                 : 'No file attached.'}
             </p>
           </div>
@@ -153,32 +159,46 @@ export default function FileUploadField({
             </div>
           </div>
         )}
-        {check.documents?.map((file) => (
-          <div
-            key={file.id}
-            className="mt-2 flex items-center justify-between gap-2 rounded-md bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
-          >
-            <span className="truncate">{file.fileName}</span>
-            <div className="flex shrink-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setPreview(file)}
-                className="text-[var(--primary)] hover:underline"
-              >
-                Preview
-              </button>
-              <button
-                type="button"
-                disabled={readOnly || busy || !!check.isLocked}
-                onClick={() => void remove(file.id)}
-                aria-label={`Delete ${file.fileName}`}
-                className="text-[#FF6B6B] disabled:opacity-50"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
+        {!!check.documents?.length && (
+          <>
+            <button
+              type="button"
+              onClick={() => setAttachmentsVisible((visible) => !visible)}
+              aria-expanded={attachmentsVisible}
+              className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] hover:underline"
+            >
+              {attachmentsVisible ? 'Hide attached documents' : 'Show attached documents'}
+              {attachmentsVisible ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </button>
+            {attachmentsVisible &&
+              check.documents.map((file) => (
+                <div
+                  key={file.id}
+                  className="mt-2 flex items-center justify-between gap-2 rounded-md bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                >
+                  <span className="truncate">{file.fileName}</span>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPreview(file)}
+                      className="text-[var(--primary)] hover:underline"
+                    >
+                      Preview
+                    </button>
+                    <button
+                      type="button"
+                      disabled={readOnly || busy || !!check.isLocked}
+                      onClick={() => void remove(file.id)}
+                      aria-label={`Delete ${file.fileName}`}
+                      className="text-[#FF6B6B] disabled:opacity-50"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </>
+        )}
         {error && <p className="mt-2 text-[12px] text-[#FF6B6B]">{error}</p>}
       </div>
       {preview && (

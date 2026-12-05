@@ -102,6 +102,7 @@ const toDto = (candidate) => ({
   createdAt: candidate.createdAt,
   updatedAt: candidate.updatedAt,
   bgvCaseCount: candidate._count?.bgvCases,
+  openInsufficiencyCount: candidate.openInsufficiencyCount,
   documents:
     candidate.documents?.map((document) => ({
       id: document.id,
@@ -269,12 +270,24 @@ const list = async ({ companyId, query }) => {
     includeDeleted: query.includeDeleted === 'true',
   });
 
-  const items = result.items.map((candidate) =>
-    toDto({
+  const items = result.items.map((candidate) => {
+    const openInsufficiencyCount = (candidate.bgvCases || []).reduce(
+      (count, bgvCase) =>
+        count +
+        (bgvCase.checks || []).reduce(
+          (checkCount, check) =>
+            checkCount +
+            (check.events || []).filter((event) => event.metadata?.state !== 'RESOLVED').length,
+          0,
+        ),
+      0,
+    );
+    return toDto({
       ...candidate,
       status: candidatePortalService.getCandidateIntakeStatus(candidate),
-    }),
-  );
+      openInsufficiencyCount,
+    });
+  });
   const matchingItems = derivedStatusFilter
     ? items.filter((candidate) => candidate.status === query.status)
     : items;

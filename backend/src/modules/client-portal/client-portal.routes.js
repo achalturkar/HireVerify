@@ -2,6 +2,10 @@
 
 const express = require('express');
 const Joi = require('joi');
+const { body, param } = require('express-validator');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
 const controller = require('./client-portal.controller');
 const { authenticate } = require('../../middleware/auth.middleware');
 const { authorize } = require('../../middleware/authorize.middleware');
@@ -10,6 +14,25 @@ const { ForbiddenError, BadRequestError } = require('../../utils/errors');
 const { prisma } = require('../../common/prisma');
 const candidatePortalService = require('../candidate-portal/candidate-portal.service');
 const invoiceValidator = require('../invoice/invoice.validator');
+const uploadRoot = path.resolve(process.cwd(), 'uploads', 'candidate-documents');
+const insufficiencyReplyUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, _file, cb) => {
+      const directory = path.join(uploadRoot, req.params.verificationId);
+      fs.mkdirSync(directory, { recursive: true });
+      cb(null, directory);
+    },
+    filename: (_req, file, cb) =>
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname)}`),
+  }),
+  limits: { fileSize: 15 * 1024 * 1024, files: 10 },
+  fileFilter: (_req, file, callback) => {
+    if (['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+      return callback(null, true);
+    }
+    return callback(new BadRequestError('Upload a PDF or image document.'));
+  },
+});
 const COMPANY_ADMIN_PORTAL_PERMISSIONS = [
   'clientportal.cases.view',
   'clientportal.invoices.view',
@@ -30,11 +53,9 @@ router.use(authenticate, async (req, _res, next) => {
   try {
     if (req.user.role?.isCompanyAdmin) {
       const selectedClientId = req.get('x-client-portal-client-id') || req.query.portalClientId;
-      if (!selectedClientId)
-        throw new BadRequestError('Select a client to access the client portal.');
+      if (!selectedClientId) throw new BadRequestError('Select a client to access the client portal.');
       const { error: clientIdError } = Joi.string().uuid().validate(selectedClientId);
-      if (clientIdError)
-        throw new BadRequestError('Select a valid client to access the client portal.');
+      if (clientIdError) throw new BadRequestError('Select a valid client to access the client portal.');
       const client = await prisma.client.findFirst({
         where: {
           id: selectedClientId,
@@ -72,8 +93,7 @@ router.use(authenticate, async (req, _res, next) => {
       },
       select: { parentClientId: true },
     });
-    if (!client || client.parentClientId)
-      throw new ForbiddenError('Client portal account required.');
+    if (!client || client.parentClientId) throw new ForbiddenError('Client portal account required.');
     return next();
   } catch (error) {
     return next(error);
@@ -129,9 +149,7 @@ const candidateFields = {
   gender: Joi.string().max(30).allow(null, ''),
   fatherName: Joi.string().max(150).allow(null, ''),
   motherName: Joi.string().max(150).allow(null, ''),
-  maritalStatus: Joi.string()
-    .valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED')
-    .allow(null, ''),
+  maritalStatus: Joi.string().valid('SINGLE', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED').allow(null, ''),
   spouseName: Joi.string().max(255).allow(null, ''),
   childrenCount: Joi.number().integer().min(0).max(20).allow(null, ''),
   candidateNotes: Joi.string().max(2000).allow(null, ''),
@@ -169,11 +187,54 @@ const updateCandidateValidator = {
   params: Joi.object({ id: Joi.string().uuid().required() }),
   body: Joi.object(candidateFields).min(1).required(),
 };
-const reportValidator = { params: Joi.object({ id: Joi.string().uuid().required() }) };
-const candidateValidator = { params: Joi.object({ id: Joi.string().uuid().required() }) };
+const reportValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+};
+const insufficiencyReplyParamsValidator = [
+  param('caseId').isUUID(),
+  param('verificationId').isUUID(),
+  param('eventId').isUUID(),
+];
+const insufficiencyReplyBodyValidator = [
+  body('message').optional({ values: 'falsy' }).isString().isLength({ max: 2000 }),
+];
+const verifyInsufficiencyReplyTarget = async (req, _res, next) => {
+  try {
+    const check = await prisma.verificationCheck.findFirst({
+      where: {
+        id: req.params.verificationId,
+        caseId: req.params.caseId,
+        case: { companyId: req.user.companyId, clientId: req.user.clientId },
+      },
+      select: {
+        id: true,
+        case: { select: { status: true } },
+        events: {
+          where: { id: req.params.eventId },
+          select: { metadata: true },
+        },
+      },
+    });
+    const event = check?.events[0];
+    if (!event || event.metadata?.kind !== 'INSUFFICIENCY_REQUEST')
+      throw new BadRequestError('Insufficiency request not found.');
+    if (event.metadata?.state === 'RESOLVED')
+      throw new BadRequestError('This insufficiency request is already resolved.');
+    if (['COMPLETED', 'CANCELLED'].includes(check.case.status))
+      throw new BadRequestError('This BGV case no longer accepts client responses.');
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+const candidateValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+};
 const invitationValidator = {
   params: Joi.object({ id: Joi.string().uuid().required() }),
-  body: Joi.object({ expiresInDays: Joi.number().integer().min(1).max(30) }).default({}),
+  body: Joi.object({
+    expiresInDays: Joi.number().integer().min(1).max(30),
+  }).default({}),
 };
 const portalAccessValidator = {
   params: Joi.object({ id: Joi.string().uuid().required() }),
@@ -224,7 +285,9 @@ const updateSubclientUserValidator = {
     subclientId: Joi.string().uuid().required(),
     userId: Joi.string().uuid().required(),
   }),
-  body: Joi.object({ status: Joi.string().valid('ACTIVE', 'INACTIVE').required() }).required(),
+  body: Joi.object({
+    status: Joi.string().valid('ACTIVE', 'INACTIVE').required(),
+  }).required(),
 };
 const subclientUserPathValidator = {
   params: Joi.object({
@@ -233,11 +296,7 @@ const subclientUserPathValidator = {
   }),
 };
 
-router.get(
-  '/candidate-form-config',
-  authorize('clientportal.candidates.view'),
-  controller.getCandidateFormConfig,
-);
+router.get('/candidate-form-config', authorize('clientportal.candidates.view'), controller.getCandidateFormConfig);
 router.get('/notifications', controller.getNotifications);
 router.get('/dashboard', controller.getDashboard);
 router.get(
@@ -326,11 +385,7 @@ router.post(
 router.get(
   '/candidates/:id/portal-access',
   authorize(
-    [
-      'clientportal.candidates.invite',
-      'clientportal.candidates.create',
-      'clientportal.candidates.portal.manage',
-    ],
+    ['clientportal.candidates.invite', 'clientportal.candidates.create', 'clientportal.candidates.portal.manage'],
     { any: true },
   ),
   validate(candidateValidator),
@@ -342,36 +397,25 @@ router.patch(
   validate(portalAccessValidator),
   controller.updateCandidatePortalAccess,
 );
-router.get(
-  '/cases',
+router.get('/cases', authorize('clientportal.cases.view'), validate(listValidator), controller.listCases);
+router.get('/cases/:id', authorize('clientportal.cases.view'), validate(reportValidator), controller.getCase);
+router.post(
+  '/cases/:caseId/checks/:verificationId/insufficiencies/:eventId/replies',
   authorize('clientportal.cases.view'),
-  validate(listValidator),
-  controller.listCases,
+  validate(insufficiencyReplyParamsValidator),
+  verifyInsufficiencyReplyTarget,
+  insufficiencyReplyUpload.array('files', 10),
+  validate(insufficiencyReplyBodyValidator),
+  controller.replyToInsufficiency,
 );
-router.get(
-  '/cases/:id',
-  authorize('clientportal.cases.view'),
-  validate(reportValidator),
-  controller.getCase,
-);
-router.get(
-  '/reports',
-  authorize('clientportal.reports.view'),
-  validate(listValidator),
-  controller.listReports,
-);
+router.get('/reports', authorize('clientportal.reports.view'), validate(listValidator), controller.listReports);
 router.get(
   '/reports/:id/download',
   authorize('clientportal.reports.download'),
   validate(reportValidator),
   controller.downloadReport,
 );
-router.get(
-  '/invoices',
-  authorize('clientportal.invoices.view'),
-  validate(listValidator),
-  controller.listInvoices,
-);
+router.get('/invoices', authorize('clientportal.invoices.view'), validate(listValidator), controller.listInvoices);
 router.get(
   '/invoices/:id/pdf',
   authorize('clientportal.invoices.view'),
