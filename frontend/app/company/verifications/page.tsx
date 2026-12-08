@@ -35,7 +35,10 @@ import GeoSelect from '@/src/components/common/GeoSelect';
 const formFields: Partial<
   Record<VerificationType, { key: string; label: string; placeholder: string }[]>
 > = {
-  UAN: [{ key: 'uan', label: 'UAN number', placeholder: '12 digit UAN number' }],
+  UAN: [
+    { key: 'uan', label: 'UAN number', placeholder: '12 digit UAN number' },
+    { key: 'name', label: 'Name on EPF record', placeholder: 'Full name as registered' },
+  ],
   COURT: [
     { key: 'name', label: 'Candidate name', placeholder: 'Full legal name' },
     { key: 'state', label: 'State', placeholder: 'State or jurisdiction' },
@@ -187,6 +190,9 @@ export default function VerificationsPage() {
   const [search, setSearch] = useState('');
   const [apiVersion, setApiVersion] = useState('v1');
   const [providerCheck, setProviderCheck] = useState<VerificationCheck | null>(null);
+  const [uanProvider, setUanProvider] = useState<'SUREPASS' | 'VERIFYALL'>('SUREPASS');
+  const [verifyAllPurpose, setVerifyAllPurpose] = useState('Customer onboarding (KYC)');
+  const [verifyAllConsent, setVerifyAllConsent] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -285,9 +291,27 @@ export default function VerificationsPage() {
   const handleQueueCheck = async () => {
     if (!activeType || activeType === 'PAN') return;
     if (!caseId) return setError('Select a BGV case before creating a verification check.');
-    const requiredFields = formFields[activeType] || [];
+    const requiredFields = (formFields[activeType] || []).filter(
+      (field) => activeType !== 'UAN' || uanProvider === 'VERIFYALL' || field.key !== 'name',
+    );
     const missing = requiredFields.find((field) => !formData[field.key]?.trim());
     if (missing) return setError(`${missing.label} is required.`);
+    if (activeType === 'UAN' && !/^\d{12}$/.test(formData.uan.trim()))
+      return setError('Enter a valid 12 digit UAN number.');
+    if (activeType === 'UAN' && uanProvider === 'VERIFYALL') {
+      if (!verifyAllConsent) return setError('Obtain consent before sending a VerifyAll UAN request.');
+      if (!verifyAllPurpose.trim()) return setError('Enter the purpose for VerifyAll consent.');
+    }
+    const requestData =
+      activeType === 'UAN'
+        ? uanProvider === 'VERIFYALL'
+          ? {
+              uan: formData.uan,
+              name: formData.name,
+              consent: { obtained: true, purpose: verifyAllPurpose.trim() },
+            }
+          : { uan: formData.uan }
+        : formData;
     setQueueLoading(true);
     setError(null);
     try {
@@ -295,17 +319,27 @@ export default function VerificationsPage() {
         {
           caseId,
           type: activeType,
-          provider: providerTypes.has(activeType) ? 'SUREPASS' : 'MANUAL',
-          inputData: formData,
+          provider: providerTypes.has(activeType)
+            ? activeType === 'UAN'
+              ? uanProvider
+              : 'SUREPASS'
+            : 'MANUAL',
+          inputData: requestData,
         },
         accessToken,
       );
       const result = providerTypes.has(activeType)
-        ? await executeVerification(check.id, formData, apiVersion as 'v1' | 'v2', accessToken)
+        ? await executeVerification(
+            check.id,
+            requestData,
+            apiVersion as 'v1' | 'v2',
+            accessToken,
+          )
         : check;
       setProviderCheck(providerTypes.has(activeType) ? result : null);
       setChecks((current) => [result, ...current]);
       setFormData({});
+      if (activeType === 'UAN' && uanProvider === 'VERIFYALL') setVerifyAllConsent(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create verification check.');
     } finally {
@@ -329,7 +363,10 @@ export default function VerificationsPage() {
           BGV case
           <select
             value={caseId}
-            onChange={(event) => setCaseId(event.target.value)}
+            onChange={(event) => {
+              setCaseId(event.target.value);
+              setVerifyAllConsent(false);
+            }}
             className="mt-1 block w-full min-w-72 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
           >
             <option value="">All cases</option>
@@ -369,7 +406,10 @@ export default function VerificationsPage() {
             <button
               key={tab.type || 'all'}
               type="button"
-              onClick={() => setActiveType(tab.type)}
+              onClick={() => {
+                setActiveType(tab.type);
+                setVerifyAllConsent(false);
+              }}
               className={`rounded-t-lg px-3.5 py-2.5 text-[12px] font-medium transition-colors ${activeType === tab.type ? 'border-b-2 border-[var(--primary)] text-[var(--primary)]' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)]'}`}
             >
               {tab.label}
@@ -487,49 +527,107 @@ export default function VerificationsPage() {
               </h2>
               <p className="text-[12px] text-[var(--muted)]">
                 {providerTypes.has(activeType)
-                  ? 'Send the identifier to Surepass and display only the returned provider data.'
+                  ? activeType === 'UAN' && uanProvider === 'VERIFYALL'
+                    ? 'Send the UAN, registered name, and affirmative consent to VerifyAll.'
+                    : 'Send the identifier to Surepass and display only the returned provider data.'
                   : 'Enter the individual verification details to create a protected check for this case.'}
               </p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {(formFields[activeType] || []).map((field) => (
-              <label key={field.key} className="text-[12px] text-[var(--muted)]">
-                {field.label}
-                {field.key === 'state' ? (
-                  <GeoSelect
-                    kind="state"
-                    value={formData[field.key] || ''}
-                    onChange={(value) =>
-                      setFormData((current) => ({ ...current, [field.key]: value }))
-                    }
-                    className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
-                  />
-                ) : (
-                  <input
-                    value={formData[field.key] || ''}
-                    onChange={(event) =>
-                      setFormData((current) => ({ ...current, [field.key]: event.target.value }))
-                    }
-                    placeholder={field.placeholder}
-                    className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
-                  />
-                )}
-              </label>
-            ))}
-            {providerTypes.has(activeType) && (
+            {activeType === 'UAN' && (
               <label className="text-[12px] text-[var(--muted)]">
-                API version
+                UAN provider
                 <select
-                  value={apiVersion}
-                  onChange={(event) => setApiVersion(event.target.value)}
+                  value={uanProvider}
+                  onChange={(event) => {
+                    setUanProvider(event.target.value as 'SUREPASS' | 'VERIFYALL');
+                    setVerifyAllConsent(false);
+                    setFormData((current) => ({ ...current, name: '' }));
+                  }}
                   className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
                 >
-                  <option value="v1">v1</option>
-                  <option value="v2">v2</option>
+                  <option value="SUREPASS">Surepass</option>
+                  <option value="VERIFYALL">VerifyAll</option>
                 </select>
               </label>
             )}
+            {(formFields[activeType] || [])
+              .filter(
+                (field) =>
+                  activeType !== 'UAN' || uanProvider === 'VERIFYALL' || field.key !== 'name',
+              )
+              .map((field) => (
+                <label key={field.key} className="text-[12px] text-[var(--muted)]">
+                  {field.label}
+                  {field.key === 'state' ? (
+                    <GeoSelect
+                      kind="state"
+                      value={formData[field.key] || ''}
+                      onChange={(value) => {
+                        setFormData((current) => ({ ...current, [field.key]: value }));
+                        if (activeType === 'UAN' && uanProvider === 'VERIFYALL')
+                          setVerifyAllConsent(false);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                    />
+                  ) : (
+                    <input
+                      value={formData[field.key] || ''}
+                      onChange={(event) => {
+                        setFormData((current) => ({ ...current, [field.key]: event.target.value }));
+                        if (
+                          activeType === 'UAN' &&
+                          uanProvider === 'VERIFYALL' &&
+                          (field.key === 'uan' || field.key === 'name')
+                        )
+                          setVerifyAllConsent(false);
+                      }}
+                      placeholder={field.placeholder}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                    />
+                  )}
+                </label>
+              ))}
+            {activeType === 'UAN' && uanProvider === 'VERIFYALL' && (
+              <>
+                <label className="text-[12px] text-[var(--muted)]">
+                  Consent purpose
+                  <input
+                    value={verifyAllPurpose}
+                    onChange={(event) => {
+                      setVerifyAllPurpose(event.target.value);
+                      setVerifyAllConsent(false);
+                    }}
+                    maxLength={500}
+                    className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                  />
+                </label>
+                <label className="flex items-center gap-2 self-end pb-3 text-[12px] text-[var(--foreground)]">
+                  <input
+                    type="checkbox"
+                    checked={verifyAllConsent}
+                    onChange={(event) => setVerifyAllConsent(event.target.checked)}
+                    className="accent-[var(--primary)]"
+                  />
+                  I confirm the candidate has consented to this UAN check.
+                </label>
+              </>
+            )}
+            {providerTypes.has(activeType) &&
+              !(activeType === 'UAN' && uanProvider === 'VERIFYALL') && (
+                <label className="text-[12px] text-[var(--muted)]">
+                  API version
+                  <select
+                    value={apiVersion}
+                    onChange={(event) => setApiVersion(event.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                  >
+                    <option value="v1">v1</option>
+                    <option value="v2">v2</option>
+                  </select>
+                </label>
+              )}
           </div>
           <div className="mt-4 flex justify-end">
             <button
@@ -539,7 +637,9 @@ export default function VerificationsPage() {
               className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[13px] font-semibold text-white disabled:opacity-50"
             >
               {queueLoading && <Loader2 size={14} className="animate-spin" />}
-              {providerTypes.has(activeType) ? 'Verify with Surepass' : 'Create verification check'}
+              {providerTypes.has(activeType)
+                ? `Verify with ${activeType === 'UAN' ? (uanProvider === 'VERIFYALL' ? 'VerifyAll' : 'Surepass') : 'Surepass'}`
+                : 'Create verification check'}
             </button>
           </div>
           {providerCheck && providerCheck.type === activeType && (

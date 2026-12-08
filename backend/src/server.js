@@ -20,6 +20,7 @@ const config = require('./config');
 const logger = require('./common/logger');
 const { connectPrisma, disconnectPrisma, prisma } = require('./common/prisma');
 const marketingService = require('./modules/marketing/marketing.service');
+const { startClientDailyDigestScheduler } = require('./jobs/client-daily-digest.scheduler');
 
 const ensureDefaultSuperAdmin = async () => {
   try {
@@ -158,6 +159,7 @@ const start = async () => {
     await ensureDefaultSuperAdmin();
     await marketingService.resumeCampaigns();
 
+    const stopClientDailyDigestScheduler = startClientDailyDigestScheduler();
     const server = app.listen(config.port, '0.0.0.0', () => {
       logger.info(`API listening on http://0.0.0.0:${config.port} (env=${config.env})`);
       logger.info(`Swagger UI:      http://0.0.0.0:${config.port}/api/docs`);
@@ -165,6 +167,7 @@ const start = async () => {
 
     const shutdown = async (signal) => {
       logger.info(`Received ${signal}. Shutting down gracefully...`);
+      stopClientDailyDigestScheduler();
       server.close(async () => {
         try {
           await disconnectPrisma();

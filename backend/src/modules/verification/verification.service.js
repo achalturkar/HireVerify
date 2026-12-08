@@ -5,6 +5,7 @@ const repo = require('./verification.repository');
 const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
 const PDFDocument = require('pdfkit');
 const surepass = require('./providers/surepass.provider');
+const verifyAll = require('./providers/verifyall.provider');
 const { buildInsufficiencyHistory } = require('./insufficiency-history');
 
 const providerImages = (value) => {
@@ -277,10 +278,13 @@ const create = async ({ payload, companyId }) => {
     throw new ConflictError('This case is finalized and cannot be changed.');
   const checkType = await repo.findCheckType(payload.type);
   if (!checkType?.isActive) throw new BadRequestError('This verification check is unavailable.');
+  const provider = payload.provider || checkType.defaultProvider;
+  if (provider === 'VERIFYALL' && payload.type !== 'UAN')
+    throw new BadRequestError('VerifyAll is currently available only for UAN verification.');
   const check = await repo.create({
     caseId: payload.caseId,
     type: payload.type,
-    provider: payload.provider || checkType.defaultProvider,
+    provider,
     priority: payload.priority || 0,
     inputData: payload.inputData || null,
   });
@@ -673,6 +677,8 @@ const executeCheck = async ({ id, companyId, inputData, apiVersion }) => {
   assertCaseEditable(current);
   if (!['UAN', 'ADDRESS', 'ADDRESS_PHYSICAL', 'COURT', 'POLICE_RECORD'].includes(current.type))
     throw new BadRequestError('This check is not configured for Surepass execution');
+  if (current.provider === 'VERIFYALL' && current.type !== 'UAN')
+    throw new BadRequestError('VerifyAll is currently available only for UAN verification.');
   await repo.update(id, { status: 'IN_PROGRESS', startedAt: new Date(), inputData });
   await repo.event({
     caseId: current.caseId,
@@ -681,7 +687,10 @@ const executeCheck = async ({ id, companyId, inputData, apiVersion }) => {
     message: `${current.type} verification request sent`,
   });
   try {
-    const result = await surepass.verifyCheck({ type: current.type, inputData, apiVersion });
+    const result =
+      current.provider === 'VERIFYALL'
+        ? await verifyAll.verifyUan(inputData)
+        : await surepass.verifyCheck({ type: current.type, inputData, apiVersion });
     const updated = await repo.update(id, {
       status: 'COMPLETED',
       result: result.result,
@@ -795,11 +804,14 @@ const buildPdf = async ({ id, companyId }) => {
   return doc;
 };
 
-const executeStandalone = async ({ type, inputData, apiVersion }) => {
+const executeStandalone = async ({ type, inputData, apiVersion, provider = 'SUREPASS' }) => {
+  if (provider === 'VERIFYALL' && type !== 'UAN')
+    throw new BadRequestError('VerifyAll is currently available only for UAN verification.');
   if (type === 'PAN' && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(String(inputData.pan || '').toUpperCase()))
     throw new BadRequestError('A valid PAN number is required');
   if (type === 'UAN' && !/^\d{12}$/.test(String(inputData.uan || '')))
     throw new BadRequestError('A valid 12 digit UAN number is required');
+  if (provider === 'VERIFYALL') return verifyAll.verifyUan(inputData);
   return surepass.verifyStandalone({
     type,
     inputData: {
@@ -810,9 +822,18 @@ const executeStandalone = async ({ type, inputData, apiVersion }) => {
   });
 };
 
-const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
+const buildStandalonePdf = async ({
+  type,
+  inputData,
+  apiVersion,
+  provider = 'SUREPASS',
+  providerResponse,
+}) => {
   const initiatedAt = inputData?.initiatedAt ? new Date(inputData.initiatedAt) : new Date();
-  const response = await executeStandalone({ type, inputData, apiVersion });
+  const response =
+    providerResponse && typeof providerResponse === 'object' && !Array.isArray(providerResponse)
+      ? providerResponse
+      : await executeStandalone({ type, inputData, apiVersion, provider });
   const completedAt = new Date();
   const doc = new PDFDocument({
     size: 'A4',
@@ -937,14 +958,38 @@ const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
 
   if (type === 'UAN') {
     const envelope = data;
-    const uanData = envelope.data && typeof envelope.data === 'object' ? envelope.data : {};
-    const history = Array.isArray(uanData.employment_history) ? uanData.employment_history : [];
+    const verifyAllResponse = provider === 'VERIFYALL';
+    const uanData =
+      verifyAllResponse || !envelope.data || typeof envelope.data !== 'object'
+        ? envelope
+        : envelope.data;
+    const history = Array.isArray(
+      verifyAllResponse ? uanData.employers : uanData.employment_history,
+    )
+      ? verifyAllResponse
+        ? uanData.employers
+        : uanData.employment_history
+      : [];
     const uanValue = uanData.uan || inputData?.uan;
-    const pageTitle = 'UAN Verification';
+    const pageTitle = verifyAllResponse ? 'UAN Verification - VerifyAll' : 'UAN Verification';
     const summaryRows = [
       ['UAN Number', uanValue || '—'],
-      ['Name', uanData.name || history[0]?.name || '—'],
-      ['Father Name', uanData.father_name || history[0]?.guardian_name || '—'],
+      [verifyAllResponse ? 'EPF Record Name' : 'Name', uanData.name || inputData?.name || history[0]?.name || '—'],
+      ...(verifyAllResponse ? [['Submitted Name', inputData?.name || '—']] : []),
+      [
+        verifyAllResponse ? 'Relation Name' : 'Father Name',
+        uanData.relation_name || uanData.father_name || history[0]?.guardian_name || '—',
+      ],
+      ...(verifyAllResponse
+        ? [
+            ['Name Match', uanData.name_match?.result || 'not_checked'],
+            ['Name Match Score', uanData.name_match?.score ?? '—'],
+            ['Masked Contact Number', uanData.contact_number_masked || '—'],
+            ['Employer Count', uanData.summary?.employer_count ?? history.length],
+            ['Total Experience (months)', uanData.summary?.total_experience_months ?? '—'],
+            ['Remark', uanData.remark || '—'],
+          ]
+        : []),
       [
         'Verification Date',
         completedAt
@@ -1002,18 +1047,33 @@ const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
       y += 24;
     };
 
+    const employmentColumns = verifyAllResponse
+      ? [
+          { key: 'name', label: 'Employer', width: 0.24 },
+          { key: 'establishment_id', label: 'Establishment ID', width: 0.18 },
+          { key: 'member_id', label: 'Member ID', width: 0.18 },
+          { key: 'from', label: 'From', width: 0.1 },
+          { key: 'to', label: 'To', width: 0.1 },
+          { key: 'months', label: 'Months', width: 0.08 },
+          { key: 'status', label: 'Status', width: 0.12 },
+        ]
+      : [
+          { key: 'member_id', label: 'Member ID', width: 0.26 },
+          { key: 'establishment_name', label: 'Establishment Name', width: 0.42 },
+          { key: 'date_of_joining', label: 'Joining', width: 0.16 },
+          { key: 'date_of_exit', label: 'Exit', width: 0.16 },
+        ];
     const drawEmploymentHeader = () => {
-      const widths = [tableW * 0.26, tableW * 0.42, tableW * 0.16, tableW * 0.16];
-      const labels = ['Member ID', 'Establishment Name', 'Joining', 'Exit'];
+      const widths = employmentColumns.map((column) => tableW * column.width);
       let x = tableX;
-      labels.forEach((label, index) => {
+      employmentColumns.forEach((column, index) => {
         doc.fillColor('#4E73A6').rect(x, y, widths[index], 21).fill();
         doc.strokeColor(borderColor).lineWidth(0.55).rect(x, y, widths[index], 21).stroke();
         doc
           .fillColor('#FFFFFF')
           .font('Helvetica-Bold')
           .fontSize(8)
-          .text(label, x + 5, y + 6, { width: widths[index] - 10, ellipsis: true });
+          .text(column.label, x + 5, y + 6, { width: widths[index] - 10, ellipsis: true });
         x += widths[index];
       });
       y += 21;
@@ -1038,12 +1098,17 @@ const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
     y += 10;
     let employmentWidths = drawEmploymentHeader();
     history.forEach((entry) => {
-      const values = [
-        entry?.member_id,
-        entry?.establishment_name,
-        entry?.date_of_joining,
-        entry?.date_of_exit,
-      ].map(toDisplay);
+      const values = employmentColumns.map((column) =>
+        toDisplay(
+          column.key === 'establishment_name'
+            ? entry?.establishment_name || entry?.name
+            : column.key === 'date_of_joining'
+              ? entry?.date_of_joining || entry?.from
+              : column.key === 'date_of_exit'
+                ? entry?.date_of_exit || entry?.to
+                : entry?.[column.key],
+        ),
+      );
       doc.font('Helvetica').fontSize(7.5);
       const rowHeight = Math.max(
         21,
@@ -1078,6 +1143,25 @@ const buildStandalonePdf = async ({ type, inputData, apiVersion }) => {
       });
       y += rowHeight;
     });
+
+    if (verifyAllResponse) {
+      const providerJson = JSON.stringify(response.rawResponse || response.resultData || {}, null, 2);
+      doc.addPage();
+      drawTitle('VerifyAll Provider Response (JSON)');
+      y = pageMargin + 75;
+      doc.font('Courier').fontSize(6.5).fillColor(navy);
+      providerJson.split('\n').forEach((line) => {
+        const lineHeight = Math.max(9, doc.heightOfString(line || ' ', { width: tableW }) + 1);
+        if (y + lineHeight > contentBottom) {
+          doc.addPage();
+          drawTitle('VerifyAll Provider Response (Continued)');
+          y = pageMargin + 75;
+          doc.font('Courier').fontSize(6.5).fillColor(navy);
+        }
+        doc.text(line || ' ', tableX, y, { width: tableW });
+        y += lineHeight;
+      });
+    }
 
     if (y + 28 > contentBottom) {
       doc.addPage();

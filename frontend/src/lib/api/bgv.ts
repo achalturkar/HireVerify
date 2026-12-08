@@ -445,7 +445,7 @@ export async function executePan(
 }
 export async function executeVerification(
   id: string,
-  inputData: Record<string, string>,
+  inputData: Record<string, unknown>,
   apiVersion: 'v1' | 'v2',
   token: string | null,
 ): Promise<VerificationCheck> {
@@ -458,6 +458,7 @@ export async function executeVerification(
 }
 export type StandaloneVerificationType =
   'PAN' | 'UAN' | 'ADDRESS' | 'COURT' | 'POLICE_RECORD' | 'DOCUMENT';
+export type StandaloneVerificationProvider = 'SUREPASS' | 'VERIFYALL';
 export interface StandaloneVerificationResponse {
   result: string;
   resultData: Record<string, unknown>;
@@ -467,22 +468,25 @@ export interface StandaloneVerificationResponse {
 }
 export async function verifyStandalone(
   type: StandaloneVerificationType,
-  inputData: Record<string, string>,
+  inputData: Record<string, unknown>,
   apiVersion: 'v1' | 'v2',
   token: string | null,
+  provider: StandaloneVerificationProvider = 'SUREPASS',
 ): Promise<StandaloneVerificationResponse> {
   const data = await request<{ data: StandaloneVerificationResponse }>(
     '/bgv/verifications/provider/verify',
     token,
-    { method: 'POST', body: JSON.stringify({ type, inputData, apiVersion }) },
+    { method: 'POST', body: JSON.stringify({ type, inputData, apiVersion, provider }) },
   );
   return data.data;
 }
 export async function downloadStandaloneVerificationPdf(
   type: StandaloneVerificationType,
-  inputData: Record<string, string>,
+  inputData: Record<string, unknown>,
   apiVersion: 'v1' | 'v2',
   token: string | null,
+  provider: StandaloneVerificationProvider = 'SUREPASS',
+  providerResponse?: StandaloneVerificationResponse,
 ): Promise<Blob> {
   const response = await fetch(`${API_BASE}/bgv/verifications/provider/pdf`, {
     method: 'POST',
@@ -490,7 +494,7 @@ export async function downloadStandaloneVerificationPdf(
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ type, inputData, apiVersion }),
+    body: JSON.stringify({ type, inputData, apiVersion, provider, providerResponse }),
   });
   if (!response.ok) throw new ApiError('Could not generate verification PDF', response.status);
   return response.blob();

@@ -2,7 +2,7 @@
 
 const Joi = require('joi');
 
-const PROVIDERS = ['SUREPASS', 'MANUAL', 'INTERNAL'];
+const PROVIDERS = ['SUREPASS', 'VERIFYALL', 'MANUAL', 'INTERNAL'];
 const CHECK_TYPE = Joi.string().pattern(/^[A-Z][A-Z0-9_]{1,59}$/);
 const STATUSES = [
   'PENDING',
@@ -74,8 +74,10 @@ const providerValidator = {
     type: Joi.string()
       .valid('PAN', 'UAN', 'ADDRESS', 'COURT', 'POLICE_RECORD', 'DOCUMENT')
       .required(),
+    provider: Joi.string().valid('SUREPASS', 'VERIFYALL').default('SUREPASS'),
     apiVersion: Joi.string().valid('v1', 'v2').default('v1'),
     inputData: Joi.object().unknown(true).required(),
+    providerResponse: Joi.object().unknown(true),
   }).required(),
 };
 const lockValidator = {

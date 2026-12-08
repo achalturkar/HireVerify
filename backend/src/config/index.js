@@ -96,6 +96,13 @@ const config = {
     documentEndpoint: process.env.SUREPASS_DOCUMENT_ENDPOINT || '',
   },
 
+  verifyAll: {
+    baseUrl: process.env.VERIFYALL_BASE_URL || 'https://api.verifyall.ai',
+    apiKey: process.env.VERIFYALL_API_KEY || '',
+    uanEndpoint:
+      process.env.VERIFYALL_UAN_ENDPOINT || '/universal/epf-uan-validation',
+  },
+
   swagger: {
     enabled: process.env.SWAGGER_ENABLED !== 'false',
   },

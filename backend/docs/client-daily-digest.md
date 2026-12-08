@@ -20,18 +20,13 @@ npm run build
 
 Run these commands from the `backend` directory.
 
-## Schedule the job on a VPS
+## Automatic scheduling
 
-The job is a one-shot command and is not started by the API server. Configure the VPS scheduler to
-run it every minute so client-specific timezones and daylight-saving transitions are respected.
-For a Linux VPS using cron, edit the crontab with `crontab -e` and add:
-
-```cron
-* * * * * cd /srv/hireverify/backend && npm run job:client-daily-digest >> /var/log/hireverify-client-daily-digest.log 2>&1
-```
-
-Replace `/srv/hireverify/backend` with the deployed backend path. Use the full path to `npm` if
-cron does not include it in `PATH`. The backend `.env` must contain valid SMTP settings.
+The API starts a digest scheduler automatically. It checks immediately on startup and then every
+minute, using each client's timezone to determine whether its configured send time has arrived.
+Keep at least one backend API process running and configure valid SMTP settings in its `.env`.
+Do not also run the one-shot job from an external cron scheduler; running both can cause duplicate
+emails if they execute at the same time.
 
 To run the job manually for a one-time check, run this from the backend directory:
 

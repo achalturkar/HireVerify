@@ -3,7 +3,7 @@ export type BGVCaseStatus =
 export type BGVOverallResult =
   'PENDING' | 'CLEAR' | 'MINOR_DISCREPANCY' | 'MAJOR_DISCREPANCY' | 'UNABLE_TO_VERIFY' | 'REQUIRES_REVIEW';
 export type VerificationType = string;
-export type VerificationProvider = 'SUREPASS' | 'MANUAL' | 'INTERNAL';
+export type VerificationProvider = 'SUREPASS' | 'VERIFYALL' | 'MANUAL' | 'INTERNAL';
 export type VerificationStatus =
   'PENDING' | 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'RETRYING' | 'CANCELLED';
 export type VerificationResult =

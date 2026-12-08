@@ -8,6 +8,7 @@ import {
   downloadStandaloneVerificationPdf,
   verifyStandalone,
   type StandaloneVerificationResponse,
+  type StandaloneVerificationProvider,
   type StandaloneVerificationType,
 } from '@/src/lib/api/bgv';
 
@@ -31,7 +32,7 @@ const checks: CheckConfig[] = [
     type: 'UAN',
     label: 'UAN verification',
     description:
-      'Verify a 12 digit UAN with Surepass Employment History v2 and review the returned member records.',
+      'Verify a 12 digit UAN with Surepass or VerifyAll and review the returned member records.',
     fields: [{ key: 'uan', label: 'UAN number', placeholder: '100276853285', maxLength: 12 }],
   },
   {
@@ -116,6 +117,9 @@ function downloadBlob(blob: Blob, filename: string) {
 export default function DocumentVerificationPage() {
   const { accessToken, loading: authLoading, permissions, user } = useAuth();
   const [activeType, setActiveType] = useState<StandaloneVerificationType>('PAN');
+  const [uanProvider, setUanProvider] = useState<StandaloneVerificationProvider>('SUREPASS');
+  const [verifyAllPurpose, setVerifyAllPurpose] = useState('Customer onboarding (KYC)');
+  const [verifyAllConsent, setVerifyAllConsent] = useState(false);
   const [apiVersion, setApiVersion] = useState<'v1' | 'v2'>('v1');
   const [values, setValues] = useState<Record<string, string>>({});
   const [response, setResponse] = useState<StandaloneVerificationResponse | null>(null);
@@ -126,6 +130,13 @@ export default function DocumentVerificationPage() {
     () => checks.find((item) => item.type === activeType) || checks[0],
     [activeType],
   );
+  const fields =
+    activeType === 'UAN' && uanProvider === 'VERIFYALL'
+      ? [
+          ...config.fields,
+          { key: 'name', label: 'Name on EPF record', placeholder: 'Full name as registered' },
+        ]
+      : config.fields;
   const imageUrls = response ? collectImageUrls(response.resultData) : [];
   const rawPanDetails =
     activeType === 'PAN' &&
@@ -136,11 +147,32 @@ export default function DocumentVerificationPage() {
       : null;
   const uanEnvelope = activeType === 'UAN' && response ? response.resultData : null;
   const uanData = getRecord(uanEnvelope?.data) || uanEnvelope;
-  const uanHistory = Array.isArray(uanData?.employment_history)
-    ? uanData.employment_history
+  const uanNameMatch = getRecord(uanData?.name_match);
+  const uanSummary = getRecord(uanData?.summary);
+  const uanHistorySource = Array.isArray(uanData?.employers)
+    ? uanData.employers
+    : uanData?.employment_history;
+  const uanHistory: Record<string, unknown>[] = Array.isArray(uanHistorySource)
+    ? uanHistorySource
         .map(getRecord)
         .filter((entry): entry is Record<string, unknown> => entry !== null)
+        .map((entry): Record<string, unknown> => ({
+          ...entry,
+          establishment_name: entry.establishment_name || entry.name,
+          date_of_joining: entry.date_of_joining || entry.from,
+          date_of_exit: entry.date_of_exit || entry.to,
+        }))
     : [];
+  const verifyAllSummaryItems: [string, unknown][] = [
+    ['Submitted name', values.name],
+    ['EPF record name', uanData?.name],
+    ['Name match', uanNameMatch?.result],
+    ['Match score', uanNameMatch?.score],
+    ['Relation name', uanData?.relation_name],
+    ['Masked contact', uanData?.contact_number_masked],
+    ['Employer count', uanSummary?.employer_count],
+    ['Total experience (months)', uanSummary?.total_experience_months],
+  ];
   const panSummary =
     activeType === 'PAN' && response
       ? {
@@ -185,15 +217,43 @@ export default function DocumentVerificationPage() {
     setValues({});
     setResponse(null);
     setError(null);
+    setVerifyAllConsent(false);
   };
 
+  const requestInputData = (): Record<string, unknown> =>
+    activeType === 'UAN' && uanProvider === 'VERIFYALL'
+      ? {
+          ...values,
+          consent: { obtained: true, purpose: verifyAllPurpose.trim() },
+        }
+      : values;
+
   const verify = async () => {
-    const missing = config.fields.find((field) => !values[field.key]?.trim());
+    const requiredFields =
+      activeType === 'UAN' && uanProvider === 'VERIFYALL'
+        ? [...config.fields, { key: 'name', label: 'Name on EPF record', placeholder: 'Full name' }]
+        : config.fields;
+    const missing = requiredFields.find((field) => !values[field.key]?.trim());
     if (missing) return setError(`${missing.label} is required.`);
+    if (activeType === 'UAN' && !/^\d{12}$/.test(values.uan || ''))
+      return setError('Enter a valid 12 digit UAN number.');
+    if (activeType === 'UAN' && uanProvider === 'VERIFYALL') {
+      if (!verifyAllConsent)
+        return setError('Obtain consent before sending a VerifyAll UAN request.');
+      if (!verifyAllPurpose.trim()) return setError('Enter the purpose for VerifyAll consent.');
+    }
     setLoading(true);
     setError(null);
     try {
-      setResponse(await verifyStandalone(activeType, values, apiVersion, accessToken));
+      setResponse(
+        await verifyStandalone(
+          activeType,
+          requestInputData(),
+          apiVersion,
+          accessToken,
+          activeType === 'UAN' ? uanProvider : 'SUREPASS',
+        ),
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Provider verification failed.');
     } finally {
@@ -207,9 +267,11 @@ export default function DocumentVerificationPage() {
     try {
       const blob = await downloadStandaloneVerificationPdf(
         activeType,
-        values,
+        requestInputData(),
         apiVersion,
         accessToken,
+        activeType === 'UAN' ? uanProvider : 'SUREPASS',
+        response || undefined,
       );
       downloadBlob(blob, `${activeType.toLowerCase()}-verification.pdf`);
     } catch (err) {
@@ -279,8 +341,10 @@ export default function DocumentVerificationPage() {
             <p className="mt-1 text-[12.5px] leading-5 text-[var(--muted)]">{config.description}</p>
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-[1fr_150px_auto] md:items-end">
-          {config.fields.map((field) => (
+        <div
+          className={`grid gap-4 md:items-end ${activeType === 'UAN' && uanProvider === 'VERIFYALL' ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(220px,0.8fr)_auto]' : 'md:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)_auto]'}`}
+        >
+          {fields.map((field) => (
             <label key={field.key} className="text-[12px] font-medium text-[var(--muted)]">
               {field.label}
               <input
@@ -288,14 +352,16 @@ export default function DocumentVerificationPage() {
                 maxLength={field.maxLength}
                 inputMode={field.maxLength ? 'numeric' : undefined}
                 value={values[field.key] || ''}
-                onChange={(event) =>
+                onChange={(event) => {
                   setValues((current) => ({
                     ...current,
                     [field.key]: field.maxLength
                       ? event.target.value.replace(/\D/g, '').slice(0, field.maxLength)
                       : event.target.value,
-                  }))
-                }
+                  }));
+                  if (activeType === 'UAN' && uanProvider === 'VERIFYALL')
+                    setVerifyAllConsent(false);
+                }}
                 placeholder={field.placeholder}
                 className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
               />
@@ -304,9 +370,19 @@ export default function DocumentVerificationPage() {
           <label className="text-[12px] font-medium text-[var(--muted)]">
             {activeType === 'UAN' ? 'Provider endpoint' : 'API version'}
             {activeType === 'UAN' ? (
-              <div className="mt-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]">
-                Surepass Employment History v2
-              </div>
+              <select
+                value={uanProvider}
+                onChange={(event) => {
+                  setUanProvider(event.target.value as StandaloneVerificationProvider);
+                  setVerifyAllConsent(false);
+                  setResponse(null);
+                  setError(null);
+                }}
+                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              >
+                <option value="SUREPASS">Surepass Employment History v2</option>
+                <option value="VERIFYALL">VerifyAll EPF UAN validation</option>
+              </select>
             ) : (
               <select
                 value={apiVersion}
@@ -327,6 +403,31 @@ export default function DocumentVerificationPage() {
             {loading && <Loader2 size={15} className="animate-spin" />}Verify
           </button>
         </div>
+        {activeType === 'UAN' && uanProvider === 'VERIFYALL' && (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <label className="text-[12px] font-medium text-[var(--muted)]">
+              Consent purpose
+              <input
+                value={verifyAllPurpose}
+                maxLength={500}
+                onChange={(event) => {
+                  setVerifyAllPurpose(event.target.value);
+                  setVerifyAllConsent(false);
+                }}
+                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              />
+            </label>
+            <label className="flex items-center gap-2 self-end pb-3 text-[12px] text-[var(--foreground)]">
+              <input
+                type="checkbox"
+                checked={verifyAllConsent}
+                onChange={(event) => setVerifyAllConsent(event.target.checked)}
+                className="accent-[var(--primary)]"
+              />
+              I confirm the candidate has consented to this UAN check.
+            </label>
+          </div>
+        )}
         {error && (
           <p className="mt-4 rounded-lg border border-[#FF6B6B]/25 bg-[#FF6B6B]/10 px-3 py-2.5 text-[12.5px] text-[#FF6B6B]">
             {error}
@@ -438,7 +539,7 @@ export default function DocumentVerificationPage() {
                     <p className="mt-1 text-sm font-semibold">
                       {formatHumanValue(uanData.uan || values.uan)}{' '}
                       <span className="font-normal text-[var(--muted)]">
-                        · {formatHumanValue(uanHistory[0]?.name)} · {uanHistory.length} record
+                        · {formatHumanValue(uanData.name || uanHistory[0]?.name)} · {uanHistory.length} record
                         {uanHistory.length === 1 ? '' : 's'}
                       </span>
                     </p>
@@ -493,7 +594,7 @@ export default function DocumentVerificationPage() {
                   <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
                     {response.result === 'VERIFIED'
                       ? 'The provider returned no employment records.'
-                      : formatHumanValue(uanEnvelope?.message)}
+                      : formatHumanValue(uanEnvelope?.remark || uanEnvelope?.message)}
                   </p>
                 )}
                 {uanData.client_id !== undefined && uanData.client_id !== null && (
@@ -502,6 +603,21 @@ export default function DocumentVerificationPage() {
                     <span className="font-mono">{formatHumanValue(uanData.client_id)}</span>
                   </p>
                 )}
+              </div>
+            )}
+            {activeType === 'UAN' && uanProvider === 'VERIFYALL' && uanData && (
+              <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {verifyAllSummaryItems.map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3"
+                  >
+                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+                      {label}
+                    </p>
+                    <p className="mt-1 text-[13px] font-medium">{formatHumanValue(value)}</p>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -524,15 +640,28 @@ export default function DocumentVerificationPage() {
               </div>
             </div>
             {activeType === 'UAN' ? (
-              <details className="overflow-hidden rounded-lg border border-[var(--border)]">
-                <summary className="flex cursor-pointer list-none items-center gap-2 bg-[var(--surface-muted)] px-3 py-2.5 text-[12px] font-semibold">
-                  <FileJson size={15} className="text-[var(--primary)]" />
-                  View formatted JSON response
-                </summary>
-                <pre className="max-h-[520px] overflow-auto p-4 text-[11px] leading-5">
-                  {JSON.stringify(response.resultData, null, 2)}
-                </pre>
-              </details>
+              <>
+                <details className="overflow-hidden rounded-lg border border-[var(--border)]">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 bg-[var(--surface-muted)] px-3 py-2.5 text-[12px] font-semibold">
+                    <FileJson size={15} className="text-[var(--primary)]" />
+                    View provider response (raw JSON)
+                  </summary>
+                  <pre className="max-h-[520px] overflow-auto p-4 text-[11px] leading-5">
+                    {JSON.stringify(response.rawResponse ?? response.resultData, null, 2)}
+                  </pre>
+                </details>
+                {uanProvider === 'VERIFYALL' && (
+                  <details className="mt-3 overflow-hidden rounded-lg border border-[var(--border)]">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 bg-[var(--surface-muted)] px-3 py-2.5 text-[12px] font-semibold">
+                      <FileJson size={15} className="text-[var(--primary)]" />
+                      View normalized VerifyAll fields
+                    </summary>
+                    <pre className="max-h-[520px] overflow-auto p-4 text-[11px] leading-5">
+                      {JSON.stringify(response.resultData, null, 2)}
+                    </pre>
+                  </details>
+                )}
+              </>
             ) : (
               <>
                 <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2 text-[12px] font-semibold">

@@ -932,6 +932,7 @@ enum BGVOverallResult {
 
 enum VerificationProvider {
   SUREPASS
+  VERIFYALL
   MANUAL
   INTERNAL
 }
