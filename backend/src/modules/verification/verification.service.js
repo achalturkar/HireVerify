@@ -974,8 +974,12 @@ const buildStandalonePdf = async ({
     const pageTitle = verifyAllResponse ? 'UAN Verification - VerifyAll' : 'UAN Verification';
     const summaryRows = [
       ['UAN Number', uanValue || '—'],
-      [verifyAllResponse ? 'EPF Record Name' : 'Name', uanData.name || inputData?.name || history[0]?.name || '—'],
-      ...(verifyAllResponse ? [['Submitted Name', inputData?.name || '—']] : []),
+      [
+        verifyAllResponse ? 'EPF Record Name' : 'Name',
+        verifyAllResponse
+          ? uanData.name || '—'
+          : uanData.name || inputData?.name || history[0]?.name || '—',
+      ],
       [
         verifyAllResponse ? 'Relation Name' : 'Father Name',
         uanData.relation_name || uanData.father_name || history[0]?.guardian_name || '—',

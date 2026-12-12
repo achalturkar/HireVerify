@@ -309,6 +309,122 @@ export async function createCandidate(
   return json.data.data as Candidate;
 }
 
+export interface CandidateImportResult {
+  createdCount: number;
+  failedCount: number;
+  errors: { row: number; message: string }[];
+  invitationsSent: number;
+  invitationsFailed: number;
+  invitationErrors: { row: number; message: string }[];
+}
+
+export interface CandidateImportValues {
+  fullName: string;
+  email: string;
+  phone: string;
+  gender: string;
+  dateOfBirth: string;
+}
+
+export interface CandidateImportPreviewRow {
+  row: number;
+  candidate: CandidateImportValues;
+  errors: string[];
+}
+
+export async function importCandidatesFromExcel(
+  clientId: string,
+  file: File,
+  accessToken?: string | null,
+): Promise<CandidateImportResult> {
+  const token = accessToken ?? fallbackAccessToken();
+  const body = new FormData();
+  body.append('clientId', clientId);
+  body.append('file', file);
+  const response = await fetch(`${API_BASE}/candidates/import`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body,
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new ApiError(extractErrorMessage(json, response.status), response.status);
+  }
+  return json.data.data as CandidateImportResult;
+}
+
+export async function previewCandidatesFromExcel(
+  clientId: string,
+  file: File,
+  sendInvites: boolean,
+  accessToken?: string | null,
+): Promise<CandidateImportPreviewRow[]> {
+  const token = accessToken ?? fallbackAccessToken();
+  const body = new FormData();
+  body.append('clientId', clientId);
+  body.append('sendInvites', String(sendInvites));
+  body.append('file', file);
+  const response = await fetch(`${API_BASE}/candidates/import/preview`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body,
+  });
+  const json = await response.json().catch(() => null);
+  if (!response.ok || json?.success === false) {
+    throw new ApiError(extractErrorMessage(json, response.status), response.status);
+  }
+  return json.data.data.rows as CandidateImportPreviewRow[];
+}
+
+export async function validateCandidateImportRows(
+  clientId: string,
+  rows: CandidateImportPreviewRow[],
+  sendInvites: boolean,
+  accessToken?: string | null,
+): Promise<{ row: number; errors: string[] }[]> {
+  const json = await authFetch('/candidates/import/validate', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      clientId,
+      sendInvites,
+      rows: rows.map(({ row, candidate }) => ({ row, candidate })),
+    }),
+  });
+  return json.data.data.rows as { row: number; errors: string[] }[];
+}
+
+export async function commitCandidateImport(
+  clientId: string,
+  rows: CandidateImportPreviewRow[],
+  sendInvites: boolean,
+  accessToken?: string | null,
+): Promise<CandidateImportResult> {
+  const json = await authFetch('/candidates/import/commit', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      clientId,
+      sendInvites,
+      rows: rows.map(({ row, candidate }) => ({ row, candidate })),
+    }),
+  });
+  return json.data.data as CandidateImportResult;
+}
+
+export async function downloadCandidateImportTemplate(
+  accessToken?: string | null,
+): Promise<Blob> {
+  const token = accessToken ?? fallbackAccessToken();
+  const response = await fetch(`${API_BASE}/candidates/import/template`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const json = await response.json().catch(() => null);
+    throw new ApiError(extractErrorMessage(json, response.status), response.status);
+  }
+  return response.blob();
+}
+
 export async function updateCandidate(
   id: string,
   payload: Partial<Omit<CandidatePayload, 'clientId'>> & {

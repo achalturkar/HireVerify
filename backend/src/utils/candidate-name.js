@@ -34,15 +34,13 @@ const splitCandidateName = (value) => {
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  if (parts.length < 2) {
-    throw new BadRequestError('Enter the candidate’s full name, including first and last name.');
-  }
+  if (parts.length === 0) throw new BadRequestError('Enter the candidate’s full name.');
 
   return validateCandidateName({
     fullName: parts.join(' '),
     firstName: parts[0],
     middleName: parts.length > 2 ? parts.slice(1, -1).join(' ') : null,
-    lastName: parts[parts.length - 1],
+    lastName: parts.length > 1 ? parts[parts.length - 1] : '',
   });
 };
 

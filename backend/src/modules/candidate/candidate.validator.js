@@ -228,6 +228,30 @@ const listValidator = {
     .messages({ 'date.range': '"dateFrom" must be on or before "dateTo"' }),
 };
 
+const bulkImportValidator = {
+  body: Joi.object({
+    clientId: Joi.string().uuid().required(),
+    sendInvites: Joi.boolean().default(false),
+  }),
+};
+
+const bulkImportCommitValidator = {
+  body: Joi.object({
+    clientId: Joi.string().uuid().required(),
+    sendInvites: Joi.boolean().default(false),
+    rows: Joi.array()
+      .min(1)
+      .max(500)
+      .items(
+        Joi.object({
+          row: Joi.number().integer().min(2).required(),
+          candidate: Joi.object().unknown(true).required(),
+        }).unknown(false),
+      )
+      .required(),
+  }),
+};
+
 const idParamValidator = { params: Joi.object({ id: Joi.string().uuid().required() }) };
 
 module.exports = {
@@ -237,5 +261,7 @@ module.exports = {
   formDocumentUploadValidator,
   formDocumentDeleteValidator,
   listValidator,
+  bulkImportValidator,
+  bulkImportCommitValidator,
   idParamValidator,
 };

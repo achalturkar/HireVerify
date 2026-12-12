@@ -9,7 +9,7 @@ const controller = require('./candidate.controller');
 const { authenticate } = require('../../middleware/auth.middleware');
 const { authorize, requireRole } = require('../../middleware/authorize.middleware');
 const { validate } = require('../../middleware/validate.middleware');
-const { BadRequestError, UnprocessableEntityError } = require('../../utils/errors');
+const { BadRequestError, ForbiddenError, UnprocessableEntityError } = require('../../utils/errors');
 const v = require('./candidate.validator');
 
 const router = express.Router();
@@ -65,6 +65,29 @@ const uploadCandidateDocument = (req, res, next) => {
     next();
   });
 };
+const candidateSpreadsheetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 2 },
+  fileFilter: (_req, file, cb) =>
+    path.extname(file.originalname).toLowerCase() === '.xlsx'
+      ? cb(null, true)
+      : cb(new BadRequestError('Upload an .xlsx file.')),
+});
+const uploadCandidateSpreadsheet = (req, res, next) => {
+  candidateSpreadsheetUpload.single('file')(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      return next(
+        new BadRequestError(
+          error.code === 'LIMIT_FILE_SIZE'
+            ? 'The spreadsheet must be 5 MB or smaller.'
+            : error.message,
+        ),
+      );
+    }
+    if (error) return next(error);
+    next();
+  });
+};
 
 const validateJoi = (schemas) => (req, _res, next) => {
   for (const [part, schema] of Object.entries(schemas)) {
@@ -83,12 +106,51 @@ const validateJoi = (schemas) => (req, _res, next) => {
   }
   return next();
 };
+const requireBulkInviteRole = (req, _res, next) => {
+  if (!req.body.sendInvites) return next();
+  if (req.user.role?.isCompanyAdmin || req.user.role?.isSuperAdmin) return next();
+  return next(new ForbiddenError('Only company admins can send bulk candidate invitations.'));
+};
 
 router
   .route('/')
   .get(authorize('candidate.view'), validate(v.listValidator), controller.listCandidates)
   .post(authorize('candidate.create'), validate(v.createValidator), controller.createCandidate);
 
+router.get(
+  '/import/template',
+  authorize('candidate.create'),
+  controller.downloadCandidateImportTemplate,
+);
+router.post(
+  '/import/preview',
+  authorize('candidate.create'),
+  uploadCandidateSpreadsheet,
+  validateJoi({ body: v.bulkImportValidator.body }),
+  requireBulkInviteRole,
+  controller.previewCandidateImport,
+);
+router.post(
+  '/import/validate',
+  authorize('candidate.create'),
+  validateJoi({ body: v.bulkImportCommitValidator.body }),
+  requireBulkInviteRole,
+  controller.validateCandidateImportEdits,
+);
+router.post(
+  '/import/commit',
+  authorize('candidate.create'),
+  validateJoi({ body: v.bulkImportCommitValidator.body }),
+  requireBulkInviteRole,
+  controller.commitCandidateImport,
+);
+router.post(
+  '/import',
+  authorize('candidate.create'),
+  uploadCandidateSpreadsheet,
+  validateJoi({ body: v.bulkImportValidator.body }),
+  controller.importCandidates,
+);
 router.get(
   '/export',
   authorize('candidate.export'),

@@ -29,6 +29,25 @@ const event = {
     overallResult: 'CLEAR',
     candidate: { fullName: 'Test Candidate' },
   },
+  verification: {
+    type: 'POLICE_CLEARANCE',
+    checkType: { label: 'Police Clearance Certificate' },
+  },
+};
+
+const insufficiencyRequest = {
+  case: {
+    caseNumber: 'BGV-002',
+    candidate: { fullName: 'Candidate with an open issue' },
+  },
+  verification: {
+    type: 'POLICE_CLEARANCE',
+    checkType: { label: 'Police Clearance Certificate' },
+    startedAt: new Date('2026-11-30T06:00:00.000Z'),
+    completedAt: null,
+    createdAt: new Date('2026-11-30T06:00:00.000Z'),
+    remarks: 'Preparing to begin outreach.',
+  },
 };
 
 test('sends a digest for recent events and skips clients already sent today or without updates', async () => {
@@ -48,8 +67,11 @@ test('sends a digest for recent events and skips clients already sent today or w
     },
     verificationEvent: {
       findMany: async (query) => {
-        requestedEventClients.push(query.where.case.clientId);
-        return query.where.case.clientId === 'send' ? [event] : [];
+        if (query.where.eventType) {
+          requestedEventClients.push(query.where.case.clientId);
+          return query.where.case.clientId === 'send' ? [event] : [];
+        }
+        return [];
       },
     },
   };
@@ -58,14 +80,14 @@ test('sends a digest for recent events and skips clients already sent today or w
     now,
     database,
     deliver: async (email) => sentEmails.push(email),
-    buildEmail: ({ updates }) => ({ subject: 'Daily update', html: updates[0].message }),
+    buildEmail: ({ updates }) => ({ subject: 'Daily update', html: updates[0].checkName }),
     log: { info() {}, error() {} },
   });
 
   assert.deepEqual(result, { sent: 1, skipped: 3 });
   assert.equal(sentEmails.length, 1);
   assert.equal(sentEmails[0].to, 'send@example.com');
-  assert.equal(sentEmails[0].html, 'Verification completed');
+  assert.equal(sentEmails[0].html, 'Police Clearance Certificate');
   assert.deepEqual(updatedClients, [
     {
       where: { id: 'send' },
@@ -80,6 +102,91 @@ test('sends a digest for recent events and skips clients already sent today or w
     },
   ]);
   assert.deepEqual(requestedEventClients, ['send', 'no-updates']);
+});
+
+test('sends open insufficiencies with candidate and check names even without recent case events', async () => {
+  const sentEmails = [];
+  const updatedClients = [];
+  const requestedInsufficiencyQuery = [];
+  const database = {
+    client: {
+      findMany: async () => [client('open-issues')],
+      update: async (query) => updatedClients.push(query),
+    },
+    verificationEvent: {
+      findMany: async (query) => {
+        if (query.where.eventType) return [];
+        requestedInsufficiencyQuery.push(query);
+        return [insufficiencyRequest];
+      },
+    },
+  };
+
+  await sendClientDailyDigests({
+    now,
+    database,
+    deliver: async (email) => sentEmails.push(email),
+    buildEmail: ({ updates, insufficiencies }) => ({
+      subject: 'Daily update',
+      html: JSON.stringify({ updates, insufficiencies }),
+    }),
+    log: { info() {}, error() {} },
+  });
+
+  assert.equal(sentEmails.length, 1);
+  assert.deepEqual(JSON.parse(sentEmails[0].html), {
+    updates: [],
+    insufficiencies: [
+      {
+        candidateName: 'Candidate with an open issue',
+        checkName: 'Police Clearance Certificate',
+        netTatBusinessDays: 2,
+        effortSummary: 'Preparing to begin outreach.',
+      },
+    ],
+  });
+  assert.equal(
+    requestedInsufficiencyQuery[0].where.case.is.clientId,
+    'open-issues',
+  );
+  assert.deepEqual(updatedClients[0].data, {
+    dailyStatusDigestLastSentAt: now,
+    dailyStatusDigestLastProcessedOn: new Date('2026-12-02T00:00:00.000Z'),
+  });
+});
+
+test('calculates insufficiency TAT through completion and excludes weekends', async () => {
+  const completedRequest = {
+    ...insufficiencyRequest,
+    verification: {
+      ...insufficiencyRequest.verification,
+      startedAt: new Date('2026-11-27T06:00:00.000Z'),
+      completedAt: new Date('2026-11-30T06:00:00.000Z'),
+    },
+  };
+  let emailPayload;
+  const database = {
+    client: {
+      findMany: async () => [client('completed-check')],
+      update: async () => undefined,
+    },
+    verificationEvent: {
+      findMany: async (query) => (query.where.eventType ? [] : [completedRequest]),
+    },
+  };
+
+  await sendClientDailyDigests({
+    now,
+    database,
+    deliver: async () => undefined,
+    buildEmail: (payload) => {
+      emailPayload = payload;
+      return { subject: 'Daily update', html: 'Updates' };
+    },
+    log: { info() {}, error() {} },
+  });
+
+  assert.equal(emailPayload.insufficiencies[0].netTatBusinessDays, 1);
 });
 
 test('uses each client timezone when checking its scheduled time', async () => {

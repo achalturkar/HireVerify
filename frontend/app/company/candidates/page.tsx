@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Clock3,
   Copy,
   Download,
   FileCheck2,
+  FileSpreadsheet,
   Mail,
   MessageSquare,
   Pencil,
@@ -24,12 +27,18 @@ import { formatCandidateName } from '@/src/lib/candidate-name';
 import { candidateStatusLabel, candidateStatusOptions } from '@/src/lib/candidate-status';
 import {
   ApiError,
+  type CandidateImportPreviewRow,
+  type CandidateImportValues,
+  commitCandidateImport,
   createCandidate,
+  downloadCandidateImportTemplate,
   deleteCandidate,
   exportCandidates,
   listCandidates,
+  previewCandidatesFromExcel,
   sendCandidatePortalLink,
   updateCandidate,
+  validateCandidateImportRows,
 } from '@/src/lib/api/candidates';
 import { listClients, listSubclients } from '@/src/lib/api/clients';
 import type {
@@ -102,6 +111,39 @@ function CandidateDocumentProgress({
   );
 }
 
+function validateCandidateImportValues(
+  candidate: CandidateImportValues,
+  requireEmail = false,
+): string[] {
+  const errors: string[] = [];
+  if (!candidate.fullName.trim()) errors.push('Full Name is required.');
+  else if (candidate.fullName.trim().length > 255) errors.push('Full Name cannot exceed 255 characters.');
+  if (requireEmail && !candidate.email.trim())
+    errors.push('Email is required when sending candidate invitations.');
+  if (
+    candidate.email.trim() &&
+    (candidate.email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email.trim()))
+  ) {
+    errors.push('Enter a valid email address.');
+  }
+  if (candidate.phone.trim() && candidate.phone.length > 50)
+    errors.push('Mobile cannot exceed 50 characters.');
+  if (candidate.gender.trim() && candidate.gender.length > 30)
+    errors.push('Gender cannot exceed 30 characters.');
+  if (candidate.dateOfBirth.trim()) {
+    const date = candidate.dateOfBirth.trim();
+    const parsedDate = new Date(`${date}T00:00:00.000Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== date
+    ) {
+      errors.push('Date of Birth must use YYYY-MM-DD or be left blank.');
+    }
+  }
+  return errors;
+}
+
 export default function CandidatesPage() {
   const { accessToken, user } = useAuth();
   const [items, setItems] = useState<Candidate[]>([]);
@@ -115,6 +157,7 @@ export default function CandidatesPage() {
     totalPages: 1,
   });
   const [page, setPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
   const [clientId, setClientId] = useState('');
   const [subclientId, setSubclientId] = useState('');
@@ -140,6 +183,25 @@ export default function CandidatesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [candidateNotice, setCandidateNotice] = useState<string | null>(null);
   const [candidateInviteUrl, setCandidateInviteUrl] = useState<string | null>(null);
+  const [bulkModal, setBulkModal] = useState(false);
+  const [bulkStep, setBulkStep] = useState<'upload' | 'review' | 'final'>('upload');
+  const [bulkClientId, setBulkClientId] = useState('');
+  const [sendBulkInvites, setSendBulkInvites] = useState(false);
+  const [bulkFile, setBulkFile] = useState<File | null>(null);
+  const [bulkRows, setBulkRows] = useState<CandidateImportPreviewRow[]>([]);
+  const [bulkResult, setBulkResult] = useState<{
+    createdCount: number;
+    failedCount: number;
+    errors: { row: number; message: string }[];
+    invitationsSent: number;
+    invitationsFailed: number;
+    invitationErrors: { row: number; message: string }[];
+  } | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [validatingRows, setValidatingRows] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -174,7 +236,7 @@ export default function CandidatesPage() {
       void load();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -217,7 +279,7 @@ export default function CandidatesPage() {
     return () => {
       active = false;
     };
-  }, [accessToken, clientId, search, subclientId, dateFrom, dateTo]);
+  }, [accessToken, clientId, search, subclientId, dateFrom, dateTo, refreshKey]);
 
   useEffect(() => {
     listClients({ page: 1, limit: 200, sortBy: 'name', sortOrder: 'asc' }, accessToken)
@@ -366,6 +428,145 @@ export default function CandidatesPage() {
     }
   };
 
+  const downloadImportTemplate = async () => {
+    setDownloadingTemplate(true);
+    setBulkError(null);
+    try {
+      const blob = await downloadCandidateImportTemplate(accessToken);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'candidate-import-template.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setBulkError(err instanceof ApiError ? err.message : 'Could not download the template.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const previewBulkCandidates = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!bulkClientId || !bulkFile) {
+      setBulkError('Select a client and an .xlsx file.');
+      return;
+    }
+    setPreviewing(true);
+    setBulkError(null);
+    setBulkResult(null);
+    try {
+      const rows = await previewCandidatesFromExcel(
+        bulkClientId,
+        bulkFile,
+        sendBulkInvites,
+        accessToken,
+      );
+      setBulkRows(
+        rows.map((row) => ({
+          ...row,
+          errors: Array.from(
+            new Set([
+              ...row.errors,
+              ...validateCandidateImportValues(row.candidate, sendBulkInvites),
+            ]),
+          ),
+        })),
+      );
+      setBulkStep('review');
+    } catch (err) {
+      setBulkError(err instanceof ApiError ? err.message : 'Could not read the spreadsheet.');
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const updateBulkCandidate = (
+    rowNumber: number,
+    field: keyof CandidateImportValues,
+    value: string,
+  ) => {
+    setBulkRows((current) =>
+      current.map((row) => {
+        if (row.row !== rowNumber) return row;
+        const candidate = { ...row.candidate, [field]: value };
+        return {
+          ...row,
+          candidate,
+          errors: validateCandidateImportValues(candidate, sendBulkInvites),
+        };
+      }),
+    );
+    setBulkError(null);
+    setBulkResult(null);
+  };
+
+  const advanceBulkReview = async () => {
+    const checkedRows = bulkRows.map((row) => ({
+      ...row,
+      errors: validateCandidateImportValues(row.candidate, sendBulkInvites),
+    }));
+    setBulkRows(checkedRows);
+    if (checkedRows.some((row) => row.errors.length > 0)) {
+      setBulkError('Fix the highlighted rows before continuing.');
+      return;
+    }
+    setValidatingRows(true);
+    setBulkError(null);
+    try {
+      const results = await validateCandidateImportRows(
+        bulkClientId,
+        checkedRows,
+        sendBulkInvites,
+        accessToken,
+      );
+      const errorsByRow = new Map(results.map((result) => [result.row, result.errors]));
+      const verifiedRows = checkedRows.map((row) => ({
+        ...row,
+        errors: errorsByRow.get(row.row) ?? [],
+      }));
+      setBulkRows(verifiedRows);
+      if (verifiedRows.some((row) => row.errors.length > 0)) {
+        setBulkError('Fix the highlighted rows before continuing.');
+        return;
+      }
+      setBulkStep('final');
+    } catch (err) {
+      setBulkError(
+        err instanceof ApiError ? err.message : 'Could not validate candidate rows. Try again.',
+      );
+    } finally {
+      setValidatingRows(false);
+    }
+  };
+
+  const submitBulkCandidates = async () => {
+    setImporting(true);
+    setBulkError(null);
+    try {
+      const result = await commitCandidateImport(
+        bulkClientId,
+        bulkRows,
+        sendBulkInvites,
+        accessToken,
+      );
+      setBulkResult(result);
+      if (result.createdCount > 0) {
+        setRefreshKey((current) => current + 1);
+        setCandidateNotice(
+          `${result.createdCount} candidate${result.createdCount === 1 ? '' : 's'} added to ${clientMap.get(bulkClientId) ?? 'the selected client'}.${sendBulkInvites ? ` ${result.invitationsSent} invitation email${result.invitationsSent === 1 ? '' : 's'} sent${result.invitationsFailed ? `, ${result.invitationsFailed} failed` : ''}.` : ''}${result.failedCount ? ` ${result.failedCount} row${result.failedCount === 1 ? '' : 's'} need attention.` : ''}`,
+        );
+      }
+      if (result.failedCount === 0 && result.invitationsFailed === 0) setBulkModal(false);
+    } catch (err) {
+      setBulkError(err instanceof ApiError ? err.message : 'Could not add candidates.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const canExportCandidates = Boolean(
     user?.role.isSuperAdmin || user?.permissions.includes('candidate.export'),
   );
@@ -411,6 +612,23 @@ export default function CandidatesPage() {
               {exporting ? 'Preparing…' : 'Download Excel'}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setBulkClientId(clientId || '');
+              setSendBulkInvites(false);
+              setBulkFile(null);
+              setBulkRows([]);
+              setBulkResult(null);
+              setBulkError(null);
+              setBulkStep('upload');
+              setBulkModal(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2.5 text-[13px] font-semibold text-[var(--foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]"
+          >
+            <FileSpreadsheet size={15} />
+            Bulk add
+          </button>
           <button
             onClick={() => {
               setActive(null);
@@ -869,6 +1087,355 @@ export default function CandidatesPage() {
           }}
           onSubmit={submit}
         />
+      )}
+      {bulkModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !importing && !previewing)
+              setBulkModal(false);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-candidate-title"
+            className="max-h-[90vh] w-full max-w-6xl overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="bulk-candidate-title" className="text-lg font-semibold">
+                  {bulkStep === 'upload'
+                    ? 'Add candidates from Excel'
+                    : bulkStep === 'review'
+                      ? 'Review and fix candidates'
+                      : 'Final candidate review'}
+                </h2>
+                <p className="mt-1 text-[13px] text-[var(--muted)]">
+                  Step {bulkStep === 'upload' ? 1 : bulkStep === 'review' ? 2 : 3} of 3
+                  {bulkStep === 'upload'
+                    ? ' · Choose the client and spreadsheet.'
+                    : ` · ${clientMap.get(bulkClientId) ?? 'Selected client'} · ${bulkRows.length} spreadsheet rows`}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importing || previewing}
+                onClick={() => setBulkModal(false)}
+                className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-muted)] disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+            {bulkStep === 'upload' && (
+              <>
+                <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4 text-[12px] leading-5 text-[var(--foreground)]">
+                  <p className="font-semibold">Spreadsheet instructions</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[var(--muted)]">
+                    <li>Full Name is required. Email, Mobile, Gender, and Date of Birth are optional.</li>
+                    <li>If Date of Birth is provided, use YYYY-MM-DD.</li>
+                    <li>One candidate per row; the selected client is used for every row.</li>
+                    <li>Up to 500 rows per file. You can review and fix rows before importing.</li>
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={downloadImportTemplate}
+                    disabled={downloadingTemplate || previewing}
+                    className="mt-3 inline-flex items-center gap-2 font-semibold text-[var(--primary)] disabled:opacity-50"
+                  >
+                    <Download size={14} />
+                    {downloadingTemplate
+                      ? 'Preparing template...'
+                      : 'Download Excel template and column guide'}
+                  </button>
+                </div>
+                <form onSubmit={previewBulkCandidates} className="mt-4 space-y-4">
+                  <label className="block text-[12px] font-medium text-[var(--muted)]">
+                    Client
+                    <select
+                      required
+                      value={bulkClientId}
+                      onChange={(event) => setBulkClientId(event.target.value)}
+                      disabled={previewing}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                    >
+                      <option value="">Select a client</option>
+                      {clients
+                        .filter((client) => !client.parentClientId)
+                        .map((client) => (
+                          <option key={client.id} value={client.id}>
+                            {client.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="block text-[12px] font-medium text-[var(--muted)]">
+                    Excel file (.xlsx)
+                    <input
+                      required
+                      type="file"
+                      accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      disabled={previewing}
+                      onChange={(event) => {
+                        setBulkFile(event.target.files?.[0] ?? null);
+                        setBulkRows([]);
+                        setBulkResult(null);
+                        setBulkError(null);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--foreground)] file:mr-3 file:rounded-md file:border-0 file:bg-[var(--surface-muted)] file:px-3 file:py-1.5 file:text-[12px] file:font-semibold"
+                    />
+                  </label>
+                  {(user?.role.isCompanyAdmin || user?.role.isSuperAdmin) && (
+                    <label className="flex items-start gap-3 rounded-lg border border-[var(--border)] p-3 text-[12px]">
+                      <input
+                        type="checkbox"
+                        checked={sendBulkInvites}
+                        disabled={previewing}
+                        onChange={(event) => {
+                          setSendBulkInvites(event.target.checked);
+                          setBulkRows([]);
+                          setBulkResult(null);
+                          setBulkError(null);
+                        }}
+                        className="mt-0.5 h-4 w-4 accent-[var(--primary)]"
+                      />
+                      <span>
+                        <span className="flex items-center gap-1.5 font-semibold text-[var(--foreground)]">
+                          <Mail size={14} />
+                          Send candidate portal invitation emails
+                        </span>
+                        <span className="mt-1 block text-[var(--muted)]">
+                          Each row must include a valid email address when this option is selected.
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                  {bulkError && (
+                    <p role="alert" className="text-[12px] text-[#FF6B6B]">
+                      {bulkError}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-2 border-t border-[var(--border)] pt-4">
+                    <button
+                      type="button"
+                      disabled={previewing}
+                      onClick={() => setBulkModal(false)}
+                      className="rounded-lg border border-[var(--border)] px-4 py-2 text-[13px] font-semibold disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={previewing || !bulkClientId || !bulkFile}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2 text-[13px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                    >
+                      <ArrowRight size={15} />
+                      {previewing ? 'Reading spreadsheet...' : 'Next Step'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+            {bulkStep === 'review' && (
+              <>
+                <p className="mt-4 text-[12px] text-[var(--muted)]">
+                  Review each spreadsheet row and correct any highlighted fields before continuing.
+                </p>
+                <div className="mt-3 max-h-[55vh] overflow-auto rounded-lg border border-[var(--border)]">
+                  <table className="w-full min-w-[1050px] text-left text-[12px]">
+                    <thead className="sticky top-0 bg-[var(--surface-muted)] text-[11px] text-[var(--muted)]">
+                      <tr>
+                        <th className="px-3 py-2">Excel row</th>
+                        <th className="px-3 py-2">Full Name *</th>
+                        <th className="px-3 py-2">Email</th>
+                        <th className="px-3 py-2">Mobile</th>
+                        <th className="px-3 py-2">Gender</th>
+                        <th className="px-3 py-2">Date of Birth</th>
+                        <th className="px-3 py-2">Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {bulkRows.map((row) => (
+                        <tr key={row.row} className="align-top">
+                          <td className="px-3 py-3 font-mono">{row.row}</td>
+                          {(
+                            [
+                              ['fullName', 'text'],
+                              ['email', 'email'],
+                              ['phone', 'text'],
+                              ['gender', 'text'],
+                              ['dateOfBirth', 'text'],
+                            ] as const
+                          ).map(([field, type]) => (
+                            <td key={field} className="px-2 py-2">
+                              <input
+                                type={type}
+                                maxLength={
+                                  field === 'fullName'
+                                    ? 255
+                                    : field === 'email'
+                                      ? 255
+                                      : field === 'phone'
+                                        ? 50
+                                        : field === 'gender'
+                                          ? 30
+                                          : undefined
+                                }
+                                placeholder={field === 'dateOfBirth' ? 'YYYY-MM-DD (optional)' : ''}
+                                aria-label={`${field} for spreadsheet row ${row.row}`}
+                                value={row.candidate[field]}
+                                disabled={validatingRows}
+                                onChange={(event) =>
+                                  updateBulkCandidate(row.row, field, event.target.value)
+                                }
+                                className="w-full min-w-36 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-2 text-[12px] text-[var(--foreground)]"
+                              />
+                            </td>
+                          ))}
+                          <td className="max-w-64 px-3 py-2">
+                            {row.errors.length ? (
+                              <ul className="space-y-1 text-[#FF6B6B]">
+                                {row.errors.map((message) => (
+                                  <li key={message}>Row {row.row}: {message}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span className="font-semibold text-emerald-700">Ready</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {bulkError && (
+                  <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+                    {bulkError}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-between gap-2 border-t border-[var(--border)] pt-4">
+                  <button
+                    type="button"
+                    disabled={validatingRows}
+                    onClick={() => {
+                      setBulkError(null);
+                      setBulkStep('upload');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-[13px] font-semibold disabled:opacity-50"
+                  >
+                    <ArrowLeft size={15} />
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={advanceBulkReview}
+                    disabled={validatingRows}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2 text-[13px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                  >
+                    {validatingRows ? 'Checking rows...' : 'Next Step'}
+                    {!validatingRows && <ArrowRight size={15} />}
+                  </button>
+                </div>
+              </>
+            )}
+            {bulkStep === 'final' && (
+              <>
+                <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-[12px]">
+                  <p className="font-semibold">
+                    {bulkRows.length} candidate{bulkRows.length === 1 ? '' : 's'} ready for{' '}
+                    {clientMap.get(bulkClientId) ?? 'the selected client'}.
+                  </p>
+                  <p className="mt-1 text-[var(--muted)]">
+                    Review the final data below. Nothing is added until you choose Add bulk
+                    candidates.
+                  </p>
+                  {sendBulkInvites && (
+                    <p className="mt-1 font-medium text-[var(--foreground)]">
+                      Portal invitation emails will be sent to these candidates.
+                    </p>
+                  )}
+                </div>
+                <div className="mt-3 max-h-[55vh] overflow-auto rounded-lg border border-[var(--border)]">
+                  <table className="w-full min-w-[850px] text-left text-[12px]">
+                    <thead className="sticky top-0 bg-[var(--surface-muted)] text-[11px] text-[var(--muted)]">
+                      <tr>
+                        <th className="px-3 py-2">Excel row</th>
+                        <th className="px-3 py-2">Full Name</th>
+                        <th className="px-3 py-2">Email</th>
+                        <th className="px-3 py-2">Mobile</th>
+                        <th className="px-3 py-2">Gender</th>
+                        <th className="px-3 py-2">Date of Birth</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {bulkRows.map((row) => (
+                        <tr key={row.row}>
+                          <td className="px-3 py-2 font-mono">{row.row}</td>
+                          <td className="px-3 py-2">{row.candidate.fullName}</td>
+                          <td className="px-3 py-2">{row.candidate.email}</td>
+                          <td className="px-3 py-2">{row.candidate.phone}</td>
+                          <td className="px-3 py-2">{row.candidate.gender}</td>
+                          <td className="px-3 py-2">{row.candidate.dateOfBirth || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {bulkResult && (
+                  <div role="status" className="mt-3 rounded-lg border border-[var(--border)] p-3 text-[12px]">
+                    <p className="font-semibold">
+                      Import complete: {bulkResult.createdCount} added, {bulkResult.failedCount} failed.
+                    </p>
+                    {bulkResult.errors.length > 0 && (
+                      <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[#FF6B6B]">
+                        {bulkResult.errors.map((item) => (
+                          <li key={`${item.row}-${item.message}`}>
+                            Row {item.row}: {item.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {bulkResult.invitationErrors.length > 0 && (
+                      <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[#FF6B6B]">
+                        {bulkResult.invitationErrors.map((item) => (
+                          <li key={`${item.row}-${item.message}`}>
+                            Row {item.row}: Invitation failed — {item.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {bulkError && (
+                  <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+                    {bulkError}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-between gap-2 border-t border-[var(--border)] pt-4">
+                  <button
+                    type="button"
+                    disabled={importing || Boolean(bulkResult)}
+                    onClick={() => setBulkStep('review')}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-[13px] font-semibold disabled:opacity-50"
+                  >
+                    <ArrowLeft size={15} />
+                    Back to fix
+                  </button>
+                  <button
+                    type="button"
+                    onClick={submitBulkCandidates}
+                    disabled={importing || Boolean(bulkResult) || bulkRows.length === 0}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2 text-[13px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                  >
+                    <FileSpreadsheet size={15} />
+                    {importing ? 'Adding candidates...' : 'Add bulk candidates'}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
       )}
       {deleteTarget && (
         <CandidateConfirmDialog

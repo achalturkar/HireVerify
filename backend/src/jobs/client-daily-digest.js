@@ -51,9 +51,23 @@ const formatDateTime = (date, timeZone) =>
     hour12: true,
   }).format(date);
 
-const describeEvent = (event) => {
-  if (event.message) return event.message;
-  return String(event.eventType || 'Case updated').replaceAll('_', ' ').toLowerCase();
+const businessDaysBetween = (startDate, endDate, timeZone) => {
+  if (!startDate || !endDate) return null;
+  const toLocalDay = (date) => {
+    const parts = localDateTimeParts(new Date(date), timeZone);
+    return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+  };
+  const startDay = toLocalDay(startDate);
+  const endDay = toLocalDay(endDate);
+  if (!Number.isFinite(startDay) || !Number.isFinite(endDay)) return null;
+  if (endDay <= startDay) return 0;
+
+  let businessDays = 0;
+  for (let day = startDay + DAY_MS; day <= endDay; day += DAY_MS) {
+    const dayOfWeek = new Date(day).getUTCDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) businessDays += 1;
+  }
+  return businessDays;
 };
 
 const sendClientDailyDigests = async ({
@@ -123,10 +137,6 @@ const sendClientDailyDigests = async ({
         },
         orderBy: { createdAt: 'asc' },
         select: {
-          eventType: true,
-          status: true,
-          message: true,
-          createdAt: true,
           case: {
             select: {
               caseNumber: true,
@@ -142,10 +152,58 @@ const sendClientDailyDigests = async ({
               },
             },
           },
+          verification: {
+            select: {
+              type: true,
+              checkType: { select: { label: true } },
+            },
+          },
         },
       });
 
-      if (!events.length) {
+      const insufficiencyRequests = await database.verificationEvent.findMany({
+        where: {
+          metadata: {
+            path: ['kind'],
+            equals: 'INSUFFICIENCY_REQUEST',
+          },
+          AND: [{ metadata: { path: ['state'], equals: 'OPEN' } }],
+          case: {
+            is: {
+              clientId: client.id,
+              candidate: { is: { isDeleted: false } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          case: {
+            select: {
+              caseNumber: true,
+              candidate: {
+                select: {
+                  fullName: true,
+                  firstName: true,
+                  middleName: true,
+                  lastName: true,
+                },
+              },
+            },
+          },
+          verification: {
+            select: {
+              type: true,
+              remarks: true,
+              startedAt: true,
+              completedAt: true,
+              createdAt: true,
+              checkType: { select: { label: true } },
+            },
+          },
+        },
+      });
+
+      if (!events.length && !insufficiencyRequests.length) {
         await database.client.update({
           where: { id: client.id },
           data: {
@@ -159,7 +217,10 @@ const sendClientDailyDigests = async ({
       const updates = events.map((event) => ({
         candidateName: candidateName(event.case?.candidate),
         caseNumber: event.case?.caseNumber || '—',
-        message: describeEvent(event),
+        checkName:
+          event.verification?.checkType?.label ||
+          event.verification?.type ||
+          'Background check',
         status: [
           event.case?.status,
           event.case?.overallResult && event.case.overallResult !== 'PENDING'
@@ -169,7 +230,19 @@ const sendClientDailyDigests = async ({
           .filter(Boolean)
           .map((value) => value.replaceAll('_', ' '))
           .join(' · '),
-        updatedAt: formatDateTime(event.createdAt, timeZone),
+      }));
+      const insufficiencies = insufficiencyRequests.map((request) => ({
+        candidateName: candidateName(request.case?.candidate),
+        checkName:
+          request.verification?.checkType?.label ||
+          request.verification?.type ||
+          'Background check',
+        netTatBusinessDays: businessDaysBetween(
+          request.verification?.startedAt || request.verification?.createdAt,
+          request.verification?.completedAt || now,
+          timeZone,
+        ),
+        effortSummary: request.verification?.remarks?.trim() || 'No effort summary recorded',
       }));
       const companyName = client.company?.name || 'HireVerify';
       const periodLabel = `${formatDateTime(since, timeZone)}–${formatDateTime(now, timeZone)} ${timeZone}`;
@@ -177,6 +250,7 @@ const sendClientDailyDigests = async ({
         clientName: client.name,
         companyName,
         updates,
+        insufficiencies,
         periodLabel,
       });
 
@@ -189,7 +263,9 @@ const sendClientDailyDigests = async ({
         },
       });
       sent += 1;
-      log.info(`Daily BGV digest sent for client ${client.id} (${events.length} updates).`);
+      log.info(
+        `Daily BGV digest sent for client ${client.id} (${events.length} updates, ${insufficiencies.length} open insufficiencies).`,
+      );
     } catch (error) {
       failures.push({ clientId: client.id, message: error.message });
       log.error(`Daily BGV digest failed for client ${client.id}: ${error.message}`);

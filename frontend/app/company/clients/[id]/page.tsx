@@ -2413,10 +2413,13 @@ export default function ClientDetailPage() {
             <h2 className="mt-1 text-[16px] font-semibold">Daily BGV status email</h2>
             <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
               Send this client’s primary contact a daily summary of case activity from the previous
-              24 hours. The digest includes candidate and case names, recent update descriptions,
-              and current case status. It never includes verification documents or detailed findings.
-              Set the send time in the client’s timezone. Emails are skipped when there are no
-              updates.
+              24 hours, plus all currently open insufficiencies with candidate and check names.
+              Recent activity shows candidate name, case number, check name, and current status;
+              open insufficiencies also show NET TAT in business days and the check remarks as an
+              effort summary. TAT excludes weekends, but not public holidays. Timestamps are
+              omitted. Resolved insufficiencies are excluded. The digest never includes
+              verification documents or detailed findings. Set the send time in the client’s
+              timezone. Emails are skipped when there are no updates or open insufficiencies.
             </p>
           </div>
           <div className="mt-5 grid max-w-2xl gap-4 sm:grid-cols-2">

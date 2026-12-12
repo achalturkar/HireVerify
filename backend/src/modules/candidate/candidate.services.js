@@ -164,7 +164,7 @@ const assertSubclientBelongsToClient = async (subclientId, clientId, companyId) 
   return subclient;
 };
 
-const create = async ({ payload, companyId, currentUser }) => {
+const validateCreate = async ({ payload, companyId }) => {
   const { clientId, subclientId, email, phone } = payload;
 
   if (!clientId) throw new BadRequestError('Client is required');
@@ -172,6 +172,7 @@ const create = async ({ payload, companyId, currentUser }) => {
   const normalizedEmail = email?.trim().toLowerCase() || null;
 
   const client = await assertClientBelongsToCompany(clientId, companyId);
+  if (!client) throw new NotFoundError('Client not found');
   await assertSubclientBelongsToClient(subclientId, clientId, companyId);
   validateIdentityValues(payload);
   const intakeConfig = normalizeConfig(client.candidateFormConfig);
@@ -182,15 +183,27 @@ const create = async ({ payload, companyId, currentUser }) => {
     }
   }
 
+  return {
+    candidateName,
+    normalizedEmail,
+    dateOfBirth: normalizeDateOfBirth(payload.dateOfBirth) ?? null,
+    joiningDate: normalizeDateOfBirth(payload.joiningDate) ?? null,
+  };
+};
+
+const create = async ({ payload, companyId, currentUser }) => {
+  const { clientId, subclientId, phone } = payload;
+  const validated = await validateCreate({ payload, companyId });
+
   const candidate = await repo.create({
     companyId,
     clientId,
     subclientId: subclientId || null,
     candidateCode: await createCandidateCode(clientId, companyId),
-    ...candidateName,
-    email: normalizedEmail,
+    ...validated.candidateName,
+    email: validated.normalizedEmail,
     phone: phone || null,
-    dateOfBirth: normalizeDateOfBirth(payload.dateOfBirth) ?? null,
+    dateOfBirth: validated.dateOfBirth,
     gender: payload.gender || null,
     fatherName: payload.fatherName || null,
     motherName: payload.motherName || null,
@@ -215,7 +228,7 @@ const create = async ({ payload, companyId, currentUser }) => {
     employeeDesignation: payload.employeeDesignation || null,
     employeeDepartment: payload.employeeDepartment || null,
     employmentType: payload.employmentType || null,
-    joiningDate: normalizeDateOfBirth(payload.joiningDate) ?? null,
+    joiningDate: validated.joiningDate,
     workLocation: payload.workLocation || null,
     currentEmployer: payload.currentEmployer || null,
     employerHrName: payload.employerHrName || null,
@@ -500,6 +513,7 @@ const remove = async ({ id, companyId }) => {
 };
 
 module.exports = {
+  validateCreate,
   create,
   getById,
   buildFormPdf,

@@ -6,8 +6,14 @@ client's primary contact email at its configured local time. No email is sent wh
 qualifying updates. Each client can use its own daily send time and IANA timezone; existing clients
 default to 9:00 AM Asia/Kolkata.
 
-The digest contains candidate and case names, the event message, current case status, and update
-time. It does not include verification documents or detailed findings.
+The digest contains candidate name, case number, check name, and current case status for recent
+activity. It also lists all currently open insufficiencies for the client by candidate name and
+check name, NET TAT in business days, and the verification check's remarks as the effort summary,
+including requests older than the previous 24 hours. TAT counts weekdays from the check's start
+(or creation if it has not started) through completion, or the current date if it is still open.
+Weekends are excluded; public holidays are not. Resolved insufficiencies are excluded. The email
+does not include verification documents or detailed findings. A digest is sent when there are
+recent case updates or at least one open insufficiency.
 
 ## Deploy the database change
 

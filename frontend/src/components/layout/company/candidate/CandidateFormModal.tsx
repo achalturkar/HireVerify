@@ -143,7 +143,7 @@ export default function CandidateFormModal({
     if (mode === 'create' && !values.clientId) return setValidationError('Select a client.');
     const candidateName = splitCandidateName(fullName);
     if (!candidateName)
-      return setValidationError('Enter the candidate’s full name, including first and last name.');
+      return setValidationError('Enter the candidate’s full name.');
     if (inviteByEmail && !values.email.trim())
       return setValidationError('Enter an email address to invite the candidate.');
     onSubmit({ ...values, ...candidateName }, inviteByEmail);
