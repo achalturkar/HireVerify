@@ -46,6 +46,14 @@ body {
     color 0.2s ease;
 }
 
+.admin-sidebar-surface {
+  background: linear-gradient(155deg, #eaf6ff 0%, var(--surface) 48%, #fff2e7 100%);
+}
+
+:root.dark .admin-sidebar-surface {
+  background: linear-gradient(155deg, #122a3a 0%, var(--surface) 48%, #382a25 100%);
+}
+
 .public-brand-surface,
 .super-admin-surface {
   --primary: var(--public-primary, #0d9488);

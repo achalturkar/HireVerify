@@ -374,6 +374,7 @@ export interface Client {
   dailyStatusDigestTimezone: string;
   dailyStatusDigestLastSentAt: string | null;
   candidateFormConfig: CandidateFormConfig;
+  defaultCheckTypes?: string[];
   serviceRates?: { checkType: string; rate: number }[];
   packageRate?: number | null;
   website: string | null;
@@ -459,6 +460,7 @@ export interface UpdateClientPayload {
   dailyStatusDigestTime?: string;
   dailyStatusDigestTimezone?: string;
   candidateFormConfig?: CandidateFormConfig;
+  defaultCheckTypes?: string[];
   website?: string;
   industry?: string;
   contactName?: string;

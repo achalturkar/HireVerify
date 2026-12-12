@@ -41,10 +41,10 @@ export default function Sidebar({
     : '';
 
   const content = (
-    <div className="flex h-full flex-col bg-[var(--surface)] text-[var(--foreground)]">
+    <div className="admin-sidebar-surface flex h-full flex-col text-[var(--foreground)]">
       {/* Logo row */}
       <div
-        className={`flex items-center gap-2.5 h-16 shrink-0 border-b border-[var(--border)] bg-[var(--surface)] ${collapsed ? 'justify-between px-3' : 'px-5'}`}
+        className={`flex items-center gap-2.5 h-16 shrink-0 border-b border-[var(--border)] ${collapsed ? 'justify-between px-3' : 'px-5'}`}
       >
         <div
           className={`flex h-9 shrink-0 items-center ${collapsed ? 'w-9 justify-center' : 'gap-2.5'}`}

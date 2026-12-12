@@ -18,6 +18,7 @@ import {
   ClipboardList,
   BarChart3,
   Receipt,
+  ListChecks,
   UserRound,
   Megaphone,
   MessageSquareText,
@@ -134,6 +135,12 @@ const menuGroups: { label: string; items: CompanyMenuItem[] }[] = [
         permission: 'company.view',
       },
       {
+        name: 'Verification Checks',
+        href: '/company/verification-checks',
+        icon: ListChecks,
+        permission: 'bgv.case.view',
+      },
+      {
         name: 'Verifiers',
         href: '/company/verifiers',
         icon: UserRound,
@@ -181,7 +188,7 @@ export default function CompanySidebar({
     .filter((group) => group.items.length > 0);
 
   const content = (
-    <div className="flex h-full flex-col bg-[var(--surface)] text-[var(--foreground)]">
+    <div className="admin-sidebar-surface flex h-full flex-col text-[var(--foreground)]">
       {/* Logo row */}
       <div
         className={`flex items-center gap-2.5 px-5 h-16 shrink-0 border-b border-[var(--border)] ${collapsed ? 'justify-center px-0' : ''}`}

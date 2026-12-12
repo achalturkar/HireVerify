@@ -86,6 +86,7 @@ export default function BGVCaseListPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialStatus = statuses.find((value) => value === searchParams.get('status')) ?? '';
+  const initialClientId = searchParams.get('clientId') || '';
   const initialCandidateId = searchParams.get('candidateId') || '';
   const initialCreateCandidateId = searchParams.get('createCandidateId') || '';
   const { accessToken } = useAuth();
@@ -98,7 +99,7 @@ export default function BGVCaseListPage() {
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [clientId, setClientId] = useState('');
+  const [clientId, setClientId] = useState(initialClientId);
   const [subclientId, setSubclientId] = useState('');
   const [candidateId, setCandidateId] = useState(initialCreateCandidateId || initialCandidateId);
   const [status, setStatus] = useState<BGVCaseStatus | ''>(initialStatus);

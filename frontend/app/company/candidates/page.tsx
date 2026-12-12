@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
@@ -146,6 +147,10 @@ function validateCandidateImportValues(
 
 export default function CandidatesPage() {
   const { accessToken, user } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialClientId = searchParams.get('clientId') || '';
+  const bulkAddRequested = searchParams.get('bulkAdd') === '1';
   const [items, setItems] = useState<Candidate[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [subclients, setSubclients] = useState<Client[]>([]);
@@ -159,7 +164,7 @@ export default function CandidatesPage() {
   const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
-  const [clientId, setClientId] = useState('');
+  const [clientId, setClientId] = useState(initialClientId);
   const [subclientId, setSubclientId] = useState('');
   const [status, setStatus] = useState<CandidateStatus | ''>('');
   const [dateFrom, setDateFrom] = useState('');
@@ -183,9 +188,9 @@ export default function CandidatesPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [candidateNotice, setCandidateNotice] = useState<string | null>(null);
   const [candidateInviteUrl, setCandidateInviteUrl] = useState<string | null>(null);
-  const [bulkModal, setBulkModal] = useState(false);
+  const [bulkModal, setBulkModal] = useState(bulkAddRequested);
   const [bulkStep, setBulkStep] = useState<'upload' | 'review' | 'final'>('upload');
-  const [bulkClientId, setBulkClientId] = useState('');
+  const [bulkClientId, setBulkClientId] = useState(initialClientId);
   const [sendBulkInvites, setSendBulkInvites] = useState(false);
   const [bulkFile, setBulkFile] = useState<File | null>(null);
   const [bulkRows, setBulkRows] = useState<CandidateImportPreviewRow[]>([]);
@@ -202,6 +207,17 @@ export default function CandidatesPage() {
   const [previewing, setPreviewing] = useState(false);
   const [validatingRows, setValidatingRows] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+
+  const closeBulkModal = () => {
+    setBulkModal(false);
+    if (bulkAddRequested) {
+      router.replace(
+        initialClientId
+          ? `/company/candidates?clientId=${encodeURIComponent(initialClientId)}`
+          : '/company/candidates',
+      );
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -559,7 +575,7 @@ export default function CandidatesPage() {
           `${result.createdCount} candidate${result.createdCount === 1 ? '' : 's'} added to ${clientMap.get(bulkClientId) ?? 'the selected client'}.${sendBulkInvites ? ` ${result.invitationsSent} invitation email${result.invitationsSent === 1 ? '' : 's'} sent${result.invitationsFailed ? `, ${result.invitationsFailed} failed` : ''}.` : ''}${result.failedCount ? ` ${result.failedCount} row${result.failedCount === 1 ? '' : 's'} need attention.` : ''}`,
         );
       }
-      if (result.failedCount === 0 && result.invitationsFailed === 0) setBulkModal(false);
+      if (result.failedCount === 0 && result.invitationsFailed === 0) closeBulkModal();
     } catch (err) {
       setBulkError(err instanceof ApiError ? err.message : 'Could not add candidates.');
     } finally {
@@ -1094,7 +1110,7 @@ export default function CandidatesPage() {
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !importing && !previewing)
-              setBulkModal(false);
+              closeBulkModal();
           }}
         >
           <section
@@ -1122,7 +1138,7 @@ export default function CandidatesPage() {
               <button
                 type="button"
                 disabled={importing || previewing}
-                onClick={() => setBulkModal(false)}
+                onClick={closeBulkModal}
                 className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-muted)] disabled:opacity-50"
               >
                 Close
@@ -1157,7 +1173,7 @@ export default function CandidatesPage() {
                       required
                       value={bulkClientId}
                       onChange={(event) => setBulkClientId(event.target.value)}
-                      disabled={previewing}
+                      disabled={previewing || (bulkAddRequested && Boolean(initialClientId))}
                       className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
                     >
                       <option value="">Select a client</option>
@@ -1220,7 +1236,7 @@ export default function CandidatesPage() {
                     <button
                       type="button"
                       disabled={previewing}
-                      onClick={() => setBulkModal(false)}
+                      onClick={closeBulkModal}
                       className="rounded-lg border border-[var(--border)] px-4 py-2 text-[13px] font-semibold disabled:opacity-50"
                     >
                       Cancel

@@ -4,19 +4,25 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import {
+  Activity,
   ArrowLeft,
   BarChart3,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock3,
   Download,
   Eye,
   FileCheck2,
   FileText,
+  FileSpreadsheet,
   Globe,
+  Layers3,
   Mail,
   Pencil,
   Phone,
   Receipt,
+  Send,
   Users,
   MapPin,
   Power,
@@ -63,11 +69,20 @@ import {
 } from '@/src/lib/api/candidates';
 import {
   ApiError as BGVApiError,
+  createBGVCase,
   downloadBGVReport,
   listBGVCases,
   listVerificationCheckTypes,
 } from '@/src/lib/api/bgv';
-import type { BGVCase, VerificationCheckType, VerificationType } from '@/src/types/bgv';
+import type {
+  BGVCase,
+  BGVCaseStatus,
+  CreateBGVCasePayload,
+  VerificationCheckType,
+  VerificationType,
+} from '@/src/types/bgv';
+import BGVCaseWizardModal from '@/src/components/layout/company/bgv/BGVCaseWizardModal';
+import VerificationCheckIcons from '@/src/components/bgv/VerificationCheckIcons';
 import { downloadInvoicePdf, InvoiceApiError, listInvoices } from '@/src/lib/api/invoices';
 import type { Invoice } from '@/src/lib/api/invoices';
 import ClientFormModal from '@/src/components/layout/company/client/ClientFormModal';
@@ -85,6 +100,7 @@ import {
   DEFAULT_CANDIDATE_FORM_CONFIG,
 } from '@/src/types/client';
 import { setClientPortalScope } from '@/src/lib/api/client-portal';
+import { getVerificationCheckLabel } from '@/src/lib/verification-check-catalog';
 import type {
   CandidateCustomForm,
   CandidateCustomFormCategory,
@@ -108,6 +124,183 @@ import type {
 
 const PAGE_SIZE = 10;
 const CANDIDATE_STATUSES: CandidateStatus[] = candidateStatusOptions;
+const DEFAULT_CLIENT_CHECK_TYPES = ['PAN', 'UAN', 'COURT'];
+const CLIENT_CHECK_CATEGORIES = [
+  {
+    label: 'Identity & KYC',
+    types: ['IDENTITY', 'PAN', 'AADHAAR', 'PASSPORT', 'DRIVING_LICENSE'],
+  },
+  {
+    label: 'Employment, Education & References',
+    types: [
+      'EMPLOYMENT',
+      'UAN',
+      'EMPLOYMENT_EXIT',
+      'EDUCATION',
+      'REFERENCE',
+      'DOCUMENT',
+      'INTERNATIONAL',
+      'CV',
+      'GAP',
+      'DOCUMENT_FORGERY',
+    ],
+  },
+  {
+    label: 'Criminal & Legal',
+    types: ['CRIMINAL_RECORD', 'COURT', 'POLICE', 'POLICE_RECORD'],
+  },
+  {
+    label: 'Address & Field',
+    types: ['ADDRESS', 'ADDRESS_PHYSICAL', 'ADDRESS_DIGITAL', 'TENANT'],
+  },
+  {
+    label: 'Financial & Risk',
+    types: [
+      'CIBIL',
+      'GLOBAL_DATABASE',
+      'DATABASE_VERIFICATION',
+      'SOCIAL_MEDIA',
+      'DRUG_TEST',
+      'TWENTY_SIX_AS',
+    ],
+  },
+  {
+    label: 'Workforce & Business',
+    types: [
+      'GIG_WORKER',
+      'VENDOR',
+      'DIRECTOR_DUE_DILIGENCE',
+      'KYB',
+      'VENDOR_DUE_DILIGENCE_360',
+    ],
+  },
+];
+function getClientCheckGroups(
+  checkTypes: VerificationCheckType[],
+  selectedTypes: string[],
+): { label: string; checks: VerificationCheckType[] }[] {
+  const visibleChecks = checkTypes.filter(
+    (option) => option.isActive || selectedTypes.includes(option.type),
+  );
+  const categorizedTypes = new Set(CLIENT_CHECK_CATEGORIES.flatMap((category) => category.types));
+  const groups = CLIENT_CHECK_CATEGORIES.map((category) => ({
+    label: category.label,
+    checks: category.types.flatMap((type) => {
+      const option = visibleChecks.find((check) => check.type === type);
+      return option ? [option] : [];
+    }),
+  })).filter((group) => group.checks.length > 0);
+  const otherChecks = visibleChecks
+    .filter((option) => !categorizedTypes.has(option.type))
+    .sort((left, right) => left.label.localeCompare(right.label));
+
+  if (otherChecks.length) groups.push({ label: 'Other checks', checks: otherChecks });
+  return groups;
+}
+
+const CLIENT_CANDIDATE_SUMMARY_CARDS = [
+  { label: 'All candidates', status: '' as const, accent: 'var(--primary)', icon: Users },
+  { label: 'Pending', status: 'PENDING' as const, accent: '#D97706', icon: Clock3 },
+  { label: 'Mail sent', status: 'INVITED' as const, accent: '#2563EB', icon: Mail },
+  { label: 'In progress', status: 'IN_PROGRESS' as const, accent: '#0284C7', icon: Activity },
+  {
+    label: 'Details submitted',
+    status: 'DETAILS_SUBMITTED' as const,
+    accent: '#4F46E5',
+    icon: CheckCircle2,
+  },
+  {
+    label: 'Verification in progress',
+    status: 'VERIFICATION_IN_PROGRESS' as const,
+    accent: '#7C3AED',
+    icon: FileCheck2,
+  },
+  { label: 'Completed', status: 'COMPLETED' as const, accent: '#059669', icon: CheckCircle2 },
+];
+const CLIENT_CASE_STATUSES: BGVCaseStatus[] = [
+  'DRAFT',
+  'INITIATED',
+  'CONSENT_PENDING',
+  'IN_PROGRESS',
+  'UNDER_REVIEW',
+  'COMPLETED',
+  'ON_HOLD',
+  'CANCELLED',
+];
+const CLIENT_CASE_SUMMARY_CARDS = [
+  { label: 'All cases', status: '' as const, accent: 'var(--primary)', icon: Layers3 },
+  { label: 'Initiated', status: 'INITIATED' as const, accent: '#5EA8D9', icon: Send },
+  { label: 'In progress', status: 'IN_PROGRESS' as const, accent: '#F2AE55', icon: Activity },
+  { label: 'Completed', status: 'COMPLETED' as const, accent: '#269A78', icon: CheckCircle2 },
+];
+
+function ClientSummaryCards<T extends string>({
+  ariaLabel,
+  cards,
+  selectedStatus,
+  counts,
+  loading,
+  onSelect,
+}: {
+  ariaLabel: string;
+  cards: { label: string; status: T; accent: string; icon: typeof Users }[];
+  selectedStatus: T;
+  counts: Record<string, number | null>;
+  loading: boolean;
+  onSelect: (status: T) => void;
+}) {
+  return (
+    <section aria-label={ariaLabel} className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {cards.map((card) => {
+          const selected = selectedStatus === card.status;
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => onSelect(card.status)}
+              aria-pressed={selected}
+              className={`group relative isolate overflow-hidden rounded-xl border bg-[var(--surface)] p-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
+                selected
+                  ? 'ring-2 ring-[var(--primary)]/40 ring-offset-1'
+                  : 'hover:border-[var(--primary)]/40'
+              }`}
+              style={{
+                borderColor: selected ? card.accent : undefined,
+                boxShadow: selected ? `0 4px 14px ${card.accent}20` : undefined,
+              }}
+            >
+              <span
+                className="absolute inset-x-0 top-0 h-0.5"
+                style={{ background: card.accent }}
+              />
+              <span className="flex items-center gap-2">
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                  style={{ background: `${card.accent}18`, color: card.accent }}
+                >
+                  <Icon size={16} />
+                </span>
+                <span className="truncate text-[11px] font-semibold text-[var(--muted)]">
+                  {card.label}
+                </span>
+              </span>
+              <span className="mt-2 block text-[24px] font-bold leading-none tabular-nums text-[var(--foreground)]">
+                {loading ? (
+                  <span className="inline-block h-6 w-10 animate-pulse rounded-md bg-[var(--surface-muted)] align-middle" />
+                ) : (
+                  (counts[card.status] ?? '—')
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 const candidateRequiredFieldsFor = (
   key: (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number]['key'],
 ) => CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === key)?.fields ?? [];
@@ -118,6 +311,7 @@ type TabKey =
   | 'subclients'
   | 'candidates'
   | 'cases'
+  | 'default-checks'
   | 'reports'
   | 'invoices'
   | 'report-branding'
@@ -132,6 +326,7 @@ const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
   { key: 'subclients', label: 'Subclients', icon: Building2 },
   { key: 'candidates', label: 'Candidates', icon: Users },
   { key: 'cases', label: 'BGV cases', icon: FileCheck2 },
+  { key: 'default-checks', label: 'Default checks', icon: SlidersHorizontal },
   { key: 'reports', label: 'Reports', icon: FileText },
   { key: 'invoices', label: 'Invoices', icon: Receipt },
   { key: 'report-branding', label: 'Report branding', icon: Building2 },
@@ -395,6 +590,7 @@ export default function ClientDetailPage() {
   const [candidatesError, setCandidatesError] = useState<string | null>(null);
   const [candidateSearch, setCandidateSearch] = useState('');
   const [candidateStatusFilter, setCandidateStatusFilter] = useState<CandidateStatus | ''>('');
+  const [candidateSortOrder, setCandidateSortOrder] = useState<'asc' | 'desc'>('desc');
   const [candidateDateFrom, setCandidateDateFrom] = useState('');
   const [candidateDateTo, setCandidateDateTo] = useState('');
   const [candidateExporting, setCandidateExporting] = useState(false);
@@ -402,6 +598,20 @@ export default function ClientDetailPage() {
   const [candidateModalOpen, setCandidateModalOpen] = useState(false);
   const [candidateSubmitting, setCandidateSubmitting] = useState(false);
   const [candidateCreateMessage, setCandidateCreateMessage] = useState<string | null>(null);
+  const [candidateSummaryCounts, setCandidateSummaryCounts] = useState<
+    Record<string, number | null>
+  >({
+    '': null,
+    PENDING: null,
+    INVITED: null,
+    IN_PROGRESS: null,
+    DETAILS_SUBMITTED: null,
+    VERIFICATION_IN_PROGRESS: null,
+    COMPLETED: null,
+  });
+  const [candidateSummaryLoading, setCandidateSummaryLoading] = useState(true);
+  const [candidateSummaryError, setCandidateSummaryError] = useState<string | null>(null);
+  const [candidateSummaryRefresh, setCandidateSummaryRefresh] = useState(0);
   const [subclients, setSubclients] = useState<Client[]>([]);
   const [checkTypes, setCheckTypes] = useState<VerificationCheckType[]>([]);
   const [subclientsLoading, setSubclientsLoading] = useState(false);
@@ -417,6 +627,32 @@ export default function ClientDetailPage() {
   const [casesPage, setCasesPage] = useState(1);
   const [casesLoading, setCasesLoading] = useState(false);
   const [casesError, setCasesError] = useState<string | null>(null);
+  const [caseSearch, setCaseSearch] = useState('');
+  const [caseStatusFilter, setCaseStatusFilter] = useState<BGVCaseStatus | ''>('');
+  const [caseInitiatedFrom, setCaseInitiatedFrom] = useState('');
+  const [caseInitiatedTo, setCaseInitiatedTo] = useState('');
+  const [caseSortOrder, setCaseSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [caseSummaryCounts, setCaseSummaryCounts] = useState<Record<string, number | null>>({
+    '': null,
+    INITIATED: null,
+    IN_PROGRESS: null,
+    COMPLETED: null,
+  });
+  const [caseSummaryLoading, setCaseSummaryLoading] = useState(true);
+  const [caseSummaryError, setCaseSummaryError] = useState<string | null>(null);
+  const [caseSummaryRefresh, setCaseSummaryRefresh] = useState(0);
+  const [caseListRefresh, setCaseListRefresh] = useState(0);
+  const [caseWizardOpen, setCaseWizardOpen] = useState(false);
+  const [caseSubmitting, setCaseSubmitting] = useState(false);
+  const [caseWizardError, setCaseWizardError] = useState<string | null>(null);
+  const [clientDefaultChecks, setClientDefaultChecks] = useState<string[]>(
+    DEFAULT_CLIENT_CHECK_TYPES,
+  );
+  const [clientDefaultChecksSaving, setClientDefaultChecksSaving] = useState(false);
+  const [clientDefaultChecksError, setClientDefaultChecksError] = useState<string | null>(null);
+  const [clientDefaultChecksMessage, setClientDefaultChecksMessage] = useState<string | null>(
+    null,
+  );
   const [reports, setReports] = useState<BGVCase[]>([]);
   const [reportsTotal, setReportsTotal] = useState(0);
   const [reportsPage, setReportsPage] = useState(1);
@@ -502,6 +738,11 @@ export default function ClientDetailPage() {
         listVerificationCheckTypes(accessToken),
       ]);
       setClient(loaded);
+      setClientDefaultChecks(
+        loaded.defaultCheckTypes?.length
+          ? loaded.defaultCheckTypes
+          : DEFAULT_CLIENT_CHECK_TYPES,
+      );
       setCheckTypes(availableTypes);
       setCandidateFormConfig(loaded.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG);
       setDailyDigestTime(loaded.dailyStatusDigestTime);
@@ -519,6 +760,56 @@ export default function ClientDetailPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadClient]);
+
+  const saveClientDefaultChecks = async () => {
+    if (!client) return;
+    if (clientDefaultChecks.length === 0) {
+      setClientDefaultChecksError('Select at least one default check.');
+      return;
+    }
+    setClientDefaultChecksSaving(true);
+    setClientDefaultChecksError(null);
+    setClientDefaultChecksMessage(null);
+    try {
+      const updated = await updateClient(
+        client.id,
+        { defaultCheckTypes: clientDefaultChecks },
+        accessToken,
+      );
+      setClient(updated);
+      setClientDefaultChecks(updated.defaultCheckTypes ?? []);
+      setClientDefaultChecksMessage(
+        'Default checks saved. New cases will use these checks unless a subclient package applies.',
+      );
+    } catch (err) {
+      setClientDefaultChecksError(
+        err instanceof ClientApiError ? err.message : 'Could not save client default checks.',
+      );
+    } finally {
+      setClientDefaultChecksSaving(false);
+    }
+  };
+
+  const createClientBGVCase = async (payload: CreateBGVCasePayload) => {
+    setCaseSubmitting(true);
+    setCaseWizardError(null);
+    try {
+      await createBGVCase(payload, accessToken);
+      setCaseWizardOpen(false);
+      setCaseStatusFilter('');
+      setCaseSearch('');
+      setCaseInitiatedFrom('');
+      setCaseInitiatedTo('');
+      setCaseSortOrder('desc');
+      setCasesPage(1);
+      setCaseListRefresh((value) => value + 1);
+      setCaseSummaryRefresh((value) => value + 1);
+    } catch (err) {
+      setCaseWizardError(err instanceof BGVApiError ? err.message : 'Could not create BGV case.');
+    } finally {
+      setCaseSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     const element = tabScrollerRef.current;
@@ -1349,7 +1640,7 @@ export default function ClientDetailPage() {
           dateFrom: candidateDateFrom || undefined,
           dateTo: candidateDateTo || undefined,
           sortBy: 'createdAt',
-          sortOrder: 'desc',
+          sortOrder: candidateSortOrder,
         },
         accessToken,
       );
@@ -1369,6 +1660,7 @@ export default function ClientDetailPage() {
     subclientFilter,
     candidateSearch,
     candidateStatusFilter,
+    candidateSortOrder,
     candidateDateFrom,
     candidateDateTo,
   ]);
@@ -1380,6 +1672,60 @@ export default function ClientDetailPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadCandidates]);
+
+  useEffect(() => {
+    if (tab !== 'candidates' || !id) return undefined;
+    let active = true;
+    const loadSummary = async () => {
+      setCandidateSummaryLoading(true);
+      setCandidateSummaryError(null);
+      const results = await Promise.all(
+        CLIENT_CANDIDATE_SUMMARY_CARDS.map(({ status }) =>
+          listCandidates(
+            {
+              page: 1,
+              limit: 1,
+              clientId: id,
+              subclientId: subclientFilter || undefined,
+              search: candidateSearch || undefined,
+              status: status || undefined,
+              dateFrom: candidateDateFrom || undefined,
+              dateTo: candidateDateTo || undefined,
+              sortBy: 'createdAt',
+              sortOrder: 'desc',
+            },
+            accessToken,
+          )
+            .then((result) => ({ status, count: result.meta.total }))
+            .catch(() => ({ status, count: null })),
+        ),
+      );
+      if (active) {
+        setCandidateSummaryCounts(
+          Object.fromEntries(results.map((result) => [result.status, result.count])),
+        );
+        if (results.some((result) => result.count === null)) {
+          setCandidateSummaryError(
+            'Some candidate summary counts could not be loaded. Check your access and try again.',
+          );
+        }
+        setCandidateSummaryLoading(false);
+      }
+    };
+    void loadSummary();
+    return () => {
+      active = false;
+    };
+  }, [
+    accessToken,
+    candidateDateFrom,
+    candidateDateTo,
+    candidateSearch,
+    candidateSummaryRefresh,
+    id,
+    subclientFilter,
+    tab,
+  ]);
 
   const downloadCandidateExport = async () => {
     if (!id || (candidateDateFrom && candidateDateTo && candidateDateFrom > candidateDateTo))
@@ -1396,7 +1742,7 @@ export default function ClientDetailPage() {
           dateFrom: candidateDateFrom || undefined,
           dateTo: candidateDateTo || undefined,
           sortBy: 'createdAt',
-          sortOrder: 'desc',
+          sortOrder: candidateSortOrder,
         },
         accessToken,
       );
@@ -1434,7 +1780,17 @@ export default function ClientDetailPage() {
     setCasesError(null);
     try {
       const result = await listBGVCases(
-        { page: casesPage, limit: RECORD_PAGE_SIZE, clientId: id },
+        {
+          page: casesPage,
+          limit: RECORD_PAGE_SIZE,
+          clientId: id,
+          search: caseSearch || undefined,
+          status: caseStatusFilter,
+          initiatedFrom: caseInitiatedFrom || undefined,
+          initiatedTo: caseInitiatedTo || undefined,
+          sortBy: 'createdAt',
+          sortOrder: caseSortOrder,
+        },
         accessToken,
       );
       setCases(result.items);
@@ -1444,7 +1800,16 @@ export default function ClientDetailPage() {
     } finally {
       setCasesLoading(false);
     }
-  }, [accessToken, casesPage, id]);
+  }, [
+    accessToken,
+    caseInitiatedFrom,
+    caseInitiatedTo,
+    caseSearch,
+    caseSortOrder,
+    caseStatusFilter,
+    casesPage,
+    id,
+  ]);
 
   const loadReports = useCallback(async () => {
     setReportsLoading(true);
@@ -1486,7 +1851,57 @@ export default function ClientDetailPage() {
       void loadCases();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadCases, tab]);
+  }, [caseListRefresh, loadCases, tab]);
+
+  useEffect(() => {
+    if (tab !== 'cases' || !id) return undefined;
+    let active = true;
+    const loadSummary = async () => {
+      setCaseSummaryLoading(true);
+      setCaseSummaryError(null);
+      const results = await Promise.all(
+        CLIENT_CASE_SUMMARY_CARDS.map(({ status }) =>
+          listBGVCases(
+            {
+              page: 1,
+              limit: 1,
+              clientId: id,
+              search: caseSearch || undefined,
+              status: status || undefined,
+              initiatedFrom: caseInitiatedFrom || undefined,
+              initiatedTo: caseInitiatedTo || undefined,
+            },
+            accessToken,
+          )
+            .then((result) => ({ status, count: result.meta.total }))
+            .catch(() => ({ status, count: null })),
+        ),
+      );
+      if (active) {
+        setCaseSummaryCounts(
+          Object.fromEntries(results.map((result) => [result.status, result.count])),
+        );
+        if (results.some((result) => result.count === null)) {
+          setCaseSummaryError(
+            'Some case summary counts could not be loaded. Check your access and try again.',
+          );
+        }
+        setCaseSummaryLoading(false);
+      }
+    };
+    void loadSummary();
+    return () => {
+      active = false;
+    };
+  }, [
+    accessToken,
+    caseInitiatedFrom,
+    caseInitiatedTo,
+    caseSearch,
+    caseSummaryRefresh,
+    id,
+    tab,
+  ]);
   useEffect(() => {
     if (tab !== 'reports') return undefined;
     const timer = window.setTimeout(() => {
@@ -1628,6 +2043,7 @@ export default function ClientDetailPage() {
       );
       setCandidateModalOpen(false);
       await loadCandidates();
+      setCandidateSummaryRefresh((value) => value + 1);
       if (inviteByEmail) {
         try {
           const invitation = await sendCandidatePortalLink(created.id, accessToken);
@@ -1791,6 +2207,8 @@ export default function ClientDetailPage() {
     );
   }
 
+  const clientCheckGroups = getClientCheckGroups(checkTypes, clientDefaultChecks);
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <button
@@ -1910,12 +2328,14 @@ export default function ClientDetailPage() {
             {TABS.filter((t) =>
               t.key === 'daily-updates'
                 ? canManageAccess && client?.parentClientId == null
-                : t.key === 'client-portal'
-                  ? user?.role.isCompanyAdmin === true
-                  : canManageAccess ||
-                    (t.key !== 'portal-access' &&
-                      t.key !== 'report-branding' &&
-                      t.key !== 'candidate-form'),
+                : t.key === 'default-checks'
+                  ? canManageAccess && client?.parentClientId == null
+                  : t.key === 'client-portal'
+                    ? user?.role.isCompanyAdmin === true
+                    : canManageAccess ||
+                      (t.key !== 'portal-access' &&
+                        t.key !== 'report-branding' &&
+                        t.key !== 'candidate-form'),
             ).map((t) => (
               <button
                 key={t.key}
@@ -4644,6 +5064,106 @@ export default function ClientDetailPage() {
         </section>
       )}
 
+      {tab === 'default-checks' && client && (
+        <section
+          aria-label="Client default verification checks"
+          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-[13px] font-semibold">Default checks for {client.name}</h2>
+              <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[var(--muted)]">
+                New cases start with these checks. A configured subclient package takes precedence,
+                and you can adjust checks for each case.
+              </p>
+            </div>
+            {canManageAccess && (
+              <button
+                type="button"
+                onClick={() => void saveClientDefaultChecks()}
+                disabled={clientDefaultChecksSaving}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {clientDefaultChecksSaving ? 'Saving…' : 'Save default checks'}
+              </button>
+            )}
+          </div>
+          <div className="mt-4 space-y-3">
+            {clientCheckGroups.map((group) => (
+              <section
+                key={group.label}
+                aria-label={group.label}
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-3 sm:p-4"
+              >
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="text-[12px] font-semibold text-[var(--foreground)]">
+                    {group.label}
+                  </h3>
+                  <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted)]">
+                    {group.checks.length} {group.checks.length === 1 ? 'check' : 'checks'}
+                  </span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.checks.map((option) => (
+                    <label
+                      key={option.type}
+                      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-[11px] transition-colors ${
+                        clientDefaultChecks.includes(option.type)
+                          ? 'border-[var(--primary)]/40 bg-[var(--primary)]/[0.05]'
+                          : 'border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)]'
+                      } ${canManageAccess ? '' : 'cursor-default'}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={clientDefaultChecks.includes(option.type)}
+                        disabled={!canManageAccess || clientDefaultChecksSaving}
+                        onChange={(event) => {
+                          setClientDefaultChecksError(null);
+                          setClientDefaultChecksMessage(null);
+                          setClientDefaultChecks((current) =>
+                            event.target.checked
+                              ? [...current, option.type]
+                              : current.filter((type) => type !== option.type),
+                          );
+                        }}
+                        className="accent-[var(--primary)]"
+                      />
+                      <FileCheck2
+                        size={15}
+                        className={
+                          clientDefaultChecks.includes(option.type)
+                            ? 'text-[var(--primary)]'
+                            : 'text-[var(--muted)]'
+                        }
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {getVerificationCheckLabel(option.type, option.label)}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {clientCheckGroups.length === 0 && (
+              <p className="rounded-lg border border-dashed border-[var(--border)] p-4 text-[12px] text-[var(--muted)]">
+                No verification checks are available. Contact your super admin to add checks.
+              </p>
+            )}
+          </div>
+          {clientDefaultChecksError && (
+            <p role="alert" className="mt-3 text-[11px] text-[#FF6B6B]">
+              {clientDefaultChecksError}
+            </p>
+          )}
+          {clientDefaultChecksMessage && (
+            <p role="status" className="mt-3 text-[11px] text-emerald-700">
+              {clientDefaultChecksMessage}
+            </p>
+          )}
+        </section>
+      )}
+
       {tab === 'candidates' && (
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
           <div className="space-y-4 border-b border-[var(--border)] px-4 py-4 sm:px-5 sm:py-5">
@@ -4686,6 +5206,17 @@ export default function ClientDetailPage() {
                 )}
                 <button
                   type="button"
+                  onClick={() =>
+                    router.push(
+                      `/company/candidates?clientId=${encodeURIComponent(client.id)}&bulkAdd=1`,
+                    )
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:border-[var(--primary)] hover:text-[var(--primary)]"
+                >
+                  <FileSpreadsheet size={14} /> Bulk add
+                </button>
+                <button
+                  type="button"
                   onClick={() => setCandidateModalOpen(true)}
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
                 >
@@ -4693,7 +5224,23 @@ export default function ClientDetailPage() {
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <ClientSummaryCards
+              ariaLabel="Client candidate summary"
+              cards={CLIENT_CANDIDATE_SUMMARY_CARDS}
+              selectedStatus={candidateStatusFilter}
+              counts={candidateSummaryCounts}
+              loading={candidateSummaryLoading}
+              onSelect={(status) => {
+                setCandidateStatusFilter(status);
+                setCandidatesPage(1);
+              }}
+            />
+            {candidateSummaryError && (
+              <p role="alert" className="text-[11px] text-[#FF6B6B]">
+                {candidateSummaryError}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
               <label className="relative min-w-0 text-[10px] font-medium text-[var(--muted)] xl:col-span-2">
                 Search candidates
                 <Search size={13} className="absolute left-2.5 top-[31px] text-[var(--muted)]" />
@@ -4770,6 +5317,21 @@ export default function ClientDetailPage() {
                   }}
                   className="mt-1 block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
                 />
+              </label>
+              <label className="min-w-0 text-[10px] font-medium text-[var(--muted)]">
+                Added order
+                <select
+                  value={candidateSortOrder}
+                  onChange={(event) => {
+                    setCandidateSortOrder(event.target.value as 'asc' | 'desc');
+                    setCandidatesPage(1);
+                  }}
+                  className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                  aria-label="Sort candidates by added date"
+                >
+                  <option value="desc">Newest first</option>
+                  <option value="asc">Oldest first</option>
+                </select>
               </label>
             </div>
             <p className="text-[11px] text-[var(--muted)]">
@@ -4922,6 +5484,27 @@ export default function ClientDetailPage() {
             ? 'Completed verification reports'
             : 'Background verification cases';
           return (
+            <>
+              {!isReports && (
+                <>
+                  <ClientSummaryCards
+                    ariaLabel="Client BGV case summary"
+                    cards={CLIENT_CASE_SUMMARY_CARDS}
+                    selectedStatus={caseStatusFilter}
+                    counts={caseSummaryCounts}
+                    loading={caseSummaryLoading}
+                    onSelect={(status) => {
+                      setCaseStatusFilter(status);
+                      setCasesPage(1);
+                    }}
+                  />
+                  {caseSummaryError && (
+                    <p role="alert" className="text-[11px] text-[#FF6B6B]">
+                      {caseSummaryError}
+                    </p>
+                  )}
+                </>
+              )}
             <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm">
               <div className="flex flex-col gap-3 border-b border-[var(--border)] bg-gradient-to-r from-[var(--primary)]/10 via-[var(--surface)] to-[var(--surface)] px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
@@ -4935,19 +5518,39 @@ export default function ClientDetailPage() {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    router.push(
-                      isReports
-                        ? '/company/reports'
-                        : `/company/bgv-cases?clientId=${encodeURIComponent(client.id)}`,
-                    )
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 self-start rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:self-auto"
-                >
-                  Open {isReports ? 'reports' : 'all cases'} <ChevronRight size={14} />
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {!isReports && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCaseWizardError(null);
+                        setCaseWizardOpen(true);
+                      }}
+                      disabled={client.status !== 'ACTIVE'}
+                      title={
+                        client.status === 'ACTIVE'
+                          ? 'Create a BGV case for this client'
+                          : 'Activate the client before creating a case'
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-2 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Plus size={14} /> New case
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(
+                        isReports
+                          ? '/company/reports'
+                          : `/company/bgv-cases?clientId=${encodeURIComponent(client.id)}`,
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                  >
+                    Open {isReports ? 'reports' : 'all cases'} <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
               {loadError && (
                 <p
@@ -4957,13 +5560,97 @@ export default function ClientDetailPage() {
                   {loadError}
                 </p>
               )}
+              {!isReports && (
+                <div className="grid gap-3 border-b border-[var(--border)] p-4 sm:grid-cols-2 xl:grid-cols-5">
+                  <label className="relative min-w-0 text-[11px] font-medium text-[var(--muted)] xl:col-span-2">
+                    Search cases
+                    <Search size={14} className="absolute left-3 top-[33px] text-[var(--muted)]" />
+                    <input
+                      value={caseSearch}
+                      onChange={(event) => {
+                        setCaseSearch(event.target.value);
+                        setCasesPage(1);
+                      }}
+                      placeholder="Case number or candidate"
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-9 pr-3 text-[12px] text-[var(--foreground)]"
+                    />
+                  </label>
+                  <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+                    Status
+                    <select
+                      value={caseStatusFilter}
+                      onChange={(event) => {
+                        setCaseStatusFilter(event.target.value as BGVCaseStatus | '');
+                        setCasesPage(1);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                    >
+                      <option value="">All statuses</option>
+                      {CLIENT_CASE_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {status.replaceAll('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+                    Initiated from
+                    <input
+                      type="date"
+                      value={caseInitiatedFrom}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCaseInitiatedFrom(value);
+                        if (caseInitiatedTo && value > caseInitiatedTo)
+                          setCaseInitiatedTo('');
+                        setCasesPage(1);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                    />
+                  </label>
+                  <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+                    Initiated to
+                    <input
+                      type="date"
+                      value={caseInitiatedTo}
+                      min={caseInitiatedFrom || undefined}
+                      onChange={(event) => {
+                        setCaseInitiatedTo(event.target.value);
+                        setCasesPage(1);
+                      }}
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-end justify-between gap-2 text-[11px] text-[var(--muted)] sm:col-span-2 xl:col-span-5">
+                    <span>
+                      Showing {casesTotal} matching case{casesTotal === 1 ? '' : 's'} for{' '}
+                      {client.name}
+                    </span>
+                    <label className="inline-flex items-center gap-2">
+                      Sort by
+                      <select
+                        value={caseSortOrder}
+                        onChange={(event) => {
+                          setCaseSortOrder(event.target.value as 'asc' | 'desc');
+                          setCasesPage(1);
+                        }}
+                        className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-[12px] text-[var(--foreground)]"
+                      >
+                        <option value="desc">Newest first</option>
+                        <option value="asc">Oldest first</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              )}
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[800px] text-left text-[13px]">
+                <table className="w-full min-w-[900px] text-left text-[13px]">
                   <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
                     <tr>
                       <th className="px-5 py-3">Case</th>
                       <th className="px-5 py-3">Candidate</th>
                       <th className="px-5 py-3">Subclient</th>
+                      <th className="px-5 py-3">Checks</th>
                       <th className="px-5 py-3">{isReports ? 'Completed' : 'Created'}</th>
                       <th className="px-5 py-3">Status</th>
                       <th className="px-5 py-3">Verification status</th>
@@ -4973,13 +5660,13 @@ export default function ClientDetailPage() {
                   <tbody className="divide-y divide-[var(--border)]">
                     {loadingRows ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-14 text-center text-[var(--muted)]">
+                        <td colSpan={8} className="px-5 py-14 text-center text-[var(--muted)]">
                           Loading {isReports ? 'reports' : 'cases'}…
                         </td>
                       </tr>
                     ) : rows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-16 text-center">
+                        <td colSpan={8} className="px-5 py-16 text-center">
                           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)]">
                             {isReports ? <FileText size={21} /> : <FileCheck2 size={21} />}
                           </span>
@@ -5060,6 +5747,19 @@ export default function ClientDetailPage() {
                           <td className="px-5 py-3.5 text-[11px] text-[var(--muted)]">
                             {item.subclient?.name || 'Client'}
                           </td>
+                          <td className="px-5 py-3.5">
+                            <VerificationCheckIcons
+                              checks={
+                                item.verificationChecks?.length
+                                  ? item.verificationChecks
+                                  : (item.checks ?? []).map((check) => ({
+                                      type: check.type,
+                                      label: check.checkType?.label,
+                                      status: check.status,
+                                    }))
+                              }
+                            />
+                          </td>
                           <td className="px-5 py-3.5 text-[12px] text-[var(--muted)]">
                             {dateLabel(isReports ? item.completedAt : item.createdAt)}
                           </td>
@@ -5137,6 +5837,7 @@ export default function ClientDetailPage() {
                 </div>
               </div>
             </section>
+            </>
           );
         })()}
 
@@ -5320,6 +6021,22 @@ export default function ClientDetailPage() {
           error={null}
           onClose={() => setCandidateModalOpen(false)}
           onSubmit={handleCreateCandidate}
+        />
+      )}
+
+      {caseWizardOpen && (
+        <BGVCaseWizardModal
+          token={accessToken}
+          submitting={caseSubmitting}
+          error={caseWizardError}
+          preselectedClientId={client.id}
+          onClose={() => {
+            if (!caseSubmitting) {
+              setCaseWizardOpen(false);
+              setCaseWizardError(null);
+            }
+          }}
+          onSubmit={createClientBGVCase}
         />
       )}
 

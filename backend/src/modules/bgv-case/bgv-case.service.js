@@ -5,6 +5,7 @@ const repo = require('./bgv-case.repository');
 const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
 const { buildReport } = require('./bgv-report.generator');
 
+const DEFAULT_CHECK_TYPES = ['PAN', 'UAN', 'COURT'];
 const CASE_STATUSES = [
   'DRAFT',
   'INITIATED',
@@ -34,7 +35,7 @@ const assertOwnership = async ({ companyId, clientId, candidateId }) => {
   const [client, candidate] = await Promise.all([
     prisma.client.findFirst({
       where: { id: clientId, companyId, parentClientId: null, isDeleted: false },
-      select: { id: true },
+      select: { id: true, defaultCheckTypes: true },
     }),
     prisma.candidate.findFirst({
       where: { id: candidateId, companyId, clientId, isDeleted: false },
@@ -43,11 +44,11 @@ const assertOwnership = async ({ companyId, clientId, candidateId }) => {
   ]);
   if (!client) throw new NotFoundError('Client not found');
   if (!candidate) throw new NotFoundError('Candidate not found for this client');
-  return candidate;
+  return { client, candidate };
 };
 
 const create = async ({ payload, companyId, currentUser }) => {
-  const candidate = await assertOwnership({
+  const { client, candidate } = await assertOwnership({
     companyId,
     clientId: payload.clientId,
     candidateId: payload.candidateId,
@@ -61,8 +62,14 @@ const create = async ({ payload, companyId, currentUser }) => {
   }
   const checkTypeMap = new Map(availableCheckTypes.map((checkType) => [checkType.type, checkType]));
   if (candidate.subclientId && selectedChecks.length) {
+    const subclientChecks = (candidate.subclient.serviceRates || []).map(
+      (entry) => entry.checkType,
+    );
+    const clientDefaultChecks = client.defaultCheckTypes?.length
+      ? client.defaultCheckTypes
+      : DEFAULT_CHECK_TYPES;
     const allowedChecks = new Set(
-      (candidate.subclient.serviceRates || []).map((entry) => entry.checkType),
+      subclientChecks.length ? subclientChecks : clientDefaultChecks,
     );
     if (selectedChecks.some((check) => !allowedChecks.has(check.type))) {
       throw new BadRequestError('Selected checks must be enabled for the candidate’s subclient.');
@@ -228,11 +235,23 @@ const updateChecks = async ({ id, companyId, checks, currentUser }) => {
   if (current.status === 'COMPLETED' || current.status === 'CANCELLED')
     throw new ConflictError('This case is finalized and cannot be edited.');
   if (current.subclientId) {
-    const subclient = await prisma.client.findUnique({
-      where: { id: current.subclientId },
-      select: { serviceRates: true },
-    });
-    const allowedChecks = new Set((subclient?.serviceRates || []).map((entry) => entry.checkType));
+    const [subclient, parentClient] = await Promise.all([
+      prisma.client.findUnique({
+        where: { id: current.subclientId },
+        select: { serviceRates: true },
+      }),
+      prisma.client.findUnique({
+        where: { id: current.clientId },
+        select: { defaultCheckTypes: true },
+      }),
+    ]);
+    const subclientChecks = (subclient?.serviceRates || []).map((entry) => entry.checkType);
+    const clientDefaultChecks = parentClient?.defaultCheckTypes?.length
+      ? parentClient.defaultCheckTypes
+      : DEFAULT_CHECK_TYPES;
+    const allowedChecks = new Set(
+      subclientChecks.length ? subclientChecks : clientDefaultChecks,
+    );
     if (checks.some((check) => !allowedChecks.has(check.type))) {
       throw new BadRequestError('Selected checks must be enabled for the case’s subclient.');
     }

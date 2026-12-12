@@ -38,6 +38,7 @@ const toDto = (client) => ({
   dailyStatusDigestTimezone: client.dailyStatusDigestTimezone,
   dailyStatusDigestLastSentAt: client.dailyStatusDigestLastSentAt,
   candidateFormConfig: normalizeConfig(client.candidateFormConfig),
+  defaultCheckTypes: Array.isArray(client.defaultCheckTypes) ? client.defaultCheckTypes : [],
   serviceRates: Array.isArray(client.serviceRates) ? client.serviceRates : [],
   packageRate:
     client.packageRate === null || client.packageRate === undefined
@@ -240,6 +241,29 @@ const normalizeServiceRates = async (value, previouslyConfigured = new Set()) =>
       throw new BadRequestError('Each check rate must be between 0 and 100,000,000.');
     seen.add(checkType);
     return { checkType, rate };
+  });
+};
+
+const normalizeDefaultCheckTypes = async (value, previouslyConfigured = new Set()) => {
+  if (!Array.isArray(value))
+    throw new BadRequestError('Default verification checks must be provided as a list.');
+  if (value.length === 0)
+    throw new BadRequestError('Select at least one default verification check.');
+  const requestedTypes = value.map((type) => String(type || '').trim());
+  if (requestedTypes.some((type) => !type))
+    throw new BadRequestError('Choose an available verification check.');
+  if (new Set(requestedTypes).size !== requestedTypes.length)
+    throw new BadRequestError('A verification check can only be selected once.');
+  const registeredTypes = await prisma.verificationCheckType.findMany({
+    where: { type: { in: requestedTypes } },
+    select: { type: true, isActive: true },
+  });
+  const typeMap = new Map(registeredTypes.map((item) => [item.type, item]));
+  return requestedTypes.map((type) => {
+    const definition = typeMap.get(type);
+    if (!definition || (!definition.isActive && !previouslyConfigured.has(type)))
+      throw new BadRequestError('Choose an available verification check.');
+    return type;
   });
 };
 
@@ -474,6 +498,11 @@ const update = async ({ id, companyId, payload, currentUser, req }) => {
   if (payload.candidateFormConfig !== undefined) {
     data.candidateFormConfig = validateConfig(payload.candidateFormConfig, id);
   }
+  if (payload.defaultCheckTypes !== undefined)
+    data.defaultCheckTypes = await normalizeDefaultCheckTypes(
+      payload.defaultCheckTypes,
+      new Set(existing.defaultCheckTypes || []),
+    );
 
   data.updatedById = currentUser?.id || null;
 

@@ -102,6 +102,8 @@ const updateValidator = [
     .custom(isTimeZoneValid)
     .withMessage('Daily digest timezone must be a valid IANA timezone.'),
   body('candidateFormConfig').optional().isObject(),
+  body('defaultCheckTypes').optional().isArray({ min: 1 }),
+  body('defaultCheckTypes.*').isString().trim().notEmpty().isLength({ max: 100 }),
 
   body('website').optional({ values: 'falsy' }).isURL(),
 

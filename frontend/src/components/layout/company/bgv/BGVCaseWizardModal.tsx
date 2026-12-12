@@ -11,7 +11,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { createClient, listClients } from '@/src/lib/api/clients';
+import { createClient, getClient, listClients } from '@/src/lib/api/clients';
 import {
   createCandidate,
   getCandidate,
@@ -36,6 +36,7 @@ interface Props {
   submitting: boolean;
   error: string | null;
   initialDraft?: BGVCase | null;
+  preselectedClientId?: string;
   preselectedCandidateId?: string;
   onClose: () => void;
   onSubmit: (payload: CreateBGVCasePayload, intent: 'draft' | 'create', draftId?: string) => void;
@@ -51,11 +52,27 @@ const steps = [
 const inputClass =
   'mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2.5 text-[13px] text-[var(--foreground)] outline-none focus:border-[var(--primary)]';
 
+function getDefaultCaseChecks(
+  candidate: Candidate | undefined,
+  client: Client | undefined,
+  checkTypes: VerificationCheckType[],
+): VerificationType[] {
+  const subclientChecks = candidate?.subclient?.serviceRates?.map((rate) => rate.checkType);
+  const defaultTypes =
+    subclientChecks?.length
+      ? subclientChecks
+      : client?.defaultCheckTypes?.length
+        ? client.defaultCheckTypes
+        : ['PAN', 'UAN', 'COURT'];
+  return checkTypes.filter((item) => defaultTypes.includes(item.type)).map((item) => item.type);
+}
+
 export default function BGVCaseWizardModal({
   token,
   submitting,
   error,
   initialDraft,
+  preselectedClientId = '',
   preselectedCandidateId = '',
   onClose,
   onSubmit,
@@ -64,7 +81,9 @@ export default function BGVCaseWizardModal({
   const [clients, setClients] = useState<Client[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [checkTypes, setCheckTypes] = useState<VerificationCheckType[]>([]);
-  const [clientId, setClientId] = useState(initialDraft?.clientId || '');
+  const [clientId, setClientId] = useState(
+    initialDraft?.clientId || preselectedClientId,
+  );
   const [candidateId, setCandidateId] = useState(
     initialDraft?.candidateId || preselectedCandidateId,
   );
@@ -89,14 +108,27 @@ export default function BGVCaseWizardModal({
         { page: 1, limit: 200, status: 'ACTIVE', sortBy: 'name', sortOrder: 'asc' },
         token,
       ),
-      listCandidates({ page: 1, limit: 200, sortBy: 'createdAt', sortOrder: 'desc' }, token),
+      listCandidates(
+        {
+          page: 1,
+          limit: 200,
+          clientId: preselectedClientId || undefined,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        },
+        token,
+      ),
       listVerificationCheckTypes(token),
       initialDraft?.candidateId || preselectedCandidateId
         ? getCandidate(initialDraft?.candidateId || preselectedCandidateId, token)
         : Promise.resolve(null),
+      preselectedClientId ? getClient(preselectedClientId, token) : Promise.resolve(null),
     ])
-      .then(async ([clientResult, candidateResult, availableCheckTypes, savedCandidate]) => {
+      .then(async ([clientResult, candidateResult, availableCheckTypes, savedCandidate, pinnedClient]) => {
         let availableClients = clientResult.items;
+        if (pinnedClient && !availableClients.some((client) => client.id === pinnedClient.id)) {
+          availableClients = [...availableClients, pinnedClient];
+        }
         const individual = availableClients.find(
           (client) => client.name === 'Individual / Direct Candidate',
         );
@@ -126,9 +158,25 @@ export default function BGVCaseWizardModal({
               : candidateResult.items,
           );
           setCheckTypes(availableCheckTypes);
-          if (savedCandidate && preselectedCandidateId) {
+          if (preselectedClientId) {
+            setClientId(preselectedClientId);
+          } else if (savedCandidate && preselectedCandidateId) {
             setClientId(savedCandidate.clientId);
             setCandidateId(savedCandidate.id);
+          }
+          if (!initialDraft) {
+            const selectedClientId =
+              preselectedClientId || savedCandidate?.clientId || '';
+            const selectedCandidate =
+              savedCandidate ||
+              candidateResult.items.find((candidate) => candidate.id === preselectedCandidateId);
+            setSelectedChecks(
+              getDefaultCaseChecks(
+                selectedCandidate,
+                availableClients.find((client) => client.id === selectedClientId),
+                availableCheckTypes,
+              ),
+            );
           }
         }
       })
@@ -144,20 +192,27 @@ export default function BGVCaseWizardModal({
     return () => {
       cancelled = true;
     };
-  }, [initialDraft, preselectedCandidateId, token, user?.companyId]);
+  }, [initialDraft, preselectedCandidateId, preselectedClientId, token, user?.companyId]);
 
   const selectedClient = clients.find((client) => client.id === clientId);
   const selectedCandidate = candidates.find((candidate) => candidate.id === candidateId);
   const selectedCandidateHasCase = (selectedCandidate?.bgvCaseCount ?? 0) > 0;
   const availableCandidates = candidates.filter((candidate) => candidate.clientId === clientId);
-  const availableChecks = selectedCandidate?.subclient
-    ? checkTypes.filter((item) =>
-        selectedCandidate.subclient?.serviceRates?.some((rate) => rate.checkType === item.type),
-      )
-    : checkTypes;
+  const configuredSubclientChecks = selectedCandidate?.subclient?.serviceRates?.map(
+    (rate) => rate.checkType,
+  );
+  const availableChecks =
+    selectedCandidate?.subclient && configuredSubclientChecks?.length
+      ? checkTypes.filter((item) => configuredSubclientChecks.includes(item.type))
+      : selectedCandidate?.subclient
+        ? checkTypes.filter((item) =>
+            getDefaultCaseChecks(undefined, selectedClient, checkTypes).includes(item.type),
+          )
+        : checkTypes;
   const selectedChecksForCandidate = selectedCandidate?.subclient
     ? selectedChecks.filter((type) => availableChecks.some((item) => item.type === type))
     : selectedChecks;
+
   const toggleCheck = (type: VerificationType) =>
     setSelectedChecks((current) =>
       current.includes(type) ? current.filter((item) => item !== type) : [...current, type],
@@ -212,7 +267,7 @@ export default function BGVCaseWizardModal({
     setCandidateSubmitting(true);
     setCandidateError(null);
     try {
-      const candidate = await createCandidate(
+      const createdCandidate = await createCandidate(
         {
           clientId,
           subclientId: values.subclientId || undefined,
@@ -229,11 +284,21 @@ export default function BGVCaseWizardModal({
         },
         token,
       );
+      const candidate = values.subclientId
+        ? await getCandidate(createdCandidate.id, token)
+        : createdCandidate;
       setCandidates((current) => [
         candidate,
         ...current.filter((item) => item.id !== candidate.id),
       ]);
       setCandidateId(candidate.id);
+      setSelectedChecks(
+        getDefaultCaseChecks(
+          candidate,
+          clients.find((client) => client.id === clientId),
+          checkTypes,
+        ),
+      );
       setCandidateModalOpen(false);
       if (inviteByEmail) {
         try {
@@ -273,10 +338,18 @@ export default function BGVCaseWizardModal({
             <select
               value={clientId}
               onChange={(event) => {
-                setClientId(event.target.value);
+                const nextClientId = event.target.value;
+                setClientId(nextClientId);
                 setCandidateId('');
+                setSelectedChecks(
+                  getDefaultCaseChecks(
+                    undefined,
+                    clients.find((client) => client.id === nextClientId),
+                    checkTypes,
+                  ),
+                );
               }}
-              disabled={loading || Boolean(initialDraft)}
+              disabled={loading || Boolean(initialDraft) || Boolean(preselectedClientId)}
               className={inputClass}
             >
               <option value="">{loading ? 'Loading clients...' : 'Select client'}</option>
@@ -311,7 +384,17 @@ export default function BGVCaseWizardModal({
             Candidate
             <select
               value={candidateId}
-              onChange={(event) => setCandidateId(event.target.value)}
+              onChange={(event) => {
+                const nextCandidateId = event.target.value;
+                setCandidateId(nextCandidateId);
+                setSelectedChecks(
+                  getDefaultCaseChecks(
+                    candidates.find((candidate) => candidate.id === nextCandidateId),
+                    selectedClient,
+                    checkTypes,
+                  ),
+                );
+              }}
               disabled={loading || Boolean(initialDraft)}
               className={inputClass}
             >
