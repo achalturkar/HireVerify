@@ -623,6 +623,23 @@ const updateCandidateForm = asyncHandler(async (req, res) => {
   return success(res, { message: 'Candidate form updated successfully.', data });
 });
 
+const updateCandidateFormResponses = asyncHandler(async (req, res) => {
+  const data = await service.updateFormResponses({
+    id: req.params.id,
+    companyId: req.user.companyId,
+    currentUser: req.user,
+    responses: req.body.responses,
+  });
+  await writeAudit({
+    req,
+    action: 'CANDIDATE_FORM_UPDATED',
+    entity: 'Candidate',
+    entityId: req.params.id,
+    metadata: { dynamicFormResponses: true },
+  });
+  return success(res, { message: 'Candidate form answers saved.', data });
+});
+
 const uploadCandidateFormDocument = asyncHandler(async (req, res) => {
   const { candidate, document } = await service.addFormDocument({
     id: req.params.id,
@@ -630,6 +647,7 @@ const uploadCandidateFormDocument = asyncHandler(async (req, res) => {
     file: req.file,
     documentType: req.body.documentType,
     documentNumber: req.body.documentNumber,
+    documentRequirementCode: req.body.documentRequirementCode,
     customFormId: req.body.customFormId,
     documentCategory: req.body.documentCategory,
   });
@@ -683,6 +701,7 @@ module.exports = {
   exportCandidates,
   updateCandidate,
   updateCandidateForm,
+  updateCandidateFormResponses,
   uploadCandidateFormDocument,
   deleteCandidateFormDocument,
   deleteCandidate,

@@ -1,0 +1,2 @@
+-- Intentionally empty: pre-case dynamic form persistence is not part of the
+-- current schema. Keep this migration entry to preserve the migration sequence.

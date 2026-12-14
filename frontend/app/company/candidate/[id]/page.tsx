@@ -52,6 +52,7 @@ import {
   unlockCandidatePortalForCorrections,
   updateCandidate,
   updateCandidateForm,
+  updateCandidateFormResponses,
   uploadCandidateFormDocument,
   type CandidateFormUpdate,
   type CandidatePortalStatus,
@@ -80,12 +81,15 @@ import {
 /* ------------------------------------------------------------------ */
 type CandidateDocument = {
   id: string;
+  caseId?: string | null;
   documentType: string;
   documentNumber?: string | null;
+  documentRequirementCode?: string | null;
   fileName: string;
   fileUrl: string;
   verificationStatus: string;
   uploadedAt: string;
+  displayName?: string;
 };
 type CandidateDetail = Candidate & { documents?: CandidateDocument[] };
 type Tab =
@@ -570,9 +574,10 @@ function DocumentRow({
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold">
-            {candidate
-              ? candidateDocumentDisplayName(document, candidate)
-              : humanize(document.documentType)}
+            {document.displayName ||
+              (candidate
+                ? candidateDocumentDisplayName(document, candidate)
+                : humanize(document.documentType))}
             {showCategory && (
               <span className="ml-2 text-xs font-medium text-[var(--muted)]">
                 {CATEGORY_LABEL[categoryOf(document)]}
@@ -902,11 +907,37 @@ export default function CandidateDetailPage() {
     }
   };
 
-  const saveFullCandidateForm = async (payload: CandidateFormUpdate) => {
+  const saveFullCandidateForm = async (
+    payload: CandidateFormUpdate,
+    dynamicResponses?: Record<string, Record<string, unknown>>,
+  ) => {
     setError('');
     setNotice('');
     try {
-      const updated = await updateCandidateForm(id, payload, accessToken);
+      let updated = await updateCandidateForm(id, payload, accessToken);
+      if (dynamicResponses) {
+        updated = await updateCandidateFormResponses(id, dynamicResponses, accessToken);
+      }
+      setCandidate(updated as CandidateDetail);
+      setProfileValues(toProfileDraft(updated as CandidateDetail));
+      setNotice('Candidate form answers saved.');
+    } catch (saveError) {
+      const message =
+        saveError instanceof ApiError
+          ? saveError.message
+          : 'Could not save candidate form answers.';
+      setError(message);
+      throw new Error(message);
+    }
+  };
+
+  const saveFullCandidateFormResponses = async (
+    responses: Record<string, Record<string, unknown>>,
+  ) => {
+    setError('');
+    setNotice('');
+    try {
+      const updated = await updateCandidateFormResponses(id, responses, accessToken);
       setCandidate(updated as CandidateDetail);
       setProfileValues(toProfileDraft(updated as CandidateDetail));
       setNotice('Candidate form answers saved.');
@@ -925,6 +956,7 @@ export default function CandidateDetailPage() {
     options: {
       documentType: string;
       documentNumber?: string;
+      documentRequirementCode?: string;
       documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
       customFormId?: string;
     },
@@ -1298,6 +1330,24 @@ export default function CandidateDetailPage() {
 
   const stateInfo = PORTAL_STATES[state];
   const StateIcon = stateInfo.icon;
+  const educationFormConfig =
+    candidate.subclient?.candidateFormConfig ?? candidate.client?.candidateFormConfig;
+  const educationDynamicSections =
+    educationFormConfig?.dynamicForms?.EDUCATION?.enabled !== false
+      ? (educationFormConfig?.dynamicForms?.EDUCATION?.definition?.sections ?? []).filter(
+          (section) => section.enabled !== false,
+        )
+      : [];
+  const educationDocumentLabels = Object.fromEntries(
+    educationDynamicSections.flatMap((section) =>
+      (section.documents ?? [])
+        .filter((document) => document.enabled !== false)
+        .map((document) => [
+          `CLIENT_EDUCATION:${section.id}:${document.code}`,
+          document.label,
+        ]),
+    ),
+  ) as Record<string, string>;
   const expiresAt = portal ? new Date(portal.expiresAt) : null;
   const remainingMs = expiresAt ? expiresAt.getTime() - now : 0;
   const initials =
@@ -1682,6 +1732,7 @@ export default function CandidateDetailPage() {
             candidate={candidate}
             canEdit={canEditFullCandidateForm}
             onSave={saveFullCandidateForm}
+            onSaveDynamicResponses={saveFullCandidateFormResponses}
             onUploadDocument={uploadFullCandidateDocument}
             onDeleteDocument={deleteFullCandidateDocument}
           />
@@ -1880,7 +1931,13 @@ export default function CandidateDetailPage() {
           title="Personal information"
           description="Contact and identity details submitted by the candidate."
         >
-          {profileValues && (
+          {candidate.employmentHistory?.some(
+            (record) => record.isCurrent && record.isFresher,
+          ) ? (
+            <p className="text-sm text-[var(--muted)]">
+              Employer details are hidden because the candidate marked themselves as a fresher.
+            </p>
+          ) : profileValues ? (
             <EditableFields
               rows={[
                 ...(editingProfile
@@ -1907,7 +1964,7 @@ export default function CandidateDetailPage() {
                 setProfileValues((current) => (current ? { ...current, [key]: value } : current))
               }
             />
-          )}
+          ) : null}
         </Panel>
       )}
 
@@ -1987,23 +2044,50 @@ export default function CandidateDetailPage() {
             >
               <div className="space-y-4">
                 {candidate.educationHistory.map((record, index) => {
-                  const rows: [string, unknown][] = (
-                    [
-                      ['Qualification', record.qualification],
-                      ['Course or degree', record.courseName],
-                      ['Institution', record.institutionName],
-                      ['University or board', record.universityName],
-                      ['Year of passing', record.yearOfPassing],
-                      ['Grade or percentage', record.gradeOrPercentage],
-                    ] as [string, unknown][]
-                  ).filter(([, value]) => isFilled(value));
+                  const rows: [string, unknown][] = educationDynamicSections.length
+                    ? educationDynamicSections.flatMap((section) =>
+                        section.fields
+                          .filter(
+                            (field) =>
+                              field.enabled !== false &&
+                              (!field.visibleWhen ||
+                                record[field.visibleWhen.field] ===
+                                  field.visibleWhen.equals),
+                          )
+                          .map((field) => {
+                            const value = record[field.key];
+                            const displayValue =
+                              field.type === 'checkbox'
+                                ? value === true
+                                ? 'Yes'
+                                : 'No'
+                                : field.type === 'gps' &&
+                                  value &&
+                                  typeof value === 'object'
+                                ? JSON.stringify(value)
+                                : value;
+                            return [field.label, displayValue] as [string, unknown];
+                          }),
+                      ).filter(([, value]) => isFilled(value))
+                    : (
+                        [
+                          ['Qualification', record.qualification],
+                          ['Course or degree', record.courseName],
+                          ['Institution', record.institutionName],
+                          ['University or board', record.universityName],
+                          ['Year of passing', record.yearOfPassing],
+                          ['Grade or percentage', record.gradeOrPercentage],
+                        ] as [string, unknown][]
+                      ).filter(([, value]) => isFilled(value));
                   return rows.length ? (
                     <div
                       key={record.id ?? `education-${index}`}
                       className="rounded-xl border border-[var(--border)] p-4"
                     >
                       <h3 className="mb-4 text-sm font-semibold">
-                        {record.qualification || `Education record ${index + 1}`}
+                        {record.qualification ||
+                          educationDynamicSections[0]?.label ||
+                          `Education record ${index + 1}`}
                       </h3>
                       <InfoGrid rows={rows} />
                     </div>
@@ -2017,7 +2101,19 @@ export default function CandidateDetailPage() {
             description="Certificates and marksheets uploaded by the candidate."
           >
             <DocumentList
-              documents={docsOf('education')}
+              documents={[
+                ...docsOf('education'),
+                ...documents
+                  .filter((document) =>
+                    document.documentRequirementCode?.startsWith('CLIENT_EDUCATION:'),
+                  )
+                  .map((document) => ({
+                    ...document,
+                    displayName:
+                      educationDocumentLabels[document.documentRequirementCode ?? ''] ||
+                      humanize(document.documentRequirementCode?.split(':').pop() ?? 'Education'),
+                  })),
+              ]}
               origin={origin}
               candidate={candidate}
               emptyText="No education documents uploaded yet."
@@ -2065,10 +2161,10 @@ export default function CandidateDetailPage() {
               <div className="space-y-4">
                 {candidate.employmentHistory
                   .filter(
-                    (record) =>
+                    () =>
                       !candidate.employmentHistory?.some(
                         (current) => current.isCurrent && current.isFresher,
-                      ) || record.isCurrent,
+                      ),
                   )
                   .map((record, index) => {
                     const rows: [string, unknown][] = (
@@ -2382,6 +2478,55 @@ export default function CandidateDetailPage() {
                   </p>
                 )}
               </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Candidate form submission"
+            description="Submission state and reference for the dynamic form attached to the candidate’s case."
+          >
+            {portal?.formSubmission ? (
+              <div className="space-y-4">
+                <InfoGrid
+                  rows={[
+                    [
+                      'Status',
+                      portal.formSubmission.status === 'SUBMITTED'
+                        ? 'Submitted'
+                        : portal.formSubmission.status === 'NEEDS_CORRECTION'
+                          ? 'Needs correction'
+                          : 'Draft in progress',
+                    ],
+                    ['Case', portal.formSubmission.caseNumber],
+                    ['Submission reference', portal.formSubmission.referenceNumber],
+                    [
+                      'Submitted on',
+                      portal.formSubmission.submittedAt
+                        ? formatDateTime(new Date(portal.formSubmission.submittedAt))
+                        : null,
+                    ],
+                  ]}
+                />
+                {portal.formSubmission.documents.length > 0 && (
+                  <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
+                    {portal.formSubmission.documents.map((document) => (
+                      <div key={document.code} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                        <div>
+                          <p className="text-xs font-medium">{document.label}</p>
+                          <p className="mt-0.5 text-[10px] text-[var(--muted)]">{document.checkType}</p>
+                        </div>
+                        <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${document.uploaded ? 'bg-emerald-50 text-emerald-700' : document.required ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                          {document.uploaded ? 'Uploaded' : document.required ? 'Missing' : 'Optional'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--muted)]">
+                The candidate has not submitted a dynamic form for a BGV case.
+              </p>
             )}
           </Panel>
 

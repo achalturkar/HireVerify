@@ -1,3 +1,5 @@
+import type { CandidateFormDefinition } from './bgv';
+
 export type ClientStatus = 'ACTIVE' | 'INACTIVE';
 
 export const CANDIDATE_IDENTITY_FIELDS = [
@@ -96,14 +98,29 @@ export const CANDIDATE_FORM_REQUIRED_FIELD_GROUPS = [
   },
   {
     key: 'education',
-    label: 'Higher education',
+    label: 'Education',
     fields: [
-      { key: 'qualification', label: 'Qualification', defaultRequired: false },
-      { key: 'courseName', label: 'Course or degree', defaultRequired: false },
+      { key: 'qualification', label: 'Education', defaultRequired: false },
+      {
+        key: 'courseName',
+        label: 'Course or degree',
+        defaultRequired: false,
+        placeholder: 'For example B.Tech Computer Science',
+      },
       { key: 'institutionName', label: 'College or school', defaultRequired: false },
       { key: 'universityName', label: 'University or board', defaultRequired: false },
-      { key: 'yearOfPassing', label: 'Year of passing', defaultRequired: false },
-      { key: 'gradeOrPercentage', label: 'Percentage or CGPA', defaultRequired: false },
+      {
+        key: 'yearOfPassing',
+        label: 'Year of passing',
+        defaultRequired: false,
+        placeholder: '2021',
+      },
+      {
+        key: 'gradeOrPercentage',
+        label: 'Percentage or CGPA',
+        defaultRequired: false,
+        placeholder: 'For example 78% or 8.4 CGPA',
+      },
     ],
   },
   {
@@ -126,6 +143,61 @@ export const CANDIDATE_FORM_REQUIRED_FIELD_GROUPS = [
 ] as const;
 export type CandidateFormRequiredFieldKey =
   (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number]['fields'][number]['key'];
+export type CandidateEducationFieldKey = Extract<
+  CandidateFormRequiredFieldKey,
+  'qualification' | 'courseName' | 'institutionName' | 'universityName' | 'yearOfPassing' | 'gradeOrPercentage'
+>;
+export const DEFAULT_EDUCATION_FIELD_OPTIONS = {
+  qualification: [
+    '10th',
+    '12th',
+    'Diploma',
+    "Bachelor's",
+    'Graduate',
+    "Master's",
+    'Post graduate',
+    'Doctorate',
+  ],
+  courseName: [
+    'BCA',
+    'B.Sc',
+    'B.Com',
+    'B.A',
+    'BBA',
+    'B.Tech',
+    'B.E',
+    'B.Ed',
+    'B.Pharm',
+    'B.Arch',
+    'LLB',
+    'MBBS',
+    'MCA',
+    'M.Sc',
+    'M.Com',
+    'M.A',
+    'MBA',
+    'M.Tech',
+    'Ph.D.',
+    'Other',
+  ],
+} as const;
+export const DEFAULT_EDUCATION_ATTENDANCE_OPTIONS = [
+  'Regular',
+  'Part-time',
+  'Distance / Online',
+  'Correspondence',
+  'Other',
+] as const;
+export type CandidateEducationFieldConfig = Record<
+  CandidateEducationFieldKey,
+  {
+    enabled: boolean;
+    required: boolean;
+    label: string;
+    placeholder?: string;
+    options?: string[];
+  }
+>;
 export type CandidateEmploymentFieldKey =
   (typeof CANDIDATE_FORM_REQUIRED_FIELD_GROUPS)[number] extends infer Group
     ? Group extends { key: 'employment'; fields: readonly (infer Field)[] }
@@ -205,6 +277,7 @@ export type CandidateEducationDocumentConfig = {
   type: CandidateEducationDocumentType;
   enabled: boolean;
   required: boolean;
+  label: string;
 };
 export type CandidateCustomForm = {
   id: string;
@@ -222,12 +295,27 @@ export const CANDIDATE_REFERENCE_FIELDS = [
   { key: 'organization', label: 'Company Name', required: true },
   { key: 'email', label: 'Official Email ID', required: false },
   { key: 'phone', label: 'Contact Number', required: true },
-  { key: 'relationship', label: 'Relationship', required: true },
+  {
+    key: 'relationship',
+    label: 'Relationship',
+    required: true,
+    options: ['Reporting Manager', 'Team Leader', 'Colleague'],
+  },
   { key: 'workingPeriodFrom', label: 'Working Period – From', required: true },
   { key: 'workingPeriodTo', label: 'Working Period – To', required: true },
   { key: 'candidateDesignation', label: "Candidate's Designation", required: true },
-  { key: 'candidateDepartment', label: "Candidate's Department", required: true },
-  { key: 'linkedInProfile', label: 'LinkedIn Profile', required: false },
+  {
+    key: 'candidateDepartment',
+    label: "Candidate's Department",
+    required: true,
+    placeholder: 'IT, HR, Finance, Sales, etc.',
+  },
+  {
+    key: 'linkedInProfile',
+    label: 'LinkedIn Profile',
+    required: false,
+    placeholder: 'https://www.linkedin.com/in/...',
+  },
 ] as const;
 export type CandidateReferenceFieldKey = (typeof CANDIDATE_REFERENCE_FIELDS)[number]['key'];
 export type CandidateReferenceFieldConfig = Record<
@@ -236,6 +324,8 @@ export type CandidateReferenceFieldConfig = Record<
     enabled: boolean;
     required: boolean;
     label: string;
+    placeholder?: string;
+    options?: string[];
   }
 >;
 export type CandidateFormConfig = Record<
@@ -246,8 +336,17 @@ export type CandidateFormConfig = Record<
     documentRequired: boolean;
   }
 > & {
+  dynamicForms: Record<
+    string,
+    {
+      enabled: boolean;
+      templateId: string | null;
+      definition?: CandidateFormDefinition;
+    }
+  >;
   invitationExpiryDays: number;
   fields: Record<CandidateFormRequiredFieldKey, { required: boolean }>;
+  educationFields: CandidateEducationFieldConfig;
   employmentFieldRequirements: Record<
     'current' | 'past',
     Record<CandidateEmploymentFieldKey, boolean>
@@ -268,6 +367,9 @@ export type CandidateFormConfig = Record<
   customForms: CandidateCustomForm[];
   employmentDocuments: CandidateEmploymentDocumentConfig[];
   currentEmploymentEnabled: boolean;
+  pastEmploymentEnabled: boolean;
+  fresherOptionEnabled: boolean;
+  minPastEmploymentRecords: number;
   maxPastEmploymentRecords: number;
   requireEmploymentDocumentPerEmployer: boolean;
   requiredEmploymentEmployerCount: number;
@@ -276,12 +378,29 @@ export type CandidateFormConfig = Record<
 };
 
 export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
+  dynamicForms: {},
   invitationExpiryDays: 2,
   fields: Object.fromEntries(
     CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.flatMap((group) =>
       group.fields.map((field) => [field.key, { required: field.defaultRequired }]),
     ),
   ) as CandidateFormConfig['fields'],
+  educationFields: Object.fromEntries(
+    CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'education')!.fields.map(
+      ({ key, label, defaultRequired, ...field }) => [
+        key,
+        {
+          enabled: true,
+          required: defaultRequired,
+          label,
+          ...(key === 'qualification' || key === 'courseName'
+            ? { options: [...DEFAULT_EDUCATION_FIELD_OPTIONS[key]] }
+            : {}),
+          ...('placeholder' in field && field.placeholder ? { placeholder: field.placeholder } : {}),
+        },
+      ],
+    ),
+  ) as CandidateEducationFieldConfig,
   employmentFieldRequirements: {
     current: Object.fromEntries(
       CANDIDATE_FORM_REQUIRED_FIELD_GROUPS.find((group) => group.key === 'employment')!.fields.map(
@@ -317,9 +436,15 @@ export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
   },
   referenceDescription: DEFAULT_REFERENCE_DESCRIPTION,
   referenceFields: Object.fromEntries(
-    CANDIDATE_REFERENCE_FIELDS.map(({ key, label, required }) => [
-      key,
-      { enabled: true, required, label },
+    CANDIDATE_REFERENCE_FIELDS.map((field) => [
+      field.key,
+      {
+        enabled: true,
+        required: field.required,
+        label: field.label,
+        ...('placeholder' in field ? { placeholder: field.placeholder } : {}),
+        ...('options' in field ? { options: [...field.options] } : {}),
+      },
     ]),
   ) as CandidateReferenceFieldConfig,
   address: {
@@ -343,14 +468,18 @@ export const DEFAULT_CANDIDATE_FORM_CONFIG: CandidateFormConfig = {
     required: false,
   })),
   currentEmploymentEnabled: true,
+  pastEmploymentEnabled: true,
+  fresherOptionEnabled: true,
+  minPastEmploymentRecords: 1,
   maxPastEmploymentRecords: 9,
   requireEmploymentDocumentPerEmployer: false,
   requiredEmploymentEmployerCount: 3,
   includeCurrentEmployerInDocumentRequirements: true,
-  educationDocuments: CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => ({
+  educationDocuments: CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type, label }) => ({
     type,
     enabled: true,
     required: false,
+    label,
   })),
 };
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Loader2, Plus, Save } from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
+import VerificationFormBuilder from './VerificationFormBuilder';
 import {
   createVerificationCheckType,
   listVerificationCheckTypes,
@@ -295,6 +296,11 @@ export default function VerificationChecksPage() {
                       {item.isActive ? 'Disable' : 'Enable'}
                     </button>
                   </div>
+                  <VerificationFormBuilder
+                    checkType={item.type}
+                    checkLabel={item.label}
+                    token={accessToken}
+                  />
                 </div>
               );
             })}

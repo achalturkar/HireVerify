@@ -7,7 +7,6 @@ import Image from 'next/image';
 import {
   AlertCircle,
   BriefcaseBusiness,
-  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -24,7 +23,6 @@ import {
   Paperclip,
   Phone,
   Plus,
-  Save,
   ShieldCheck,
   Trash2,
   Upload,
@@ -37,26 +35,38 @@ import api from '@/services/api';
 import DateInput from '@/src/components/DateInput';
 import CandidateDocumentUpload from '@/src/components/candidate-portal/CandidateDocumentUpload';
 import CandidateFormTemplateUpload from '@/src/components/candidate-portal/CandidateFormTemplateUpload';
+import DynamicCandidateForm from '@/src/components/candidate-portal/DynamicCandidateForm';
 import { formatCandidateName, splitCandidateName } from '@/src/lib/candidate-name';
 import { resolveLogoUrl } from '@/src/lib/logo';
 import { candidateDocumentStatusLabel } from '@/src/lib/candidate-document-status';
 import {
+  candidateDynamicDocumentLabel,
   candidateDocumentTypeLabel,
+  getCandidateAccessibleCustomForms,
   getDisplayableCustomForms,
+  isCandidateFormCategoryRequested,
 } from '@/src/lib/candidate-portal-forms';
 import {
   CANDIDATE_ADDRESS_DOCUMENT_TYPES,
   CANDIDATE_EDUCATION_DOCUMENT_TYPES,
   CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
   CANDIDATE_REFERENCE_FIELDS,
+  DEFAULT_EDUCATION_FIELD_OPTIONS,
   DEFAULT_CANDIDATE_FORM_CONFIG,
 } from '@/src/types/client';
 import type {
   CandidateCustomForm,
+  CandidateEducationFieldKey,
   CandidateFormConfig,
   CandidateFormRequiredFieldKey,
   CandidateIdentityFieldKey,
 } from '@/src/types/client';
+import type {
+  CandidateDynamicDocument,
+  CandidateDynamicField,
+  CandidateDynamicSection,
+  CandidateFormDefinition,
+} from '@/src/types/bgv';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -69,6 +79,8 @@ type PortalDocument = {
   fileUrl?: string;
   verificationStatus: string;
   uploadedAt: string;
+  caseId?: string | null;
+  documentRequirementCode?: string | null;
 };
 
 type EmploymentRecord = {
@@ -86,6 +98,27 @@ type EmploymentRecord = {
   employerHrName?: string | null;
   employerHrPhone?: string | null;
   employerHrEmail?: string | null;
+  [key: string]: unknown;
+};
+type DynamicPoliceRecord = {
+  id: string;
+  [key: string]: unknown;
+};
+type DynamicEmploymentRecord = {
+  id: string;
+  isCurrent: boolean;
+  isFresher?: boolean;
+  [key: string]: unknown;
+};
+const hasGpsCoordinates = (value: unknown) => {
+  if (!value || typeof value !== 'object') return false;
+  const location = value as Record<string, unknown>;
+  return (
+    typeof location.latitude === 'number' &&
+    Number.isFinite(location.latitude) &&
+    typeof location.longitude === 'number' &&
+    Number.isFinite(location.longitude)
+  );
 };
 type PastEmploymentForm = {
   id: string;
@@ -109,6 +142,7 @@ type EducationRecord = {
   universityName: string;
   yearOfPassing: string;
   gradeOrPercentage: string;
+  [key: string]: unknown;
 };
 type ReferenceForm = {
   id: string;
@@ -123,6 +157,7 @@ type ReferenceForm = {
   candidateDesignation: string;
   candidateDepartment: string;
   linkedInProfile: string;
+  [key: string]: unknown;
 };
 
 type PendingItem = {
@@ -133,20 +168,48 @@ type PendingItem = {
   employerId?: string;
   customFormId?: string;
   category?: string;
+  requirementCode?: string;
+  checkType?: string;
 };
 
 type PortalData = {
   candidate: Record<string, unknown> & {
     status?: string;
+    fullName?: string;
+    email?: string | null;
     employmentHistory?: EmploymentRecord[];
     educationHistory?: EducationRecord[];
+    policeVerificationHistory?: DynamicPoliceRecord[];
     referenceChecks?: (Partial<ReferenceForm> & { id: string })[];
     addressVerificationLocations?: string[];
+    addressDetails?: Record<string, unknown> | null;
   };
   company: { name: string; logoUrl?: string | null; primaryColor?: string | null };
   client?: { name: string; supportEmail?: string | null; supportPhone?: string | null } | null;
   candidateFormConfig?: CandidateFormConfig;
-  case: { id: string; caseNumber: string; status: string; checks?: string[] } | null;
+  case:
+    | {
+        id: string;
+        caseNumber: string;
+        status: string;
+        checks?: string[];
+        formConfigSnapshot?: {
+          version: number;
+          selectedCheckTypes: string[];
+          forms: {
+            checkType: string;
+            templateName: string;
+            formKey: string;
+            definition: CandidateFormDefinition;
+          }[];
+        } | null;
+        formSubmission?: {
+          responses?: Record<string, Record<string, unknown>>;
+          status?: string;
+          referenceNumber?: string | null;
+        } | null;
+      }
+    | null;
   documents: PortalDocument[];
   invitation: { expiresAt: string };
   progress: {
@@ -178,13 +241,20 @@ type TabKey =
   | 'otherChecks'
   | 'documents'
   | 'consent';
-type SectionKey = 'details' | 'family' | 'identity' | 'education' | 'employment' | 'address';
+type SectionKey =
+  | 'details'
+  | 'family'
+  | 'identity'
+  | 'education'
+  | 'employment'
+  | 'policeVerification'
+  | 'address';
 type FormState = Record<string, string>;
 
 type FieldDef = {
   key: string;
   label: string;
-  type?: 'text' | 'email' | 'tel' | 'date';
+  type?: 'text' | 'email' | 'tel' | 'number' | 'date';
   readOnly?: boolean;
   required?: boolean;
   multiline?: boolean;
@@ -260,9 +330,79 @@ const DETAILS_FIELDS: FieldDef[] = [
   },
 ];
 
-const ADDRESS_FIELDS: FieldDef[] = [
-  { key: 'currentAddress', label: 'Current address', multiline: true, wide: true },
-  { key: 'permanentAddress', label: 'Permanent address', multiline: true, wide: true },
+const ADDRESS_FIELDS: FieldDef[] = [];
+
+const DEFAULT_ADDRESS_FORM_FIELDS: CandidateDynamicField[] = [
+  { key: 'current_address_line', label: 'Address line', type: 'textarea', required: true },
+  { key: 'current_city', label: 'City', type: 'text', required: true },
+  { key: 'current_state', label: 'State', type: 'text', required: true },
+  { key: 'current_postal_code', label: 'Postal code', type: 'text', required: true },
+  {
+    key: 'residence_type',
+    label: 'Residence type',
+    type: 'select',
+    required: true,
+    options: ['Own', 'Rented'],
+  },
+  {
+    key: 'permanent_same_as_current',
+    label: 'Permanent address same as current?',
+    type: 'select',
+    required: true,
+    options: ['Yes', 'No'],
+  },
+  {
+    key: 'permanent_address_line',
+    label: 'Address line',
+    type: 'textarea',
+    required: true,
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
+  {
+    key: 'permanent_city',
+    label: 'City',
+    type: 'text',
+    required: true,
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
+  {
+    key: 'permanent_state',
+    label: 'State',
+    type: 'text',
+    required: true,
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
+  {
+    key: 'permanent_postal_code',
+    label: 'Postal code',
+    type: 'text',
+    required: true,
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
+  {
+    key: 'permanent_residence_type',
+    label: 'Residence type',
+    type: 'select',
+    required: true,
+    options: ['Own', 'Rented'],
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
+];
+
+const DEFAULT_ADDRESS_FORM_DOCUMENTS: CandidateDynamicDocument[] = [
+  {
+    code: 'CURRENT_ADDRESS_PROOF',
+    label: 'Current address proof',
+    required: true,
+    acceptedTypes: ['PDF', 'JPG', 'PNG'],
+  },
+  {
+    code: 'PERMANENT_ADDRESS_PROOF',
+    label: 'Permanent address proof',
+    required: true,
+    acceptedTypes: ['PDF', 'JPG', 'PNG'],
+    visibleWhen: { field: 'permanent_same_as_current', equals: 'No' },
+  },
 ];
 
 const FAMILY_FIELDS: FieldDef[] = [
@@ -384,13 +524,13 @@ const EDUCATION_FIELDS: FieldDef[] = [
 const EDUCATION_RECORD_FIELDS: FieldDef[] = [
   {
     key: 'qualification',
-    label: 'Qualification',
-    suggestions: ['10th', '12th', 'Diploma', 'Graduate', 'Post graduate', 'Doctorate'],
+    label: 'Education',
+    options: [...DEFAULT_EDUCATION_FIELD_OPTIONS.qualification],
   },
   {
     key: 'courseName',
     label: 'Course or degree',
-    placeholder: 'For example B.Tech Computer Science',
+    options: [...DEFAULT_EDUCATION_FIELD_OPTIONS.courseName],
   },
   { key: 'institutionName', label: 'College or school', wide: true },
   { key: 'universityName', label: 'University or board' },
@@ -490,6 +630,7 @@ const PAST_EMPLOYMENT_FIELDS: FieldDef[] = [
   },
 ];
 const CURRENT_EMPLOYMENT_RECORD_ID = 'employment-current';
+const CURRENT_EMPLOYMENT_STATUS_KEYS = new Set(['currently_employed', 'currentlyEmployed']);
 const emptyPastEmployment = (): PastEmploymentForm => ({
   id: `employment-past-${crypto.randomUUID()}`,
   employerName: '',
@@ -518,15 +659,38 @@ const emptyEducationRecord = (): EducationRecord => ({
 const toEducationRecords = (candidate: PortalData['candidate']): EducationRecord[] => {
   const records = Array.isArray(candidate.educationHistory) ? candidate.educationHistory : [];
   if (records.length) {
-    return records.map((record) => ({
-      id: record.id,
-      qualification: record.qualification ?? '',
-      courseName: record.courseName ?? '',
-      institutionName: record.institutionName ?? '',
-      universityName: record.universityName ?? '',
-      yearOfPassing: record.yearOfPassing ?? '',
-      gradeOrPercentage: record.gradeOrPercentage ?? '',
-    }));
+    return records.map((record) => {
+      const values: Record<string, unknown> = {
+        ...Object.fromEntries(
+          Object.entries(record).map(([key, value]) => [key, value ?? '']),
+        ),
+      };
+      const aliases: Record<string, string[]> = {
+        qualification: ['qualification', 'education_level'],
+        courseName: ['courseName', 'course_name', 'degree_name'],
+        institutionName: ['institutionName', 'institution_name', 'school_name'],
+        universityName: ['universityName', 'university_name', 'board_name'],
+        yearOfPassing: ['yearOfPassing', 'year_of_passing', 'completion_year'],
+        gradeOrPercentage: [
+          'gradeOrPercentage',
+          'grade_or_percentage',
+          'percentage',
+          'cgpa',
+        ],
+      };
+      for (const [canonicalKey, keys] of Object.entries(aliases)) {
+        if (values[canonicalKey] !== undefined && values[canonicalKey] !== '') continue;
+        const existingKey = keys.find(
+          (key) => values[key] !== undefined && values[key] !== null && values[key] !== '',
+        );
+        if (existingKey) values[canonicalKey] = values[existingKey];
+      }
+      return {
+        ...emptyEducationRecord(),
+        ...values,
+        id: record.id,
+      };
+    });
   }
   const legacy: EducationRecord = {
     id: 'legacy-education',
@@ -540,7 +704,7 @@ const toEducationRecords = (candidate: PortalData['candidate']): EducationRecord
       typeof candidate.gradeOrPercentage === 'string' ? candidate.gradeOrPercentage : '',
   };
   return Object.values(legacy).some((value) => value !== '' && value !== 'legacy-education')
-    ? [legacy]
+    ? toEducationRecords({ ...candidate, educationHistory: [legacy] })
     : [];
 };
 const toPastEmploymentForms = (records: EmploymentRecord[] = []): PastEmploymentForm[] => {
@@ -562,6 +726,53 @@ const toPastEmploymentForms = (records: EmploymentRecord[] = []): PastEmployment
     }));
   return pastRecords.length ? pastRecords : [emptyPastEmployment()];
 };
+const emptyDynamicEmploymentRecord = (): DynamicEmploymentRecord => ({
+  id: `employment-${crypto.randomUUID()}`,
+  isCurrent: false,
+});
+const emptyDynamicPoliceRecord = (): DynamicPoliceRecord => ({
+  id: `police-${crypto.randomUUID()}`,
+});
+const toDynamicPoliceRecords = (records: DynamicPoliceRecord[] = []) => {
+  const converted = records.map((record, index) => ({
+    ...record,
+    id: record.id || `police-${index + 1}`,
+  }));
+  return converted.length ? converted : [emptyDynamicPoliceRecord()];
+};
+const toDynamicEmploymentRecords = (
+  records: EmploymentRecord[] = [],
+  sections: CandidateDynamicSection[],
+): DynamicEmploymentRecord[] => {
+  const configuredFields = sections.flatMap((section) => section.fields);
+  const aliases: Record<string, string[]> = {
+    employer_name: ['employerName'],
+    job_title: ['designation', 'employeeDesignation'],
+    employment_start_date: ['startDate', 'joiningDate'],
+    employment_end_date: ['endDate'],
+  };
+  const converted = records.map((record, index) => {
+    const values: DynamicEmploymentRecord = {
+      ...record,
+      id: record.id || `employment-${index + 1}`,
+      isCurrent: record.isCurrent === true,
+    };
+    for (const field of configuredFields) {
+      if (values[field.key] !== undefined && values[field.key] !== null && values[field.key] !== '')
+        continue;
+      if (CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)) {
+        values[field.key] = record.isCurrent ? 'Yes' : 'No';
+        continue;
+      }
+      const sourceKey = aliases[field.key]?.find(
+        (key) => values[key] !== undefined && values[key] !== null && values[key] !== '',
+      );
+      if (sourceKey) values[field.key] = values[sourceKey];
+    }
+    return values;
+  });
+  return converted.length ? converted : [emptyDynamicEmploymentRecord()];
+};
 
 const SECTION_FIELDS: Record<SectionKey, FieldDef[]> = {
   details: DETAILS_FIELDS,
@@ -569,14 +780,16 @@ const SECTION_FIELDS: Record<SectionKey, FieldDef[]> = {
   identity: IDENTITY_FIELDS,
   education: EDUCATION_FIELDS,
   employment: EMPLOYMENT_FIELDS,
+  policeVerification: [],
   address: ADDRESS_FIELDS,
 };
 const SECTION_LABEL: Record<SectionKey, string> = {
   details: 'Your details',
   family: 'Your family details',
-  identity: 'Your ID numbers',
+  identity: 'Your identity details',
   education: 'Your education details',
   employment: 'Your employment details',
+  policeVerification: 'Your police verification details',
   address: 'Your address details',
 };
 const SECTIONS = Object.keys(SECTION_FIELDS) as SectionKey[];
@@ -605,21 +818,17 @@ const emptyReference = (): ReferenceForm => ({
   candidateDepartment: '',
   linkedInProfile: '',
 });
-const toReferenceForms = (references?: (Partial<ReferenceForm> & { id: string })[]) =>
-  (Array.isArray(references) ? references : []).map((reference) => ({
-    id: reference.id,
-    name: reference.name ?? '',
-    relationship: reference.relationship ?? '',
-    designation: reference.designation ?? '',
-    organization: reference.organization ?? '',
-    email: reference.email ?? '',
-    phone: reference.phone ?? '',
-    workingPeriodFrom: reference.workingPeriodFrom ?? '',
-    workingPeriodTo: reference.workingPeriodTo ?? '',
-    candidateDesignation: reference.candidateDesignation ?? '',
-    candidateDepartment: reference.candidateDepartment ?? '',
-    linkedInProfile: reference.linkedInProfile ?? '',
-  }));
+const toReferenceForms = (references?: (Partial<ReferenceForm> & { id: string })[]): ReferenceForm[] =>
+  (Array.isArray(references) ? references : []).map((reference) => {
+    const values: Record<string, unknown> = Object.fromEntries(
+      Object.entries(reference).map(([key, value]) => [key, value ?? '']),
+    );
+    return {
+      ...emptyReference(),
+      ...values,
+      id: reference.id,
+    } as ReferenceForm;
+  });
 
 /* ------------------------------------------------------------------ */
 /* Tabs and document configuration                                     */
@@ -628,18 +837,18 @@ const TABS: { key: TabKey; label: string; icon: LucideIcon }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   { key: 'details', label: 'Details', icon: UserRound },
   { key: 'family', label: 'Family', icon: Users },
-  { key: 'identity', label: 'ID numbers', icon: Hash },
+  { key: 'identity', label: 'Identity', icon: Hash },
   { key: 'address', label: 'Address', icon: MapPin },
   { key: 'bgv', label: 'BGV forms', icon: FileText },
-  { key: 'reference', label: 'Reference check', icon: Users },
+  { key: 'reference', label: 'Reference', icon: Users },
   { key: 'court', label: 'Court check', icon: ShieldCheck },
   { key: 'cibil', label: 'CIBIL', icon: FileCheck },
   { key: 'world', label: 'World check', icon: ShieldCheck },
   { key: 'socialMedia', label: 'Social media', icon: ExternalLink },
-  { key: 'education', label: 'Qualification', icon: GraduationCap },
+  { key: 'education', label: 'Education', icon: GraduationCap },
   { key: 'employment', label: 'Employment', icon: BriefcaseBusiness },
-  { key: 'policeVerification', label: 'Police verification', icon: ShieldCheck },
   { key: 'otherChecks', label: 'Other checks', icon: FileCheck },
+  { key: 'policeVerification', label: 'Police verification', icon: ShieldCheck },
   { key: 'documents', label: 'Documents', icon: FileCheck },
   { key: 'consent', label: 'Review & submit', icon: ShieldCheck },
 ];
@@ -658,48 +867,28 @@ const IDENTITY_ITEMS = [
   { title: 'Voter ID', docType: 'VOTER_ID', fieldKey: 'voterIdNumber' },
 ];
 const IDENTITY_TYPES = IDENTITY_ITEMS.map((item) => item.docType);
-const FORM_CHECKS: Record<CandidateCustomForm['category'], string[]> = {
-  BGV: [],
-  IDENTITY: [
-    'IDENTITY',
-    'IDENTITY_VERIFICATION',
-    'PAN',
-    'AADHAAR',
-    'UAN',
-    'PASSPORT',
-    'DRIVING_LICENSE',
-    'VOTER_ID',
-    'DOCUMENT',
-    'DOCUMENT_FORGERY',
-  ],
-  EDUCATION: ['EDUCATION', 'EDUCATION_VERIFICATION'],
-  EMPLOYMENT: ['EMPLOYMENT', 'EMPLOYMENT_VERIFICATION', 'UAN'],
-  POLICE_VERIFICATION: ['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD', 'COURT'],
-  REFERENCE: ['REFERENCE', 'REFERENCE_CHECK'],
-  COURT: ['COURT', 'COURT_CHECK'],
-  CIBIL: ['CIBIL', 'CREDIT', 'CREDIT_CHECK'],
-  WORLD: ['WORLD', 'WORLD_CHECK', 'GLOBAL_DATABASE'],
-  SOCIAL_MEDIA: ['SOCIAL_MEDIA', 'SOCIAL_MEDIA_CHECK'],
-  OTHER_CHECKS: [],
-  OTHER: [],
+const TAB_FORM_CATEGORIES: Partial<Record<TabKey, CandidateCustomForm['category']>> = {
+  identity: 'IDENTITY',
+  bgv: 'BGV',
+  reference: 'REFERENCE',
+  court: 'COURT',
+  cibil: 'CIBIL',
+  world: 'WORLD',
+  socialMedia: 'SOCIAL_MEDIA',
+  education: 'EDUCATION',
+  employment: 'EMPLOYMENT',
+  policeVerification: 'POLICE_VERIFICATION',
+  otherChecks: 'OTHER_CHECKS',
 };
-const FORM_CATEGORY_SECTIONS: Partial<
-  Record<CandidateCustomForm['category'], keyof CandidateFormConfig['sections']>
-> = {
-  BGV: 'bgv',
-  IDENTITY: 'identity',
-  EDUCATION: 'education',
-  EMPLOYMENT: 'employment',
-  POLICE_VERIFICATION: 'policeVerification',
-  REFERENCE: 'reference',
-  COURT: 'court',
-  CIBIL: 'cibil',
-  WORLD: 'world',
-  SOCIAL_MEDIA: 'socialMedia',
-  OTHER_CHECKS: 'otherChecks',
-};
-const STANDARD_FORM_CHECKS = new Set([...Object.values(FORM_CHECKS).flat(), 'CIBIL']);
 const ADDRESS_VERIFICATION_DOCUMENT_PREFIX = 'ADDRESS_VERIFICATION:';
+const ADDRESS_FORM_DOCUMENT_PREFIX = 'CANDIDATE_ADDRESS_FORM:';
+const addressFormDocumentNumber = (code: string) => {
+  if (code === 'CURRENT_ADDRESS_PROOF')
+    return `${ADDRESS_VERIFICATION_DOCUMENT_PREFIX}current`;
+  if (code === 'PERMANENT_ADDRESS_PROOF')
+    return `${ADDRESS_VERIFICATION_DOCUMENT_PREFIX}permanent`;
+  return `${ADDRESS_FORM_DOCUMENT_PREFIX}${code}`;
+};
 
 const DOCUMENT_GROUPS = [
   {
@@ -825,6 +1014,11 @@ const toForm = (candidate: Record<string, unknown>): FormState => ({
       ? 'true'
       : 'false',
 });
+
+const toAddressDetails = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? { ...(value as Record<string, unknown>) }
+    : {};
 
 const validateFields = (
   form: FormState,
@@ -1006,6 +1200,8 @@ function Field({
     [error ? `${id}-error` : null, def.hint ? `${id}-hint` : null].filter(Boolean).join(' ') ||
     undefined;
   const isDisabled = disabled || def.readOnly === true;
+  const selectOptions =
+    def.options && value && !def.options.includes(value) ? [value, ...def.options] : def.options ?? [];
   const classes = `w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[var(--accent)] focus:ring-2 focus:ring-[color:var(--accent-ring)] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${error ? 'border-red-300' : 'border-slate-200'}`;
   return (
     <div className={def.wide ? 'sm:col-span-2' : undefined}>
@@ -1036,7 +1232,7 @@ function Field({
           onChange={(event) => onChange(event.target.value)}
         >
           <option value="">Select {def.label.toLowerCase()}</option>
-          {def.options.map((option) => (
+          {selectOptions.map((option) => (
             <option key={option} value={option}>
               {humanize(option)}
             </option>
@@ -1120,59 +1316,6 @@ function FieldGrid({
   );
 }
 
-function SaveBar({
-  dirty,
-  saving,
-  label,
-  onSave,
-  bare = false,
-  readOnly = false,
-}: {
-  dirty: boolean;
-  saving: boolean;
-  label: string;
-  onSave: () => void;
-  bare?: boolean;
-  readOnly?: boolean;
-}) {
-  return (
-    <div
-      className={`flex flex-wrap items-center gap-3 ${bare ? '' : 'mt-6 border-t border-slate-100 pt-4'}`}
-    >
-      {readOnly ? (
-        <span className="text-xs text-slate-500">
-          Details are locked after consent or case completion. Contact the company administrator if
-          a correction is needed.
-        </span>
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={!dirty || saving}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {saving ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Save size={15} aria-hidden="true" />
-            )}
-            {label}
-          </button>
-          <span className="text-xs text-slate-500">
-            {saving
-              ? 'Saving changes...'
-              : dirty
-                ? 'Changes save automatically. You can also save now.'
-                : 'All changes saved.'}
-          </span>
-        </>
-      )}
-    </div>
-  );
-}
-
 function StatusBadge({ status }: { status: string }) {
   const style = statusStyle(status);
   const Icon = style.icon;
@@ -1191,17 +1334,21 @@ function DocumentList({
   emptyText,
   hideType = false,
   customForms = [],
+  documentLabel,
   onDeleteDocument,
   deletingDocumentId = null,
   readOnly = false,
+  documentTypeLabels = {},
 }: {
   documents: PortalDocument[];
   emptyText: string;
   hideType?: boolean;
   customForms?: CandidateCustomForm[];
+  documentLabel?: (document: PortalDocument) => string | undefined;
   onDeleteDocument?: (document: PortalDocument) => void;
   deletingDocumentId?: string | null;
   readOnly?: boolean;
+  documentTypeLabels?: Record<string, string>;
 }) {
   if (!documents.length) {
     return (
@@ -1232,7 +1379,9 @@ function DocumentList({
                 ) : (
                   <>
                     <p className="text-sm font-semibold text-slate-900">
-                      {candidateDocumentTypeLabel(document, customForms)}
+                      {documentLabel?.(document) ??
+                        documentTypeLabels[document.documentType] ??
+                        candidateDocumentTypeLabel(document, customForms)}
                     </p>
                     <p className="truncate text-sm text-slate-600">{document.fileName}</p>
                   </>
@@ -1315,6 +1464,12 @@ function AttachmentUploader({
   onUploaded,
   readOnly = false,
   documentCategory,
+  acceptedMimeTypes = ALLOWED_MIME,
+  accept = 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png',
+  acceptedFormatLabel = 'PDF, JPG or PNG',
+  typeLabels = {},
+  uploadOnSelect = false,
+  beforeUpload,
 }: {
   token: string;
   title?: string;
@@ -1328,6 +1483,12 @@ function AttachmentUploader({
   onUploaded: (count: number) => void | Promise<void>;
   readOnly?: boolean;
   documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
+  acceptedMimeTypes?: string[];
+  accept?: string;
+  acceptedFormatLabel?: string;
+  typeLabels?: Record<string, string>;
+  uploadOnSelect?: boolean;
+  beforeUpload?: () => Promise<boolean>;
 }) {
   const inputId = useId();
   const [queue, setQueue] = useState<QueuedFile[]>([]);
@@ -1340,42 +1501,34 @@ function AttachmentUploader({
     if (!types.includes(selectedDocumentType)) setSelectedDocumentType(types[0] ?? '');
   }, [selectedDocumentType, types]);
 
-  const addFiles = (list: FileList | null) => {
-    if (!list) return;
-    const problems: string[] = [];
-    const accepted: QueuedFile[] = [];
-    Array.from(list).forEach((file) => {
-      const duplicate =
-        queue.some((item) => item.file.name === file.name && item.file.size === file.size) ||
-        accepted.some((item) => item.file.name === file.name && item.file.size === file.size);
-      if (duplicate) problems.push(`${file.name} is already in the list`);
-      else if (!ALLOWED_MIME.includes(file.type))
-        problems.push(`${file.name} is not a PDF, JPG or PNG`);
-      else if (
-        documentCategory === 'ADDRESS' &&
-        selectedDocumentType === 'GPS_ADDRESS_PHOTO' &&
-        !['image/jpeg', 'image/png'].includes(file.type)
-      )
-        problems.push(`${file.name} must be a JPG or PNG GPS address photo`);
-      else if (file.size > MAX_FILE_BYTES)
-        problems.push(`${file.name} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`);
-      else
-        accepted.push({
-          id: `${file.name}-${file.size}-${file.lastModified}`,
-          file,
-          documentType: selectedDocumentType,
-          status: 'queued',
-        });
-    });
-    setQueue((previous) => [...previous, ...accepted]);
-    setNotice(problems.join('. '));
-  };
-
-  const uploadAll = async () => {
+  const uploadItems = async (items: QueuedFile[], initialNotice = '') => {
     setBusy(true);
-    setNotice('');
+    setNotice(initialNotice);
+    if (beforeUpload) {
+      let ready = false;
+      try {
+        ready = await beforeUpload();
+      } catch (requestError: unknown) {
+        setNotice(requestMessage(requestError, 'Could not save your details before uploading.'));
+      }
+      if (!ready) {
+        setQueue((previous) =>
+          previous.map((entry) =>
+            items.some((item) => item.id === entry.id)
+              ? {
+                  ...entry,
+                  status: 'failed',
+                  error: 'Save the related details before uploading this file.',
+                }
+              : entry,
+          ),
+        );
+        setBusy(false);
+        return;
+      }
+    }
     let uploaded = 0;
-    for (const item of queue) {
+    for (const item of items) {
       setQueue((previous) =>
         previous.map((entry) =>
           entry.id === item.id ? { ...entry, status: 'uploading', error: undefined } : entry,
@@ -1408,6 +1561,42 @@ function AttachmentUploader({
     if (uploaded > 0) await onUploaded(uploaded);
   };
 
+  const addFiles = (list: FileList | null) => {
+    if (!list) return;
+    const problems: string[] = [];
+    const accepted: QueuedFile[] = [];
+    Array.from(list).forEach((file) => {
+      const duplicate =
+        queue.some((item) => item.file.name === file.name && item.file.size === file.size) ||
+        accepted.some((item) => item.file.name === file.name && item.file.size === file.size);
+      if (duplicate) problems.push(`${file.name} is already in the list`);
+      else if (!acceptedMimeTypes.includes(file.type))
+        problems.push(`${file.name} is not an accepted file type (${acceptedFormatLabel})`);
+      else if (
+        documentCategory === 'ADDRESS' &&
+        selectedDocumentType === 'GPS_ADDRESS_PHOTO' &&
+        !['image/jpeg', 'image/png'].includes(file.type)
+      )
+        problems.push(`${file.name} must be a JPG or PNG GPS address photo`);
+      else if (file.size > MAX_FILE_BYTES)
+        problems.push(`${file.name} is larger than ${MAX_FILE_BYTES / 1024 / 1024} MB`);
+      else
+        accepted.push({
+          id: `${file.name}-${file.size}-${file.lastModified}`,
+          file,
+          documentType: selectedDocumentType,
+          status: 'queued',
+        });
+    });
+    setQueue((previous) => [...previous, ...accepted]);
+    setNotice(problems.join('. '));
+    if (uploadOnSelect && accepted.length > 0) {
+      void uploadItems(accepted, problems.join('. '));
+    }
+  };
+
+  const uploadAll = () => uploadItems(queue);
+
   const body = (
     <>
       {types.length > 1 && (
@@ -1421,14 +1610,14 @@ function AttachmentUploader({
           >
             {types.map((type) => (
               <option key={type} value={type}>
-                {documentTypeLabel(type)}
+                {typeLabels[type] ?? documentTypeLabel(type)}
                 {requiredTypes.includes(type) ? ' *' : ''}
               </option>
             ))}
           </select>
         </label>
       )}
-      {requiredTypes.length > 0 && (
+      {variant !== 'inline' && requiredTypes.length > 0 && (
         <p className="mb-3 text-xs text-slate-600">
           <RequiredMark /> Required upload{requiredTypes.length > 1 ? 's' : ''}:{' '}
           {requiredTypes.map(documentTypeLabel).join(', ')}.
@@ -1455,19 +1644,22 @@ function AttachmentUploader({
           setDragging(false);
           addFiles(event.dataTransfer.files);
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 ${variant === 'inline' ? 'py-4' : 'py-7'} text-center transition ${dragging ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-slate-300 bg-slate-50 hover:border-slate-400'}`}
+        className={`flex cursor-pointer border-2 border-dashed transition ${variant === 'inline' ? 'min-h-12 flex-row items-center justify-start gap-2 rounded-lg px-3 py-2 text-left' : 'flex-col items-center justify-center gap-1 rounded-xl px-4 py-7 text-center'} ${dragging ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-slate-300 bg-slate-50 hover:border-slate-400'}`}
       >
-        <Upload size={20} className="text-slate-500" aria-hidden="true" />
-        <span className="text-sm font-semibold text-slate-800">Choose files or drop them here</span>
-        <span className="text-xs text-slate-500">
-          You can add several at once. PDF, JPG or PNG, up to {MAX_FILE_BYTES / 1024 / 1024} MB
-          each.
+        <Upload size={variant === 'inline' ? 16 : 20} className="shrink-0 text-slate-500" aria-hidden="true" />
+        <span className={`${variant === 'inline' ? 'text-xs' : 'text-sm'} font-semibold text-slate-800`}>
+          {variant === 'inline' ? 'Choose file or drop here' : 'Choose files or drop them here'}
+        </span>
+        <span className={`${variant === 'inline' ? 'text-[10px]' : 'text-xs'} text-slate-500`}>
+          {variant === 'inline'
+            ? `${acceptedFormatLabel} · up to ${MAX_FILE_BYTES / 1024 / 1024} MB`
+            : `You can add several at once. ${acceptedFormatLabel}, up to ${MAX_FILE_BYTES / 1024 / 1024} MB each.`}
         </span>
         <input
           id={inputId}
           type="file"
           multiple
-          accept="application/pdf,image/jpeg,image/png"
+          accept={accept}
           className="sr-only"
           disabled={busy}
           onChange={(event) => {
@@ -1552,20 +1744,24 @@ function AttachmentUploader({
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            onClick={uploadAll}
-            disabled={busy}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {busy ? (
-              <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Upload size={15} aria-hidden="true" />
-            )}
-            Upload {queue.length} {queue.length === 1 ? 'file' : 'files'}
-          </button>
+          {(!uploadOnSelect || queue.some((item) => item.status === 'failed')) && (
+            <button
+              type="button"
+              onClick={uploadAll}
+              disabled={busy}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              {busy ? (
+                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload size={15} aria-hidden="true" />
+              )}
+              {uploadOnSelect
+                ? `Retry ${queue.length} failed ${queue.length === 1 ? 'upload' : 'uploads'}`
+                : `Upload ${queue.length} ${queue.length === 1 ? 'file' : 'files'}`}
+            </button>
+          )}
         </>
       )}
     </>
@@ -1592,98 +1788,6 @@ function AttachmentUploader({
 }
 
 /* ------------------------------------------------------------------ */
-/* One card per ID: number field + upload + uploaded files             */
-/* ------------------------------------------------------------------ */
-function IdentityCard({
-  title,
-  field,
-  value,
-  error,
-  documents,
-  token,
-  onChange,
-  onUploaded,
-  onDeleteDocument,
-  deletingDocumentId,
-  documentRequired = false,
-  readOnly = false,
-  uploadReadOnly = false,
-}: {
-  title: string;
-  field: FieldDef;
-  value: string;
-  error?: string;
-  documents: PortalDocument[];
-  token: string;
-  onChange: (value: string) => void;
-  onUploaded: (count: number) => void | Promise<void>;
-  onDeleteDocument: (document: PortalDocument) => void;
-  deletingDocumentId: string | null;
-  documentRequired?: boolean;
-  readOnly?: boolean;
-  uploadReadOnly?: boolean;
-}) {
-  const docType = IDENTITY_ITEMS.find((item) => item.fieldKey === field.key)?.docType ?? 'OTHER';
-  const sorted = [...documents].sort(
-    (a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-  );
-  const raw = value.trim();
-  const normalized = field.normalize ? field.normalize(raw) : raw;
-  const numberForFile = normalized && !field.validate?.(normalized) ? normalized : '';
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg"
-            style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
-            <Hash size={18} aria-hidden="true" />
-          </span>
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-        </div>
-        {sorted[0] ? (
-          <StatusBadge status={sorted[0].verificationStatus} />
-        ) : (
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-            No file yet
-          </span>
-        )}
-      </div>
-      <div className="grid gap-5 md:grid-cols-2">
-        <Field def={field} value={value} error={error} disabled={readOnly} onChange={onChange} />
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-slate-700">
-            Copy of {title}
-            {documentRequired && <RequiredMark />}
-          </p>
-          <AttachmentUploader
-            variant="inline"
-            token={token}
-            types={[docType]}
-            documentNumber={numberForFile}
-            onUploaded={onUploaded}
-            readOnly={uploadReadOnly}
-          />
-          {sorted.length > 0 && (
-            <div className="mt-3">
-              <DocumentList
-                documents={sorted}
-                emptyText=""
-                hideType
-                onDeleteDocument={onDeleteDocument}
-                deletingDocumentId={deletingDocumentId}
-                readOnly={uploadReadOnly}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 export default function CandidatePortalPage() {
@@ -1693,12 +1797,24 @@ export default function CandidatePortalPage() {
   const [daysLeft, setDaysLeft] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>({});
   const [baseline, setBaseline] = useState<FormState>({});
+  const [addressDetails, setAddressDetails] = useState<Record<string, unknown>>({});
+  const [addressDetailsBaseline, setAddressDetailsBaseline] = useState<Record<string, unknown>>({});
   const [pastEmployments, setPastEmployments] = useState<PastEmploymentForm[]>([
     initialPastEmployment,
   ]);
   const [pastEmploymentBaseline, setPastEmploymentBaseline] = useState<PastEmploymentForm[]>([
     initialPastEmployment,
   ]);
+  const [dynamicEmploymentRecords, setDynamicEmploymentRecords] = useState<
+    DynamicEmploymentRecord[]
+  >([]);
+  const [dynamicEmploymentBaseline, setDynamicEmploymentBaseline] = useState<
+    DynamicEmploymentRecord[]
+  >([]);
+  const [savedDynamicEmploymentIds, setSavedDynamicEmploymentIds] = useState<string[]>([]);
+  const [dynamicPoliceRecords, setDynamicPoliceRecords] = useState<DynamicPoliceRecord[]>([]);
+  const [dynamicPoliceBaseline, setDynamicPoliceBaseline] = useState<DynamicPoliceRecord[]>([]);
+  const [savedDynamicPoliceIds, setSavedDynamicPoliceIds] = useState<string[]>([]);
   const [educationRecords, setEducationRecords] = useState<EducationRecord[]>([]);
   const [educationBaseline, setEducationBaseline] = useState<EducationRecord[]>([]);
   const [referenceChecks, setReferenceChecks] = useState<ReferenceForm[]>([]);
@@ -1708,11 +1824,18 @@ export default function CandidatePortalPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
+  const [uploadingReferenceCode, setUploadingReferenceCode] = useState<string | null>(null);
+  const [uploadingEducationCode, setUploadingEducationCode] = useState<string | null>(null);
+  const [uploadingEmploymentCode, setUploadingEmploymentCode] = useState<string | null>(null);
+  const [uploadingPoliceCode, setUploadingPoliceCode] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const profileReadOnly = portal?.progress.formLocked ?? false;
   const saveSectionRef = useRef<(section: SectionKey, automatic: boolean) => Promise<boolean>>(
+    async () => false,
+  );
+  const saveReferenceChecksRef = useRef<(automatic: boolean) => Promise<boolean>>(
     async () => false,
   );
   const autoSaveBlockedSignature = useRef<string | null>(null);
@@ -1745,15 +1868,113 @@ export default function CandidatePortalPage() {
       );
       if (syncForm) {
         const next = toForm(data.candidate);
+        if (data.candidateFormConfig?.fresherOptionEnabled === false) {
+          next.isFresher = 'false';
+        }
+        const nextAddressDetails = toAddressDetails(data.candidate.addressDetails);
+        if (!nextAddressDetails.current_address_line && next.currentAddress) {
+          nextAddressDetails.current_address_line = next.currentAddress;
+        }
+        if (!nextAddressDetails.permanent_address_line && next.permanentAddress) {
+          nextAddressDetails.permanent_address_line = next.permanentAddress;
+        }
         const nextPastEmployments = toPastEmploymentForms(data.candidate.employmentHistory);
+        const minimumPastEmployments =
+          data.candidateFormConfig?.minPastEmploymentRecords ?? 1;
+        while (nextPastEmployments.length < minimumPastEmployments) {
+          nextPastEmployments.push(emptyPastEmployment());
+        }
+        const employmentSections =
+          data.candidateFormConfig?.dynamicForms?.EMPLOYMENT?.enabled !== false
+            ? (data.candidateFormConfig?.dynamicForms?.EMPLOYMENT?.definition?.sections ?? [])
+                .filter((section) => section.enabled !== false)
+            : [];
+        const nextDynamicEmploymentRecords =
+          employmentSections.length > 0
+            ? toDynamicEmploymentRecords(data.candidate.employmentHistory, employmentSections)
+            : [];
+        const minimumDynamicEmploymentRecords = employmentSections.length
+          ? Math.max(
+              ...employmentSections.map((section) =>
+                section.repeatable === true ? section.minItems ?? 0 : 1,
+              ),
+            )
+          : 0;
+        while (
+          nextDynamicEmploymentRecords.length < minimumDynamicEmploymentRecords &&
+          (data.candidateFormConfig?.currentEmploymentEnabled !== false ||
+            data.candidateFormConfig?.pastEmploymentEnabled !== false)
+        ) {
+          nextDynamicEmploymentRecords.push(emptyDynamicEmploymentRecord());
+        }
         const savedEducationRecords = toEducationRecords(data.candidate);
-        const nextEducationRecords = savedEducationRecords.length
-          ? savedEducationRecords
-          : [emptyEducationRecord()];
+        const uploadedEducationRecordIds = Array.from(
+          new Set(
+            data.documents
+              .filter(
+                (document) =>
+                  Boolean(document.documentNumber) &&
+                  (EDUCATION_TYPES.includes(document.documentType) ||
+                    document.documentRequirementCode?.startsWith('CLIENT_EDUCATION:')),
+              )
+              .map((document) => document.documentNumber as string),
+          ),
+        );
+        const nextEducationRecords = [
+          ...savedEducationRecords,
+          ...uploadedEducationRecordIds
+            .filter(
+              (id) => !savedEducationRecords.some((record) => record.id === id),
+            )
+            .map((id) => ({ ...emptyEducationRecord(), id })),
+        ];
+        if (nextEducationRecords.length === 0) nextEducationRecords.push(emptyEducationRecord());
         setForm(next);
         setBaseline(next);
+        setAddressDetails(nextAddressDetails);
+        setAddressDetailsBaseline(nextAddressDetails);
         setPastEmployments(nextPastEmployments);
         setPastEmploymentBaseline(nextPastEmployments);
+        setDynamicEmploymentRecords(nextDynamicEmploymentRecords);
+        setDynamicEmploymentBaseline(nextDynamicEmploymentRecords);
+        setSavedDynamicEmploymentIds(
+          (data.candidate.employmentHistory ?? []).map((record) => record.id),
+        );
+        const configuredPoliceTypes = ['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD'];
+        const requestedPoliceTypes =
+          data.case?.checks?.filter((type) => configuredPoliceTypes.includes(type)) ?? [];
+        const policeFormTypes = requestedPoliceTypes.length
+          ? requestedPoliceTypes
+          : configuredPoliceTypes;
+        const policeFormType = policeFormTypes.find(
+          (type) =>
+            data.candidateFormConfig?.dynamicForms?.[type]?.enabled !== false &&
+            data.candidateFormConfig?.dynamicForms?.[type]?.definition?.sections?.some(
+              (section) => section.enabled !== false,
+            ),
+        );
+        const policeSections = policeFormType
+          ? (data.candidateFormConfig?.dynamicForms?.[policeFormType]?.definition?.sections ?? [])
+              .filter((section) => section.enabled !== false)
+          : [];
+        const nextPoliceRecords = toDynamicPoliceRecords(
+          data.candidate.policeVerificationHistory,
+        );
+        const minimumPoliceRecords = policeSections.length
+          ? Math.max(
+              ...policeSections.map((section) =>
+                section.repeatable === true ? section.minItems ?? 0 : 1,
+              ),
+            )
+          : 0;
+        while (nextPoliceRecords.length < minimumPoliceRecords) {
+          nextPoliceRecords.push(emptyDynamicPoliceRecord());
+        }
+        setDynamicPoliceRecords(nextPoliceRecords);
+        setDynamicPoliceBaseline(nextPoliceRecords);
+        setSavedDynamicPoliceIds(
+          (data.candidate.policeVerificationHistory ?? []).map((record) => record.id),
+        );
         setEducationRecords(nextEducationRecords);
         setEducationBaseline(nextEducationRecords);
         const nextReferences = toReferenceForms(data.candidate.referenceChecks);
@@ -1799,8 +2020,215 @@ export default function CandidatePortalPage() {
 
   const accent = useMemo(() => safeColor(portal?.company.primaryColor), [portal]);
   const candidateFormConfig = portal?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG;
+  const addressFormDefinition =
+    candidateFormConfig.dynamicForms?.ADDRESS?.definition ?? {
+      sections: [
+        {
+          id: 'address',
+          label: 'Address details',
+          fields: DEFAULT_ADDRESS_FORM_FIELDS,
+          documents: DEFAULT_ADDRESS_FORM_DOCUMENTS,
+        },
+      ],
+    };
+  const addressFormSections = addressFormDefinition.sections.filter((section) => section.enabled !== false);
+  const addressFormFields = addressFormSections.flatMap((section) =>
+    section.fields.filter((field) => {
+      if (field.enabled === false) return false;
+      if (field.key.startsWith('current_') || field.key === 'residence_type')
+        return candidateFormConfig.address.currentAddressEnabled;
+      if (field.key.startsWith('permanent_')) return candidateFormConfig.address.permanentAddressEnabled;
+      return true;
+    }),
+  );
+  const addressFormDocuments = addressFormSections.flatMap((section) =>
+    (section.documents ?? []).filter((document) => {
+      if (document.enabled === false) return false;
+      if (document.code === 'CURRENT_ADDRESS_PROOF')
+        return candidateFormConfig.address.currentAddressEnabled;
+      if (document.code === 'PERMANENT_ADDRESS_PROOF')
+        return candidateFormConfig.address.permanentAddressEnabled;
+      return true;
+    }),
+  );
   const referenceFieldConfig = candidateFormConfig.referenceFields;
+  const dynamicReferenceSections =
+    candidateFormConfig.dynamicForms?.REFERENCE?.enabled !== false
+      ? (candidateFormConfig.dynamicForms?.REFERENCE?.definition?.sections ?? []).filter(
+          (section) => section.enabled !== false,
+        )
+      : [];
+  const usesDynamicReferenceForm = dynamicReferenceSections.length > 0;
+  const referenceRepeatable = !usesDynamicReferenceForm ||
+    dynamicReferenceSections.some((section) => section.repeatable === true);
+  const referenceMaximum = usesDynamicReferenceForm
+    ? Math.min(
+        5,
+        ...dynamicReferenceSections
+          .filter((section) => section.repeatable === true)
+          .map((section) => section.maxItems ?? 5),
+      )
+    : 5;
+  const referenceMinimum = usesDynamicReferenceForm
+    ? Math.max(
+        ...dynamicReferenceSections.map((section) =>
+          section.repeatable === true ? section.minItems ?? 0 : 1,
+        ),
+      )
+    : 0;
+  const referenceRequirementCode = (sectionId: string, documentCode: string) =>
+    `CLIENT_REFERENCE:${sectionId}:${documentCode}`;
   const maxPastEmploymentRecords = candidateFormConfig.maxPastEmploymentRecords ?? 9;
+  const minPastEmploymentRecords = candidateFormConfig.minPastEmploymentRecords ?? 1;
+  const pastEmploymentEnabled = candidateFormConfig.pastEmploymentEnabled !== false;
+  const currentEmploymentEnabled = candidateFormConfig.currentEmploymentEnabled !== false;
+  const fresherOptionEnabled = candidateFormConfig.fresherOptionEnabled !== false;
+  const isFresher = fresherOptionEnabled && form.isFresher === 'true';
+  const configuredPoliceCheckTypes = ['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD'];
+  const requestedPoliceCheckTypes =
+    portal?.case?.checks?.filter((type) => configuredPoliceCheckTypes.includes(type)) ?? [];
+  const policeCheckTypeOrder = requestedPoliceCheckTypes.length
+    ? requestedPoliceCheckTypes
+    : configuredPoliceCheckTypes;
+  const hasConfiguredPoliceForm = (type: string) =>
+    candidateFormConfig.dynamicForms?.[type]?.enabled !== false &&
+    candidateFormConfig.dynamicForms?.[type]?.definition?.sections?.some(
+      (section) => section.enabled !== false,
+    );
+  const dynamicPoliceCheckType =
+    policeCheckTypeOrder.find(hasConfiguredPoliceForm) ??
+    configuredPoliceCheckTypes.find(hasConfiguredPoliceForm) ??
+    policeCheckTypeOrder[0] ??
+    'POLICE';
+  const dynamicPoliceSections =
+    candidateFormConfig.dynamicForms?.[dynamicPoliceCheckType]?.enabled !== false
+      ? (candidateFormConfig.dynamicForms?.[dynamicPoliceCheckType]?.definition?.sections ?? [])
+          .filter((section) => section.enabled !== false)
+      : [];
+  const usesDynamicPoliceForm = dynamicPoliceSections.length > 0;
+  const dynamicPoliceMinimum = usesDynamicPoliceForm
+    ? Math.max(
+        ...dynamicPoliceSections.map((section) =>
+          section.repeatable === true ? section.minItems ?? 0 : 1,
+        ),
+      )
+    : 0;
+  const dynamicPoliceMaximum = usesDynamicPoliceForm
+    ? Math.min(
+        50,
+        ...dynamicPoliceSections.map((section) =>
+          section.repeatable === true ? section.maxItems ?? 10 : 1,
+        ),
+      )
+    : 0;
+  const dynamicEmploymentSections =
+    candidateFormConfig.dynamicForms?.EMPLOYMENT?.enabled !== false
+      ? (candidateFormConfig.dynamicForms?.EMPLOYMENT?.definition?.sections ?? []).filter(
+          (section) => section.enabled !== false,
+        )
+      : [];
+  const usesDynamicEmploymentForm = dynamicEmploymentSections.length > 0;
+  const dynamicEmploymentFields = Array.from(
+    new Map(
+      dynamicEmploymentSections
+        .flatMap((section) => section.fields)
+        .filter(
+          (field) =>
+            field.enabled !== false &&
+            (currentEmploymentEnabled || !CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)),
+        )
+        .map((field) => [field.key, field]),
+    ).values(),
+  );
+  const dynamicEmploymentMinimum = usesDynamicEmploymentForm
+    ? Math.max(
+        ...dynamicEmploymentSections.map((section) =>
+          section.repeatable === true ? section.minItems ?? 0 : 1,
+        ),
+      )
+    : minPastEmploymentRecords;
+  const configuredDynamicEmploymentMaximum = usesDynamicEmploymentForm
+    ? Math.min(
+        50,
+        ...dynamicEmploymentSections.map((section) =>
+          section.repeatable === true ? section.maxItems ?? 10 : 1,
+        ),
+      )
+    : maxPastEmploymentRecords;
+  const dynamicEmploymentMaximum =
+    currentEmploymentEnabled && !pastEmploymentEnabled
+      ? Math.min(1, configuredDynamicEmploymentMaximum)
+      : !currentEmploymentEnabled && !pastEmploymentEnabled
+        ? 0
+        : configuredDynamicEmploymentMaximum;
+  const dynamicEmploymentRecordIsCurrent = (record: DynamicEmploymentRecord, index: number) => {
+    if (!currentEmploymentEnabled) return false;
+    const statusField = dynamicEmploymentFields.find((field) =>
+      CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key),
+    );
+    if (statusField) {
+      if (record[statusField.key] === 'Yes' || record[statusField.key] === true) return true;
+      if (
+        (record[statusField.key] === undefined || record[statusField.key] === '') &&
+        !pastEmploymentEnabled
+      ) {
+        return true;
+      }
+      return false;
+    }
+    return record.isCurrent === true || index === 0;
+  };
+  const visibleDynamicEmploymentRecords = dynamicEmploymentRecords.filter((record, index) => {
+    const isCurrent = dynamicEmploymentRecordIsCurrent(record, index);
+    return isCurrent ? currentEmploymentEnabled : pastEmploymentEnabled;
+  });
+  const dynamicEmploymentRecordHasDetails = (record: DynamicEmploymentRecord) =>
+    dynamicEmploymentFields.some((field) => {
+      if (CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)) return false;
+      const value = record[field.key];
+      if (field.type === 'gps') return hasGpsCoordinates(value);
+      return typeof value === 'string'
+        ? value.trim().length > 0
+        : value !== null && value !== undefined && value !== false;
+    });
+  const dynamicPoliceRecordHasDetails = (record: DynamicPoliceRecord) =>
+    dynamicPoliceSections.some((section) =>
+      section.fields.some((field) => {
+        if (field.enabled === false) return false;
+        const value = record[field.key];
+        if (field.type === 'gps') return hasGpsCoordinates(value);
+        if (field.type === 'checkbox') return value === true;
+        return typeof value === 'string'
+          ? value.trim().length > 0
+          : value !== null && value !== undefined;
+      }),
+    );
+  const policeHistoryPayload = (includeRecordId?: string) =>
+    dynamicPoliceRecords
+      .filter(
+        (record) =>
+          dynamicPoliceRecordHasDetails(record) ||
+          savedDynamicPoliceIds.includes(record.id) ||
+          record.id === includeRecordId ||
+          (portal?.documents ?? []).some(
+            (document) =>
+              document.documentRequirementCode?.startsWith('CLIENT_POLICE:') &&
+              document.documentNumber === record.id,
+          ),
+      )
+      .map((record) => ({
+        id: record.id,
+        ...Object.fromEntries(
+          dynamicPoliceSections
+            .flatMap((dynamicSection) => dynamicSection.fields)
+            .filter((field) => field.enabled !== false)
+            .map((field) => [field.key, record[field.key] ?? '']),
+        ),
+      }));
+  const employmentRequirementCode = (sectionId: string, documentCode: string) =>
+    `CLIENT_EMPLOYMENT:${sectionId}:${documentCode}`;
+  const policeRequirementCode = (sectionId: string, documentCode: string) =>
+    `CLIENT_POLICE:${dynamicPoliceCheckType}:${sectionId}:${documentCode}`;
   const configuredField = useCallback(
     (
       field: FieldDef,
@@ -1821,7 +2249,61 @@ export default function CandidatePortalPage() {
       })[key] ?? key) as CandidateFormRequiredFieldKey,
     [],
   );
-  const educationRecordFields = EDUCATION_RECORD_FIELDS.map((field) => configuredField(field));
+  const educationRecordFields = EDUCATION_RECORD_FIELDS.flatMap((field) => {
+    const key = field.key as CandidateEducationFieldKey;
+    const fieldConfig = candidateFormConfig.educationFields?.[key];
+    if (fieldConfig?.enabled === false) return [];
+    return [
+      {
+        ...field,
+        label: fieldConfig?.label || field.label,
+        placeholder: fieldConfig?.placeholder ?? field.placeholder,
+        options: fieldConfig?.options?.length ? fieldConfig.options : field.options,
+        required:
+          fieldConfig?.required ??
+          candidateFormConfig.fields?.[key]?.required ??
+          field.required ??
+          false,
+      },
+    ];
+  });
+  const dynamicEducationSections =
+    candidateFormConfig.dynamicForms?.EDUCATION?.enabled !== false
+      ? (candidateFormConfig.dynamicForms?.EDUCATION?.definition?.sections ?? []).filter(
+          (section) => section.enabled !== false,
+        )
+      : [];
+  const usesDynamicEducationForm = dynamicEducationSections.length > 0;
+  const educationRepeatable = !usesDynamicEducationForm ||
+    dynamicEducationSections.some((section) => section.repeatable === true);
+  const educationMinimum = usesDynamicEducationForm
+    ? Math.max(
+        ...dynamicEducationSections.map((section) =>
+          section.repeatable === true ? section.minItems ?? 0 : 1,
+        ),
+      )
+    : 0;
+  const educationMaximum = usesDynamicEducationForm
+    ? Math.min(
+        50,
+        ...dynamicEducationSections.map((section) =>
+          section.repeatable === true ? section.maxItems ?? 10 : 1,
+        ),
+      )
+    : 5;
+  const educationRequirementCode = (sectionId: string, documentCode: string) =>
+    `CLIENT_EDUCATION:${sectionId}:${documentCode}`;
+  const educationSummaryFields = usesDynamicEducationForm
+    ? dynamicEducationSections.flatMap((section) =>
+        section.fields
+          .filter((field) => field.enabled !== false)
+          .map((field) => ({
+            key: field.key,
+            label: field.label,
+            required: field.required,
+          })),
+      )
+    : educationRecordFields;
   const configuredEmploymentField = useCallback(
     (field: FieldDef, employerType: 'current' | 'past'): FieldDef => {
       const key = employerType === 'current' ? employmentRequirementKey(field.key) : field.key;
@@ -1840,47 +2322,37 @@ export default function CandidatePortalPage() {
   );
   const customForms = candidateFormConfig.customForms ?? [];
   const identityConfigFor = (key: string) => candidateFormConfig[key as CandidateIdentityFieldKey];
-  const isCategoryRequested = (category: CandidateCustomForm['category']) => {
-    const selectedChecks = portal?.case?.checks ?? [];
-    if (['REFERENCE', 'COURT', 'WORLD', 'SOCIAL_MEDIA'].includes(category)) return true;
-    if (category === 'OTHER_CHECKS') {
-      return (
-        !portal?.case ||
-        selectedChecks.length === 0 ||
-        selectedChecks.some((check) => !STANDARD_FORM_CHECKS.has(check))
-      );
-    }
-    return (
-      !portal?.case ||
-      selectedChecks.length === 0 ||
-      FORM_CHECKS[category].length === 0 ||
-      selectedChecks.some((check) => FORM_CHECKS[category].includes(check))
-    );
-  };
+  const selectedChecks = portal?.case?.checks ?? [];
+  const checkTypesForCandidate = portal?.case ? selectedChecks : null;
+  const candidateAccessibleCustomForms = getCandidateAccessibleCustomForms(
+    customForms,
+    candidateFormConfig,
+    checkTypesForCandidate,
+  );
+  const isCheckRequested = (checkTypes: string[]) =>
+    !portal?.case || selectedChecks.some((check) => checkTypes.includes(check));
+  const isCategoryRequested = (category: CandidateCustomForm['category']) =>
+    isCandidateFormCategoryRequested(category, checkTypesForCandidate);
   const customFormsFor = (category: CandidateCustomForm['category']) =>
-    customForms.filter(
-      (form) =>
-        form.enabled &&
-        form.category === category &&
-        isCategoryRequested(category) &&
-        (FORM_CATEGORY_SECTIONS[category] === undefined ||
-          candidateFormConfig.sections[FORM_CATEGORY_SECTIONS[category]].enabled) &&
-        (category !== 'EDUCATION' || candidateFormConfig.sections.education.enabled) &&
-        (category !== 'EMPLOYMENT' || candidateFormConfig.sections.employment.enabled) &&
-        (category !== 'POLICE_VERIFICATION' ||
-          candidateFormConfig.sections.policeVerification.enabled) &&
-        (category !== 'IDENTITY' ||
-          IDENTITY_FIELDS.some((field) => identityConfigFor(field.key)?.enabled !== false)),
-    );
+    candidateAccessibleCustomForms.filter((form) => form.category === category);
+  const hasClientFormFor = (category: CandidateCustomForm['category']) =>
+    customFormsFor(category).length > 0;
   const bgvForms = getDisplayableCustomForms('BGV', customFormsFor('BGV'));
   const policeVerificationForms = getDisplayableCustomForms(
     'POLICE_VERIFICATION',
     customFormsFor('POLICE_VERIFICATION'),
   );
   const visibleTabs = TABS.filter(({ key }) => {
+    if (key === 'policeVerification') {
+      return usesDynamicPoliceForm || hasClientFormFor('POLICE_VERIFICATION');
+    }
     if (key === 'address') {
       const addressPending = portal?.progress.pending.some((item) => item.category === 'ADDRESS');
-      return candidateFormConfig.sections.address.enabled || Boolean(addressPending);
+      return (
+        (candidateFormConfig.sections.address.enabled &&
+          isCheckRequested(['ADDRESS', 'ADDRESS_VERIFICATION', 'ADDRESS_PHYSICAL', 'ADDRESS_DIGITAL'])) ||
+        Boolean(addressPending)
+      );
     }
     if (key === 'family') return candidateFormConfig.sections.family.enabled;
     if (
@@ -1892,11 +2364,20 @@ export default function CandidatePortalPage() {
       key === 'world' ||
       key === 'socialMedia' ||
       key === 'otherChecks' ||
-      key === 'policeVerification' ||
       key === 'education' ||
       key === 'employment'
     ) {
-      return candidateFormConfig.sections[key].enabled;
+      const category = TAB_FORM_CATEGORIES[key];
+      if (key === 'bgv' && !hasClientFormFor('BGV')) return false;
+      if (key === 'court' && !hasClientFormFor('COURT')) return false;
+      if (key === 'cibil' && !hasClientFormFor('CIBIL')) return false;
+      if (key === 'world' && !hasClientFormFor('WORLD')) return false;
+      if (key === 'socialMedia' && !hasClientFormFor('SOCIAL_MEDIA')) return false;
+      if (key === 'otherChecks' && !hasClientFormFor('OTHER_CHECKS')) return false;
+      return (
+        candidateFormConfig.sections[key].enabled &&
+        (!category || isCategoryRequested(category))
+      );
     }
     if (key === 'consent') return true;
     return true;
@@ -1936,20 +2417,24 @@ export default function CandidatePortalPage() {
               ? candidateFormConfig.address.currentAddressRequired
               : candidateFormConfig.address.permanentAddressRequired,
         })),
-      employment: EMPLOYMENT_FIELDS.filter(
-        (field) =>
-          candidateFormConfig.currentEmploymentEnabled ||
-          !CURRENT_EMPLOYMENT_FIELD_KEYS.has(field.key),
-      ).map((field) => {
-        const configured = configuredEmploymentField(field, 'current');
-        return form.isFresher === 'true' ? { ...configured, required: false } : configured;
-      }),
+      employment: usesDynamicEmploymentForm
+        ? []
+        : EMPLOYMENT_FIELDS.filter(
+            (field) =>
+              candidateFormConfig.currentEmploymentEnabled ||
+              !CURRENT_EMPLOYMENT_FIELD_KEYS.has(field.key),
+          ).map((field) => {
+            const configured = configuredEmploymentField(field, 'current');
+            return isFresher ? { ...configured, required: false } : configured;
+          }),
+      policeVerification: [],
     }),
     [
       candidateFormConfig,
       configuredField,
       configuredEmploymentField,
-      form.isFresher,
+      isFresher,
+      usesDynamicEmploymentForm,
       form.maritalStatus,
     ],
   );
@@ -1963,25 +2448,58 @@ export default function CandidatePortalPage() {
     });
     result.address =
       result.address ||
-      (form.addressVerificationLocations ?? '') !== (baseline.addressVerificationLocations ?? '');
+      (form.addressVerificationLocations ?? '') !== (baseline.addressVerificationLocations ?? '') ||
+      JSON.stringify(addressDetails) !== JSON.stringify(addressDetailsBaseline);
     result.employment =
       result.employment ||
-      (form.isFresher ?? 'false') !== (baseline.isFresher ?? 'false') ||
-      JSON.stringify(pastEmployments) !== JSON.stringify(pastEmploymentBaseline);
+      (isFresher ? 'true' : 'false') !== (baseline.isFresher ?? 'false') ||
+      (usesDynamicEmploymentForm
+        ? JSON.stringify(dynamicEmploymentRecords) !== JSON.stringify(dynamicEmploymentBaseline)
+        : JSON.stringify(pastEmployments) !== JSON.stringify(pastEmploymentBaseline));
     result.education = JSON.stringify(educationRecords) !== JSON.stringify(educationBaseline);
+    result.policeVerification =
+      JSON.stringify(dynamicPoliceRecords) !== JSON.stringify(dynamicPoliceBaseline);
     return result;
   }, [
     form,
     baseline,
+    addressDetails,
+    addressDetailsBaseline,
     effectiveSectionFields,
+    isFresher,
+    usesDynamicEmploymentForm,
+    dynamicEmploymentRecords,
+    dynamicEmploymentBaseline,
     pastEmployments,
     pastEmploymentBaseline,
     educationRecords,
     educationBaseline,
+    dynamicPoliceRecords,
+    dynamicPoliceBaseline,
   ]);
-  const referenceDirty = JSON.stringify(referenceChecks) !== JSON.stringify(referenceBaseline);
+  const referencesWithDetails = (references: ReferenceForm[]) =>
+    references.filter((reference) =>
+      Object.entries(reference).some(
+        ([key, value]) =>
+          key !== 'id' &&
+          (typeof value === 'boolean' ||
+            (typeof value === 'string' && value.trim().length > 0) ||
+            (typeof value === 'object' && value !== null)),
+      ),
+    );
+  const referenceDirty =
+    JSON.stringify(referencesWithDetails(referenceChecks)) !==
+    JSON.stringify(referencesWithDetails(referenceBaseline));
   const anyDirty = SECTIONS.some((section) => dirtyBySection[section]) || referenceDirty;
-  const autoSaveSignature = JSON.stringify([form, pastEmployments, educationRecords]);
+  const autoSaveSignature = JSON.stringify([
+    form,
+    addressDetails,
+    pastEmployments,
+    educationRecords,
+    dynamicEmploymentRecords,
+    dynamicPoliceRecords,
+    referenceChecks,
+  ]);
 
   useEffect(() => {
     if (!anyDirty) return undefined;
@@ -2006,14 +2524,25 @@ export default function CandidatePortalPage() {
       activeSection && dirtyBySection[activeSection]
         ? activeSection
         : SECTIONS.find((item) => dirtyBySection[item]);
-    if (!section) return undefined;
+    if (!section && !referenceDirty) return undefined;
     const timer = window.setTimeout(() => {
-      void saveSectionRef.current(section, true).then((saved) => {
+      const save = section
+        ? saveSectionRef.current(section, true)
+        : saveReferenceChecksRef.current(true);
+      void save.then((saved) => {
         if (!saved) autoSaveBlockedSignature.current = autoSaveSignature;
       });
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [anyDirty, autoSaveSignature, currentTab, dirtyBySection, profileReadOnly, saving]);
+  }, [
+    anyDirty,
+    autoSaveSignature,
+    currentTab,
+    dirtyBySection,
+    profileReadOnly,
+    referenceDirty,
+    saving,
+  ]);
 
   const pendingByTab = useMemo(() => {
     const flags: Record<TabKey, boolean> = {
@@ -2051,10 +2580,32 @@ export default function CandidatePortalPage() {
       ),
     [portal],
   );
+  const dynamicEducationDocuments = useMemo(
+    () =>
+      (portal?.documents ?? []).filter((document) =>
+        document.documentRequirementCode?.startsWith('CLIENT_EDUCATION:'),
+      ),
+    [portal],
+  );
+  const dynamicEmploymentDocuments = useMemo(
+    () =>
+      (portal?.documents ?? []).filter((document) =>
+        document.documentRequirementCode?.startsWith('CLIENT_EMPLOYMENT:'),
+      ),
+    [portal],
+  );
+  const dynamicPoliceDocuments = useMemo(
+    () =>
+      (portal?.documents ?? []).filter((document) =>
+        document.documentRequirementCode?.startsWith('CLIENT_POLICE:'),
+      ),
+    [portal],
+  );
   const employmentDocuments = useMemo(
     () =>
       (portal?.documents ?? []).filter((document) =>
-        EMPLOYMENT_TYPES.includes(document.documentType),
+        EMPLOYMENT_TYPES.includes(document.documentType) &&
+        !document.documentRequirementCode?.startsWith('CLIENT_'),
       ),
     [portal],
   );
@@ -2108,9 +2659,6 @@ export default function CandidatePortalPage() {
   );
   const configuredAddressVerificationLocations =
     candidateFormConfig.address.verificationLocations ?? [];
-  const genericAddressDocuments = addressDocuments.filter(
-    (document) => !document.documentNumber?.startsWith(ADDRESS_VERIFICATION_DOCUMENT_PREFIX),
-  );
   const addressVerificationDocumentsFor = (location: 'current' | 'permanent') =>
     addressDocuments.filter(
       (document) =>
@@ -2148,6 +2696,16 @@ export default function CandidatePortalPage() {
   const requireAnyAddressDocument =
     candidateFormConfig.address.requireAnyDocument ||
     (portal?.progress.pending ?? []).some((item) => item.key === 'address-document-any');
+  const addressProofTypes = addressUploadTypes.filter(
+    (type) => type !== 'RENT_AGREEMENT' && type !== 'GPS_ADDRESS_PHOTO',
+  );
+  const requiredAddressProofTypes = requiredAddressUploadTypes.filter((type) =>
+    addressProofTypes.includes(type),
+  );
+  const addressDocumentIsRequired = (type: string) =>
+    candidateFormConfig.address.documents.some(
+      (document) => document.type === type && document.enabled && document.required,
+    );
   const employmentUploadTypes = Array.from(
     new Set([
       ...candidateFormConfig.employmentDocuments
@@ -2173,7 +2731,7 @@ export default function CandidatePortalPage() {
     return employerIndex - 1 < requiredPastEmployerCount;
   };
   const requiredEmploymentTypesFor = (employerIndex: number) =>
-    isEmploymentEmployerRequirementApplied(employerIndex) && form.isFresher !== 'true'
+    isEmploymentEmployerRequirementApplied(employerIndex) && !isFresher
       ? Array.from(
           new Set(
             candidateFormConfig.employmentDocuments
@@ -2184,7 +2742,7 @@ export default function CandidatePortalPage() {
       : [];
   const requireAnyEmploymentDocument = candidateFormConfig.requireEmploymentDocumentPerEmployer;
   const requireAnyEmploymentDocumentFor = (employerIndex: number) =>
-    form.isFresher !== 'true' &&
+    !isFresher &&
     requireAnyEmploymentDocument &&
     isEmploymentEmployerRequirementApplied(employerIndex);
   const requiredEducationUploadTypes = (portal?.progress.pending ?? []).flatMap((item) =>
@@ -2203,6 +2761,43 @@ export default function CandidatePortalPage() {
         .map((item) => item.documentType),
     ]),
   );
+  const educationDocumentLabels = Object.fromEntries(
+    candidateFormConfig.educationDocuments.map((document) => [document.type, document.label]),
+  );
+  const candidatePortalDocumentLabel = (document: PortalDocument): string | undefined => {
+    const dynamicDocumentLabel = candidateDynamicDocumentLabel(
+      document,
+      candidateFormConfig.dynamicForms,
+    );
+    const isEducationDocument =
+      document.documentRequirementCode?.startsWith('CLIENT_EDUCATION:') ||
+      EDUCATION_TYPES.includes(document.documentType);
+    const label =
+      dynamicDocumentLabel ??
+      (EDUCATION_TYPES.includes(document.documentType)
+        ? educationDocumentLabels[document.documentType] ??
+          candidateDocumentTypeLabel(document, customForms, candidateFormConfig.dynamicForms)
+        : undefined);
+    if (!label) return undefined;
+    if (!isEducationDocument) return label;
+
+    const record = educationRecords.find((item) => item.id === document.documentNumber);
+    if (!record) return label;
+    const courseTypeField = dynamicEducationSections
+      .flatMap((section) => section.fields)
+      .find(
+        (field) =>
+          ['qualification', 'courseType', 'course_type'].includes(field.key) ||
+          /course\s*type|qualification/i.test(field.label),
+      );
+    const rawCourseType =
+      record.qualification ??
+      record.courseType ??
+      record.course_type ??
+      (courseTypeField ? record[courseTypeField.key] : undefined);
+    const courseType = typeof rawCourseType === 'string' ? rawCourseType.trim() : '';
+    return courseType ? `${courseType} ${label}` : label;
+  };
   const run = async (action: () => Promise<void>): Promise<boolean> => {
     setSaving(true);
     setError('');
@@ -2230,6 +2825,73 @@ export default function CandidatePortalPage() {
     });
   };
 
+  const addressFieldIsVisible = (field: { visibleWhen?: CandidateDynamicField['visibleWhen'] }) =>
+    !field.visibleWhen ||
+    (field.visibleWhen.field === 'permanent_same_as_current' &&
+      !addressFormFields.some((item) => item.key === 'permanent_same_as_current')) ||
+    addressDetails[field.visibleWhen.field] === field.visibleWhen.equals;
+  const permanentAddressDetailsVisible = addressFormFields.some(
+    (field) =>
+      field.key.startsWith('permanent_') &&
+      field.key !== 'permanent_same_as_current' &&
+      addressFieldIsVisible(field),
+  );
+
+  const addressSummaryFor = (location: 'current' | 'permanent') => {
+    const prefix = location === 'current' ? 'current' : 'permanent';
+    const value = (key: string) => {
+      const current = addressDetails[key];
+      return typeof current === 'string' || typeof current === 'number' ? String(current).trim() : '';
+    };
+    const line = value(`${prefix}_address_line`);
+    const cityStatePostal = [
+      value(`${prefix}_city`),
+      value(`${prefix}_state`),
+      value(`${prefix}_postal_code`),
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const residence = value(location === 'current' ? 'residence_type' : 'permanent_residence_type');
+    return [line, cityStatePostal, residence].filter(Boolean).join(', ');
+  };
+
+  const setAddressDetail = (key: string, value: unknown) => {
+    setAddressDetails((previous) => {
+      const next = { ...previous, [key]: value };
+      if (key === 'permanent_same_as_current' && value === 'Yes') {
+        [
+          ['current_address_line', 'permanent_address_line'],
+          ['current_city', 'permanent_city'],
+          ['current_state', 'permanent_state'],
+          ['current_postal_code', 'permanent_postal_code'],
+          ['residence_type', 'permanent_residence_type'],
+        ].forEach(([currentKey, permanentKey]) => {
+          next[permanentKey] = next[currentKey] ?? '';
+        });
+      } else if (
+        String(previous.permanent_same_as_current ?? '') === 'Yes' &&
+        (key.startsWith('current_') || key === 'residence_type')
+      ) {
+        const permanentKey =
+          key === 'residence_type' ? 'permanent_residence_type' : key.replace(/^current_/, 'permanent_');
+        next[permanentKey] = value;
+      }
+      return next;
+    });
+    if (key === 'current_address_line') {
+      setForm((previous) => ({ ...previous, currentAddress: String(value ?? '') }));
+    }
+    if (key === 'permanent_address_line') {
+      setForm((previous) => ({ ...previous, permanentAddress: String(value ?? '') }));
+    }
+    setFieldErrors((previous) => {
+      if (!previous[`address_${key}`]) return previous;
+      const next = { ...previous };
+      delete next[`address_${key}`];
+      return next;
+    });
+  };
+
   const getAddressVerificationLocations = (): ('current' | 'permanent')[] =>
     configuredAddressVerificationLocations.length
       ? configuredAddressVerificationLocations
@@ -2245,32 +2907,124 @@ export default function CandidatePortalPage() {
   const saveSection = async (section: SectionKey, automatic = false): Promise<boolean> => {
     const fields = effectiveSectionFields[section];
     const found =
-      section === 'education'
+      section === 'address'
+        ? Object.fromEntries(
+            addressFormFields.flatMap((field) => {
+              if (automatic || !field.required || !addressFieldIsVisible(field)) return [];
+              const value = addressDetails[field.key];
+              const missing =
+                field.type === 'checkbox'
+                  ? value !== true
+                  : value === null || value === undefined || String(value).trim() === '';
+              return missing
+                ? [[`address_${field.key}`, `${field.label} is required.`]]
+                : [];
+            }),
+          )
+        : section === 'education'
         ? Object.fromEntries(
             educationRecords.flatMap((record) =>
-              educationRecordFields.flatMap((field) => {
-                const value = record[field.key as keyof EducationRecord];
+              (usesDynamicEducationForm
+                ? dynamicEducationSections.flatMap((section) =>
+                    section.fields
+                      .filter(
+                        (field) =>
+                          field.enabled !== false &&
+                          (!field.visibleWhen ||
+                            record[field.visibleWhen.field] === field.visibleWhen.equals),
+                      )
+                      .map((field) => ({
+                        key: field.key,
+                        label: field.label,
+                        required: field.required,
+                        type: field.type,
+                      })),
+                  )
+                : educationRecordFields
+              ).flatMap((field) => {
+                const value = record[field.key];
+                const hasValue =
+                  field.type === 'gps'
+                    ? hasGpsCoordinates(value)
+                    : field.type === 'checkbox'
+                    ? value === true
+                    : typeof value === 'string'
+                      ? value.trim().length > 0
+                      : value !== undefined && value !== null;
                 const problem =
-                  !value.trim() && field.required
+                  !automatic && !hasValue && field.required
                     ? `${field.label} is required.`
-                    : value.trim()
-                      ? field.validate?.(value.trim())
-                      : null;
+                    : null;
                 return problem ? [[`education_${record.id}_${field.key}`, problem]] : [];
               }),
             ),
           )
         : validateFields(form, fields, automatic);
-    if (section === 'employment') {
-      if (pastEmployments.length > maxPastEmploymentRecords) {
+    if (section === 'employment' && usesDynamicEmploymentForm) {
+      const currentRecords = visibleDynamicEmploymentRecords.filter((record, index) =>
+        dynamicEmploymentRecordIsCurrent(record, index),
+      );
+      if (currentRecords.length > 1) {
+        found.employment_current_limit = 'Only one employer can be marked as current.';
+      }
+      if (visibleDynamicEmploymentRecords.length > dynamicEmploymentMaximum) {
+        found.employment_record_limit = `Remove employer records so no more than ${dynamicEmploymentMaximum} remain.`;
+      }
+      const recordsWithDetails = visibleDynamicEmploymentRecords.filter(
+        (record) =>
+          dynamicEmploymentRecordHasDetails(record) ||
+          dynamicEmploymentDocuments.some((document) => document.documentNumber === record.id),
+      );
+      if (
+        !automatic &&
+        !isFresher &&
+        (currentEmploymentEnabled || pastEmploymentEnabled) &&
+        recordsWithDetails.length < dynamicEmploymentMinimum
+      ) {
+        found.employment_records_required = `Add at least ${dynamicEmploymentMinimum} employer record${dynamicEmploymentMinimum === 1 ? '' : 's'}.`;
+      }
+      if (!isFresher) {
+        visibleDynamicEmploymentRecords.forEach((record) => {
+          dynamicEmploymentSections.forEach((dynamicSection) => {
+            dynamicSection.fields
+              .filter(
+                (field) =>
+                  field.enabled !== false &&
+                  field.required &&
+                  (currentEmploymentEnabled ||
+                    !CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)) &&
+                  (!field.visibleWhen ||
+                    record[field.visibleWhen.field] === field.visibleWhen.equals),
+              )
+              .forEach((field) => {
+                const value = record[field.key];
+                const hasValue =
+                  field.type === 'checkbox'
+                    ? value === true
+                    : typeof value === 'string'
+                      ? value.trim().length > 0
+                      : value !== null && value !== undefined;
+                if (!automatic && !hasValue) {
+                  found[`employment_${record.id}_${field.key}`] =
+                    `${field.label} is required.`;
+                }
+              });
+          });
+        });
+      }
+    } else if (section === 'employment') {
+      if (pastEmploymentEnabled && pastEmployments.length > maxPastEmploymentRecords) {
         found.past_employment_limit = `Remove past employer records so no more than ${maxPastEmploymentRecords} remain.`;
       }
-      if (form.isFresher !== 'true') {
+      if (pastEmploymentEnabled && !isFresher) {
         pastEmployments.forEach((record, index) => {
           const recordStarted = hasPastEmploymentDetails(record);
           pastEmploymentFields.forEach((field) => {
             const value = record[field.key as keyof PastEmploymentForm].trim();
-            const isRequired = field.required && recordStarted;
+            const isRequired =
+              !automatic &&
+              ((field.required && recordStarted) ||
+                (field.key === 'employerName' && index < minPastEmploymentRecords));
             const problem =
               !value && isRequired
                 ? `${field.label} is required.`
@@ -2282,10 +3036,77 @@ export default function CandidatePortalPage() {
         });
       }
     }
+    if (section === 'policeVerification' && usesDynamicPoliceForm) {
+      const recordsWithDetails = dynamicPoliceRecords.filter(
+        (record) =>
+          dynamicPoliceRecordHasDetails(record) ||
+          dynamicPoliceDocuments.some((document) => document.documentNumber === record.id),
+      );
+      if (
+        !automatic &&
+        recordsWithDetails.length < dynamicPoliceMinimum
+      ) {
+        found.police_records_required =
+          `Add at least ${dynamicPoliceMinimum} police verification record${dynamicPoliceMinimum === 1 ? '' : 's'}.`;
+      }
+      if (recordsWithDetails.length > dynamicPoliceMaximum) {
+        found.police_record_limit =
+          `Remove records so no more than ${dynamicPoliceMaximum} police verification addresses remain.`;
+      }
+      dynamicPoliceRecords.forEach((record, recordIndex) => {
+        const hasDetails =
+          dynamicPoliceRecordHasDetails(record) ||
+          dynamicPoliceDocuments.some((document) => document.documentNumber === record.id);
+        if (automatic || (!hasDetails && recordIndex >= dynamicPoliceMinimum)) return;
+        dynamicPoliceSections.forEach((dynamicSection) => {
+          dynamicSection.fields
+            .filter(
+              (field) =>
+                field.enabled !== false &&
+                field.required &&
+                (!field.visibleWhen ||
+                  record[field.visibleWhen.field] === field.visibleWhen.equals),
+            )
+            .forEach((field) => {
+              const value = record[field.key];
+              const hasValue =
+                field.type === 'gps'
+                  ? hasGpsCoordinates(value)
+                  : field.type === 'checkbox'
+                    ? value === true
+                    : typeof value === 'string'
+                      ? value.trim().length > 0
+                      : value !== null && value !== undefined;
+              if (!hasValue) {
+                found[`police_${record.id}_${field.key}`] = `${field.label} is required.`;
+              }
+            });
+        });
+        const from = record.duration_from;
+        const to = record.duration_to;
+        if (
+          typeof from === 'string' &&
+          typeof to === 'string' &&
+          from &&
+          to &&
+          to < from
+        ) {
+          found[`police_${record.id}_duration`] =
+            'Duration end date must be on or after the start date.';
+        }
+      });
+    }
     if (
       section === 'education' &&
+      !automatic &&
       educationRecords.length === 0 &&
-      educationRecordFields.some((field) => field.required)
+      (usesDynamicEducationForm
+        ? dynamicEducationSections.some((dynamicSection) =>
+            dynamicSection.fields.some(
+              (field) => field.enabled !== false && field.required,
+            ),
+          )
+        : educationRecordFields.some((field) => field.required))
     ) {
       found.education_required =
         'Add at least one education record to complete the required education fields.';
@@ -2296,9 +3117,17 @@ export default function CandidatePortalPage() {
       Object.keys(previous)
         .filter((key) => key.startsWith('education_'))
         .forEach((key) => delete next[key]);
+      Object.keys(previous)
+        .filter((key) => key.startsWith('address_'))
+        .forEach((key) => delete next[key]);
       if (section === 'employment') {
         Object.keys(previous)
-          .filter((key) => key.startsWith('past_'))
+          .filter((key) => key.startsWith('past_') || key.startsWith('employment_'))
+          .forEach((key) => delete next[key]);
+      }
+      if (section === 'policeVerification') {
+        Object.keys(previous)
+          .filter((key) => key.startsWith('police_'))
           .forEach((key) => delete next[key]);
       }
       return { ...next, ...found };
@@ -2309,7 +3138,10 @@ export default function CandidatePortalPage() {
         setError('Please correct the highlighted fields.');
         const firstError = Object.keys(found)[0];
         setActiveTab(
-          section === 'education' || firstError.startsWith('past_')
+          section === 'education' ||
+          section === 'policeVerification' ||
+          firstError.startsWith('past_') ||
+          firstError.startsWith('employment_')
             ? section
             : (SECTION_OF_KEY[firstError] ?? section),
         );
@@ -2339,34 +3171,112 @@ export default function CandidatePortalPage() {
     if (section === 'address') {
       saved.addressVerificationLocations = getAddressVerificationLocations().join(',');
       payload.addressVerificationLocations = getAddressVerificationLocations();
+      payload.addressDetails = addressDetails;
+      saved.currentAddress = String(addressDetails.current_address_line ?? '');
+      saved.permanentAddress =
+        addressDetails.permanent_same_as_current === 'Yes'
+          ? String(addressDetails.current_address_line ?? '')
+          : String(addressDetails.permanent_address_line ?? '');
     }
     if (section === 'education') {
-      const records = educationRecords.filter(
-        (record) =>
-          Object.values(record).some((value) => value !== record.id && value.trim()) ||
-          educationDocuments.some((document) => document.documentNumber === record.id),
-      );
+      const educationRecordHasValue = (record: EducationRecord) =>
+        Object.entries(record).some(
+          ([key, value]) =>
+            key !== 'id' &&
+            (typeof value === 'string'
+              ? value.trim().length > 0
+              : value !== null && value !== undefined && value !== false),
+        );
+      const records = educationRecords
+        .filter(
+          (record) =>
+            educationRecordHasValue(record) ||
+            educationDocuments.some((document) => document.documentNumber === record.id) ||
+            dynamicEducationDocuments.some((document) => document.documentNumber === record.id),
+        )
+        .map((record) =>
+          usesDynamicEducationForm
+            ? {
+                id: record.id,
+                ...Object.fromEntries(
+                  dynamicEducationSections
+                    .flatMap((dynamicSection) => dynamicSection.fields)
+                    .filter((field) => field.enabled !== false)
+                    .map((field) => [field.key, record[field.key] ?? '']),
+                ),
+              }
+            : record,
+        );
       const first = records[0];
+      const educationValue = (key: string) => {
+        const aliases: Record<string, string[]> = {
+          qualification: ['qualification', 'education_level'],
+          courseName: ['courseName', 'course_name', 'degree_name'],
+          institutionName: ['institutionName', 'institution_name', 'school_name'],
+          universityName: ['universityName', 'university_name', 'board_name'],
+          yearOfPassing: ['yearOfPassing', 'year_of_passing', 'completion_year'],
+          gradeOrPercentage: ['gradeOrPercentage', 'grade_or_percentage', 'percentage', 'cgpa'],
+        };
+        const keys = aliases[key] ?? [key];
+        const dynamicKey = dynamicEducationSections
+          .flatMap((dynamicSection) => dynamicSection.fields)
+          .find((field) => keys.includes(field.key))?.key;
+        const value = usesDynamicEducationForm
+          ? (first as Record<string, unknown> | undefined)?.[dynamicKey ?? '']
+          : (first as Record<string, unknown> | undefined)?.[key];
+        return typeof value === 'string' ? value : '';
+      };
       payload.educationHistory = records;
-      payload.highestQualification = first?.qualification || '';
-      payload.courseName = first?.courseName || '';
-      payload.institutionName = first?.institutionName || '';
-      payload.universityName = first?.universityName || '';
-      payload.yearOfPassing = first?.yearOfPassing || '';
-      payload.gradeOrPercentage = first?.gradeOrPercentage || '';
-      saved.highestQualification = first?.qualification || '';
-      saved.courseName = first?.courseName || '';
-      saved.institutionName = first?.institutionName || '';
-      saved.universityName = first?.universityName || '';
-      saved.yearOfPassing = first?.yearOfPassing || '';
-      saved.gradeOrPercentage = first?.gradeOrPercentage || '';
+      payload.highestQualification = educationValue('qualification');
+      payload.courseName = educationValue('courseName');
+      payload.institutionName = educationValue('institutionName');
+      payload.universityName = educationValue('universityName');
+      payload.yearOfPassing = educationValue('yearOfPassing');
+      payload.gradeOrPercentage = educationValue('gradeOrPercentage');
+      saved.highestQualification = educationValue('qualification');
+      saved.courseName = educationValue('courseName');
+      saved.institutionName = educationValue('institutionName');
+      saved.universityName = educationValue('universityName');
+      saved.yearOfPassing = educationValue('yearOfPassing');
+      saved.gradeOrPercentage = educationValue('gradeOrPercentage');
+    }
+    if (section === 'policeVerification' && usesDynamicPoliceForm) {
+      payload.policeVerificationHistory = policeHistoryPayload();
     }
     if (section === 'employment') {
-      saved.isFresher = form.isFresher === 'true' ? 'true' : 'false';
+      saved.isFresher = isFresher ? 'true' : 'false';
+      if (usesDynamicEmploymentForm) {
+        const records = isFresher
+          ? [
+              {
+                id: CURRENT_EMPLOYMENT_RECORD_ID,
+                isCurrent: true,
+                isFresher: true,
+              },
+            ]
+          : dynamicEmploymentRecords
+              .map((record, index) => ({ record, index }))
+              .filter(({ record, index }) => {
+                const isCurrent = dynamicEmploymentRecordIsCurrent(record, index);
+                if (isCurrent ? !currentEmploymentEnabled : !pastEmploymentEnabled) return false;
+                return (
+                  dynamicEmploymentRecordHasDetails(record) ||
+                  dynamicEmploymentDocuments.some(
+                    (document) => document.documentNumber === record.id,
+                  )
+                );
+              })
+              .map(({ record, index }) => ({
+                ...record,
+                isCurrent: dynamicEmploymentRecordIsCurrent(record, index),
+                isFresher: false,
+              }));
+        payload.employmentHistory = records;
+      } else {
       const currentEmployer = {
         id: CURRENT_EMPLOYMENT_RECORD_ID,
         isCurrent: true,
-        isFresher: form.isFresher === 'true',
+        isFresher,
         employerName: form.currentEmployer?.trim() || null,
         employeeId: form.employeeId?.trim() || null,
         designation: form.employeeDesignation?.trim() || null,
@@ -2380,266 +3290,213 @@ export default function CandidatePortalPage() {
         employerHrEmail: form.employerHrEmail?.trim().toLowerCase() || null,
       };
 
-      const pastRecords = pastEmployments
+      const pastRecords = pastEmploymentEnabled && !isFresher
+        ? pastEmployments
         .filter(
           (record) =>
             hasPastEmploymentDetails(record) ||
             employmentDocuments.some((document) => document.documentNumber === record.id),
         )
-        .map((record) => ({ ...record, isCurrent: false }));
+        .map((record) => ({ ...record, isCurrent: false }))
+        : [];
       payload.employmentHistory = [currentEmployer, ...pastRecords];
+      }
     }
     return run(async () => {
       await api.patch(`/candidate-portal/${token}/profile`, payload);
+      if (section === 'employment' && usesDynamicEmploymentForm) {
+        const savedRecords = Array.isArray(payload.employmentHistory)
+          ? payload.employmentHistory
+          : [];
+        setSavedDynamicEmploymentIds(
+          savedRecords.flatMap((record) =>
+            record && typeof record === 'object' && typeof record.id === 'string'
+              ? [record.id]
+              : [],
+          ),
+        );
+      }
       setBaseline((previous) => ({ ...previous, ...saved }));
       setForm((previous) => {
         const next = { ...previous };
         Object.entries(saved).forEach(([key, value]) => {
           if ((previous[key] ?? '') === (form[key] ?? '')) next[key] = value;
         });
+        if (section === 'address') {
+          setAddressDetailsBaseline(addressDetails);
+          setForm((previous) => ({
+            ...previous,
+            currentAddress: String(addressDetails.current_address_line ?? ''),
+            permanentAddress:
+              addressDetails.permanent_same_as_current === 'Yes'
+                ? String(addressDetails.current_address_line ?? '')
+                : String(addressDetails.permanent_address_line ?? ''),
+          }));
+        }
         return next;
       });
-      if (section === 'employment') setPastEmploymentBaseline(pastEmployments);
+      if (section === 'employment') {
+        if (usesDynamicEmploymentForm) setDynamicEmploymentBaseline(dynamicEmploymentRecords);
+        else setPastEmploymentBaseline(pastEmployments);
+      }
       if (section === 'education') setEducationBaseline(educationRecords);
+      if (section === 'policeVerification' && usesDynamicPoliceForm) {
+        setDynamicPoliceBaseline(dynamicPoliceRecords);
+        setSavedDynamicPoliceIds(
+          Array.isArray(payload.policeVerificationHistory)
+            ? payload.policeVerificationHistory.flatMap((record) =>
+                record && typeof record === 'object' && typeof record.id === 'string'
+                  ? [record.id]
+                  : [],
+              )
+            : [],
+        );
+      }
       setMessage(`${SECTION_LABEL[section]} saved.`);
     });
   };
-  const saveReferenceChecks = async () => {
-    const references = referenceChecks.filter((reference) =>
-      [
-        reference.name,
-        reference.relationship,
-        reference.designation,
-        reference.organization,
-        reference.email,
-        reference.phone,
-        reference.workingPeriodFrom,
-        reference.workingPeriodTo,
-        reference.candidateDesignation,
-        reference.candidateDepartment,
-        reference.linkedInProfile,
-      ].some((value) => value.trim()),
-    );
+  const saveReferenceChecks = async (automatic = false): Promise<boolean> => {
+    const references = referencesWithDetails(referenceChecks);
     if (references.length > 5) {
-      setError('You can add up to 5 professional references.');
-      return;
+      if (!automatic) setError('You can add up to 5 professional references.');
+      return false;
     }
-    for (const reference of references) {
-      const missingRequired = CANDIDATE_REFERENCE_FIELDS.find(
-        ({ key }) =>
-          referenceFieldConfig[key].enabled &&
-          referenceFieldConfig[key].required &&
-          !reference[key].trim(),
-      );
-      if (missingRequired) {
-        setError(
-          `Complete the required reference field: ${referenceFieldConfig[missingRequired.key].label}.`,
+    if (!automatic && usesDynamicReferenceForm) {
+      for (const reference of references) {
+        const missingRequired = dynamicReferenceSections
+          .flatMap((section) => section.fields)
+          .find((field) => {
+            const value = reference[field.key];
+            const hasValue =
+              field.type === 'checkbox'
+                ? value === true
+                : typeof value === 'string'
+                  ? value.trim().length > 0
+                  : value !== undefined && value !== null;
+            return (
+              field.enabled !== false &&
+              field.required &&
+              (!field.visibleWhen || reference[field.visibleWhen.field] === field.visibleWhen.equals) &&
+              !hasValue
+            );
+          });
+        if (missingRequired) {
+          setError(`Complete the required reference field: ${missingRequired.label}.`);
+          return false;
+        }
+      }
+    } else if (!automatic) {
+      for (const reference of references) {
+        const missingRequired = CANDIDATE_REFERENCE_FIELDS.find(
+          ({ key }) =>
+            referenceFieldConfig[key].enabled &&
+            referenceFieldConfig[key].required &&
+            !reference[key].trim(),
         );
-        return;
-      }
-      if (
-        referenceFieldConfig.email.enabled &&
-        reference.email.trim() &&
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reference.email.trim())
-      ) {
-        setError('Enter a valid professional reference email address.');
-        return;
-      }
-      if (
-        referenceFieldConfig.phone.enabled &&
-        reference.phone.trim() &&
-        !/^[+()\-\s\d]{7,18}$/.test(reference.phone.trim())
-      ) {
-        setError('Enter a valid professional reference phone number.');
-        return;
-      }
-      if (
-        referenceFieldConfig.workingPeriodFrom.enabled &&
-        referenceFieldConfig.workingPeriodTo.enabled &&
-        reference.workingPeriodFrom &&
-        reference.workingPeriodTo &&
-        reference.workingPeriodFrom > reference.workingPeriodTo
-      ) {
-        setError('Working period end must be on or after the start date.');
-        return;
-      }
-      if (referenceFieldConfig.linkedInProfile.enabled && reference.linkedInProfile.trim()) {
-        try {
-          const linkedInUrl = new URL(reference.linkedInProfile.trim());
-          if (
-            linkedInUrl.protocol !== 'https:' ||
-            !['linkedin.com', 'www.linkedin.com'].includes(linkedInUrl.hostname)
-          )
-            throw new Error('Invalid LinkedIn URL');
-        } catch {
-          setError('Enter a valid LinkedIn profile URL beginning with https://www.linkedin.com/.');
-          return;
+        if (missingRequired) {
+          setError(
+            `Complete the required reference field: ${referenceFieldConfig[missingRequired.key].label}.`,
+          );
+          return false;
+        }
+        if (
+          referenceFieldConfig.email.enabled &&
+          reference.email.trim() &&
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reference.email.trim())
+        ) {
+          setError('Enter a valid professional reference email address.');
+          return false;
+        }
+        if (
+          referenceFieldConfig.phone.enabled &&
+          reference.phone.trim() &&
+          !/^[+()\-\s\d]{7,18}$/.test(reference.phone.trim())
+        ) {
+          setError('Enter a valid professional reference phone number.');
+          return false;
+        }
+        if (
+          referenceFieldConfig.workingPeriodFrom.enabled &&
+          referenceFieldConfig.workingPeriodTo.enabled &&
+          reference.workingPeriodFrom &&
+          reference.workingPeriodTo &&
+          reference.workingPeriodFrom > reference.workingPeriodTo
+        ) {
+          setError('Working period end must be on or after the start date.');
+          return false;
+        }
+        if (referenceFieldConfig.linkedInProfile.enabled && reference.linkedInProfile.trim()) {
+          try {
+            const linkedInUrl = new URL(reference.linkedInProfile.trim());
+            if (
+              linkedInUrl.protocol !== 'https:' ||
+              !['linkedin.com', 'www.linkedin.com'].includes(linkedInUrl.hostname)
+            )
+              throw new Error('Invalid LinkedIn URL');
+          } catch {
+            setError(
+              'Enter a valid LinkedIn profile URL beginning with https://www.linkedin.com/.',
+            );
+            return false;
+          }
         }
       }
     }
-    const normalized = references.map((reference) => ({
-      ...reference,
-      name: reference.name.trim(),
-      relationship: reference.relationship.trim(),
-      designation: reference.designation.trim(),
-      organization: reference.organization.trim(),
-      email: reference.email.trim().toLowerCase(),
-      phone: reference.phone.trim(),
-      workingPeriodFrom: reference.workingPeriodFrom,
-      workingPeriodTo: reference.workingPeriodTo,
-      candidateDesignation: reference.candidateDesignation.trim(),
-      candidateDepartment: reference.candidateDepartment.trim(),
-      linkedInProfile: reference.linkedInProfile.trim(),
-    }));
+    const normalized: ReferenceForm[] = references.map((reference) =>
+      usesDynamicReferenceForm
+        ? {
+            ...emptyReference(),
+            id: reference.id,
+            ...Object.fromEntries(
+              dynamicReferenceSections
+                .flatMap((section) => section.fields)
+                .filter((field) => field.enabled !== false)
+                .map((field) => [field.key, reference[field.key] ?? '']),
+            ),
+          }
+        : {
+            ...reference,
+            name: String(reference.name ?? '').trim(),
+            relationship: String(reference.relationship ?? '').trim(),
+            designation: String(reference.designation ?? '').trim(),
+            organization: String(reference.organization ?? '').trim(),
+            email: String(reference.email ?? '').trim().toLowerCase(),
+            phone: String(reference.phone ?? '').trim(),
+            workingPeriodFrom: String(reference.workingPeriodFrom ?? ''),
+            workingPeriodTo: String(reference.workingPeriodTo ?? ''),
+            candidateDesignation: String(reference.candidateDesignation ?? '').trim(),
+            candidateDepartment: String(reference.candidateDepartment ?? '').trim(),
+            linkedInProfile: String(reference.linkedInProfile ?? '').trim(),
+          },
+    );
+    const referencesToSave = usesDynamicReferenceForm
+      ? normalized.map((reference) => ({
+          id: reference.id,
+          ...Object.fromEntries(
+            dynamicReferenceSections
+              .flatMap((section) => section.fields)
+              .filter((field) => field.enabled !== false)
+              .map((field) => [field.key, reference[field.key] ?? '']),
+          ),
+        }))
+      : normalized;
     const saved = await run(async () => {
-      await api.patch(`/candidate-portal/${token}/profile`, { referenceChecks: normalized });
+      await api.patch(`/candidate-portal/${token}/profile`, {
+        referenceChecks: referencesToSave,
+        ...(automatic ? { allowPartialReferenceChecks: true } : {}),
+      });
     });
     if (saved) {
-      setReferenceChecks(normalized);
+      if (!automatic) setReferenceChecks(normalized);
       setReferenceBaseline(normalized);
-      setMessage('Professional references saved.');
+      setMessage(automatic ? 'Changes saved automatically.' : 'Professional references saved.');
     }
+    return saved;
   };
   useEffect(() => {
     saveSectionRef.current = saveSection;
+    saveReferenceChecksRef.current = saveReferenceChecks;
   });
-
-  const saveAndPreview = async () => {
-    const enabledSections = SECTIONS.filter(
-      (section) =>
-        (section !== 'family' || candidateFormConfig.sections.family.enabled) &&
-        (section !== 'education' || candidateFormConfig.sections.education.enabled) &&
-        (section !== 'employment' || candidateFormConfig.sections.employment.enabled),
-    );
-    const fields = enabledSections.flatMap((section) => effectiveSectionFields[section]);
-    const found: Record<string, string> = validateFields(form, fields);
-    if (candidateFormConfig.sections.education.enabled) {
-      if (educationRecords.length === 0 && educationRecordFields.some((field) => field.required)) {
-        found.education_required =
-          'Add at least one education record to complete the required education fields.';
-      }
-      educationRecords.forEach((record) => {
-        educationRecordFields.forEach((field) => {
-          const value = record[field.key as keyof EducationRecord].trim();
-          const problem =
-            !value && field.required
-              ? `${field.label} is required.`
-              : value
-                ? field.validate?.(value)
-                : null;
-          if (problem) found[`education_${record.id}_${field.key}`] = problem;
-        });
-      });
-    }
-    if (candidateFormConfig.sections.employment.enabled) {
-      if (pastEmployments.length > maxPastEmploymentRecords) {
-        found.past_employment_limit = `Remove past employer records so no more than ${maxPastEmploymentRecords} remain.`;
-      }
-      if (form.isFresher !== 'true') {
-        const hasPastEmployer = pastEmployments.some((record) => record.employerName.trim() !== '');
-        if (!hasPastEmployer) {
-          found.past_0_employerName = 'Add at least one past employer, or select “I am a fresher”.';
-        }
-        pastEmployments.forEach((record, index) => {
-          const recordStarted = hasPastEmploymentDetails(record);
-          pastEmploymentFields.forEach((field) => {
-            const value = record[field.key as keyof PastEmploymentForm].trim();
-            const isRequired = field.required && recordStarted;
-            const problem =
-              !value && isRequired
-                ? `${field.label} is required.`
-                : value
-                  ? field.validate?.(value)
-                  : null;
-            if (problem) found[`past_${index}_${field.key}`] = problem;
-          });
-        });
-      }
-    }
-    setFieldErrors(found);
-    if (Object.keys(found).length) {
-      setError('Please correct the highlighted fields before reviewing your submission.');
-      const firstKey = Object.keys(found)[0];
-      if (firstKey.startsWith('education_')) setActiveTab('education');
-      else if (firstKey.startsWith('past_')) setActiveTab('employment');
-      else setActiveTab(SECTION_OF_KEY[firstKey] ?? 'details');
-      return;
-    }
-
-    if (anyDirty) {
-      const payload: Record<string, unknown> = {};
-      fields
-        .filter((field) => !field.readOnly)
-        .forEach((field) => {
-          const raw = (form[field.key] ?? '').trim();
-          const value = field.normalize ? field.normalize(raw) : raw;
-          payload[field.key] =
-            field.key === 'childrenCount' ? (value === '' ? null : Number(value)) : value;
-        });
-      if (candidateFormConfig.sections.family.enabled && form.maritalStatus !== 'MARRIED')
-        payload.spouseName = '';
-      if (candidateFormConfig.sections.address.enabled) {
-        payload.addressVerificationLocations = getAddressVerificationLocations();
-      }
-      if (candidateFormConfig.sections.education.enabled) {
-        const records = educationRecords.filter(
-          (record) =>
-            Object.values(record).some((value) => value !== record.id && value.trim()) ||
-            educationDocuments.some((document) => document.documentNumber === record.id),
-        );
-        const first = records[0];
-        payload.educationHistory = records;
-        payload.highestQualification = first?.qualification || '';
-        payload.courseName = first?.courseName || '';
-        payload.institutionName = first?.institutionName || '';
-        payload.universityName = first?.universityName || '';
-        payload.yearOfPassing = first?.yearOfPassing || '';
-        payload.gradeOrPercentage = first?.gradeOrPercentage || '';
-      }
-      if (candidateFormConfig.sections.employment.enabled) {
-        payload.employmentHistory = [
-          {
-            id: CURRENT_EMPLOYMENT_RECORD_ID,
-            isCurrent: true,
-            isFresher: form.isFresher === 'true',
-            employerName: form.currentEmployer?.trim() || null,
-            employeeId: form.employeeId?.trim() || null,
-            designation: form.employeeDesignation?.trim() || null,
-            department: form.employeeDepartment?.trim() || null,
-            employmentType: form.employmentType?.trim() || null,
-            startDate: form.joiningDate?.trim() || null,
-            endDate: null,
-            workLocation: form.workLocation?.trim() || null,
-            employerHrName: form.employerHrName?.trim() || null,
-            employerHrPhone: form.employerHrPhone?.trim() || null,
-            employerHrEmail: form.employerHrEmail?.trim().toLowerCase() || null,
-          },
-          ...pastEmployments
-            .filter(
-              (record) =>
-                hasPastEmploymentDetails(record) ||
-                employmentDocuments.some((document) => document.documentNumber === record.id),
-            )
-            .map((record) => ({ ...record, isCurrent: false })),
-        ];
-      }
-      const saved = { ...form };
-      if (candidateFormConfig.sections.family.enabled && form.maritalStatus !== 'MARRIED')
-        saved.spouseName = '';
-      saved.addressVerificationLocations = getAddressVerificationLocations().join(',');
-      const success = await run(async () => {
-        await api.patch(`/candidate-portal/${token}/profile`, payload);
-        setBaseline(saved);
-        setForm(saved);
-        setEducationBaseline(educationRecords);
-        setPastEmploymentBaseline(pastEmployments);
-      });
-      if (!success) return;
-    }
-    setConsent(false);
-    setActiveTab('consent');
-    setMessage('Your details are saved. Review the preview below before submitting consent.');
-  };
 
   const giveConsent = async () => {
     if (!progress.consentReady) {
@@ -2659,9 +3516,16 @@ export default function CandidatePortalPage() {
         );
       return;
     }
+    if (
+      candidateFormConfig.sections.reference.enabled &&
+      !(await saveReferenceChecks(false))
+    ) {
+      setActiveTab('reference');
+      return;
+    }
     await run(async () => {
       if (anyDirty)
-        throw new Error('Save your changes and review the preview before submitting consent.');
+        throw new Error('Wait for your changes to save automatically before submitting consent.');
       await api.post(`/candidate-portal/${token}/consent`, {
         consentGiven: true,
         consentVersion: '1.1',
@@ -2675,6 +3539,547 @@ export default function CandidatePortalPage() {
     setError('');
     setMessage(`${count} ${count === 1 ? 'file' : 'files'} uploaded for review.`);
     return refreshPortal();
+  };
+
+  const uploadReferenceDocuments = async (
+    sectionId: string,
+    document: CandidateDynamicDocument,
+    files: File[],
+  ) => {
+    const requirementCode = referenceRequirementCode(sectionId, document.code);
+    const allowedExtensions = new Set(
+      document.acceptedTypes.flatMap((type) =>
+        type === 'JPG' ? ['.jpg', '.jpeg'] : [`.${type.toLowerCase()}`],
+      ),
+    );
+    const maxBytes = (document.maxFileSizeMb ?? 10) * 1024 * 1024;
+    const validationErrors: string[] = [];
+    const acceptedFiles = files.filter((file) => {
+      const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+      if (!allowedExtensions.has(extension)) {
+        validationErrors.push(`${file.name} is not an accepted file type for ${document.label}.`);
+        return false;
+      }
+      if (file.size > maxBytes) {
+        validationErrors.push(
+          `${file.name} exceeds the ${document.maxFileSizeMb ?? 10} MB limit.`,
+        );
+        return false;
+      }
+      return true;
+    });
+    if (acceptedFiles.length === 0) {
+      if (validationErrors.length > 0) setError(validationErrors.join(' '));
+      return;
+    }
+    setUploadingReferenceCode(requirementCode);
+    setError(validationErrors.join(' '));
+    setMessage('');
+    let uploadedCount = 0;
+    try {
+      for (const file of acceptedFiles) {
+        const body = new FormData();
+        body.append('file', file);
+        body.append('documentType', 'OTHER');
+        body.append('documentRequirementCode', requirementCode);
+        await api.post(`/candidate-portal/${token}/documents`, body);
+        uploadedCount += 1;
+      }
+      await fetchPortal(false);
+      setMessage(
+        `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} uploaded for ${document.label}.`,
+      );
+    } catch (requestError: unknown) {
+      setError(requestMessage(requestError, `Could not upload ${document.label}. Please try again.`));
+    } finally {
+      setUploadingReferenceCode(null);
+    }
+  };
+
+  const uploadEducationDocuments = async (
+    sectionId: string,
+    document: CandidateDynamicDocument,
+    recordId: string,
+    files: File[],
+  ) => {
+    const requirementCode = educationRequirementCode(sectionId, document.code);
+    const allowedExtensions = new Set(
+      document.acceptedTypes.flatMap((type) =>
+        type === 'JPG' ? ['.jpg', '.jpeg'] : [`.${type.toLowerCase()}`],
+      ),
+    );
+    const maxBytes = (document.maxFileSizeMb ?? 10) * 1024 * 1024;
+    const validationErrors: string[] = [];
+    const acceptedFiles = files.filter((file) => {
+      const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+      if (!allowedExtensions.has(extension)) {
+        validationErrors.push(`${file.name} is not an accepted file type for ${document.label}.`);
+        return false;
+      }
+      if (file.size > maxBytes) {
+        validationErrors.push(
+          `${file.name} exceeds the ${document.maxFileSizeMb ?? 10} MB limit.`,
+        );
+        return false;
+      }
+      return true;
+    });
+    if (acceptedFiles.length === 0) {
+      if (validationErrors.length > 0) setError(validationErrors.join(' '));
+      return;
+    }
+    const record = educationRecords.find((item) => item.id === recordId);
+    const recordHasDetails = record
+      ? Object.entries(record).some(
+          ([key, value]) =>
+            key !== 'id' &&
+            (typeof value === 'string'
+              ? value.trim().length > 0
+              : value !== null && value !== undefined && value !== false),
+        )
+      : false;
+    if (
+      recordHasDetails &&
+      dirtyBySection.education &&
+      !(await saveSection('education', true))
+    ) {
+      return;
+    }
+    setUploadingEducationCode(requirementCode);
+    setError(validationErrors.join(' '));
+    setMessage('');
+    let uploadedCount = 0;
+    try {
+      for (const file of acceptedFiles) {
+        const body = new FormData();
+        body.append('file', file);
+        body.append('documentType', 'OTHER');
+        body.append('documentNumber', recordId);
+        body.append('documentRequirementCode', requirementCode);
+        await api.post(`/candidate-portal/${token}/documents`, body);
+        uploadedCount += 1;
+      }
+      await fetchPortal(false);
+      setMessage(
+        `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} uploaded for ${document.label}.`,
+      );
+    } catch (requestError: unknown) {
+      setError(requestMessage(requestError, `Could not upload ${document.label}. Please try again.`));
+    } finally {
+      setUploadingEducationCode(null);
+    }
+  };
+
+  const uploadEmploymentDocuments = async (
+    sectionId: string,
+    document: CandidateDynamicDocument,
+    recordId: string,
+    files: File[],
+  ) => {
+    const requirementCode = employmentRequirementCode(sectionId, document.code);
+    const allowedExtensions = new Set(
+      document.acceptedTypes.flatMap((type) =>
+        type === 'JPG' ? ['.jpg', '.jpeg'] : [`.${type.toLowerCase()}`],
+      ),
+    );
+    const maxBytes = (document.maxFileSizeMb ?? 10) * 1024 * 1024;
+    const validationErrors: string[] = [];
+    const acceptedFiles = files.filter((file) => {
+      const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+      if (!allowedExtensions.has(extension)) {
+        validationErrors.push(`${file.name} is not an accepted file type for ${document.label}.`);
+        return false;
+      }
+      if (file.size > maxBytes) {
+        validationErrors.push(
+          `${file.name} exceeds the ${document.maxFileSizeMb ?? 10} MB limit.`,
+        );
+        return false;
+      }
+      return true;
+    });
+    if (acceptedFiles.length === 0) {
+      if (validationErrors.length > 0) setError(validationErrors.join(' '));
+      return;
+    }
+    const record = dynamicEmploymentRecords.find((item) => item.id === recordId);
+    if (!record || !dynamicEmploymentRecordHasDetails(record)) {
+      setError('Enter employer details before uploading a document for this record.');
+      return;
+    }
+    if (
+      !savedDynamicEmploymentIds.includes(recordId) ||
+      dirtyBySection.employment
+    ) {
+      const saved = await saveSection('employment', true);
+      if (!saved) return;
+    }
+    setUploadingEmploymentCode(requirementCode);
+    setError(validationErrors.join(' '));
+    setMessage('');
+    let uploadedCount = 0;
+    try {
+      for (const file of acceptedFiles) {
+        const body = new FormData();
+        body.append('file', file);
+        body.append('documentType', 'OTHER');
+        body.append('documentNumber', recordId);
+        body.append('documentRequirementCode', requirementCode);
+        await api.post(`/candidate-portal/${token}/documents`, body);
+        uploadedCount += 1;
+      }
+      await fetchPortal(false);
+      setMessage(
+        `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} uploaded for ${document.label}.`,
+      );
+    } catch (requestError: unknown) {
+      setError(requestMessage(requestError, `Could not upload ${document.label}. Please try again.`));
+    } finally {
+      setUploadingEmploymentCode(null);
+    }
+  };
+
+  const updateDynamicEmploymentField = (
+    recordId: string,
+    field: CandidateDynamicField,
+    value: unknown,
+  ) => {
+    setDynamicEmploymentRecords((previous) =>
+      previous.map((record) => {
+        if (record.id === recordId) {
+          return {
+            ...record,
+            [field.key]: value,
+            ...(CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)
+              ? { isCurrent: value === 'Yes' || value === true }
+              : {}),
+          };
+        }
+        if (
+          CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key) &&
+          (value === 'Yes' || value === true)
+        ) {
+          return { ...record, [field.key]: 'No', isCurrent: false };
+        }
+        return record;
+      }),
+    );
+    setFieldErrors((previous) => {
+      const key = `employment_${recordId}_${field.key}`;
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const renderDynamicEmploymentField = (
+    record: DynamicEmploymentRecord,
+    field: CandidateDynamicField,
+  ) => {
+    if (
+      field.enabled === false ||
+      (!currentEmploymentEnabled && CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)) ||
+      (field.visibleWhen &&
+        record[field.visibleWhen.field] !== field.visibleWhen.equals)
+    ) {
+      return null;
+    }
+    const key = `employment_${record.id}_${field.key}`;
+    const value = record[field.key];
+    if (field.type === 'gps') {
+      return (
+        <div
+          key={key}
+          className="text-sm font-medium text-slate-700 sm:col-span-2"
+        >
+          <span>
+            {field.label}
+            {field.required && <RequiredMark />}
+          </span>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={profileReadOnly}
+              onClick={() => {
+                if (!navigator.geolocation) {
+                  setError('Location access is not available in this browser.');
+                  return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                  (position) => {
+                    updateDynamicEmploymentField(record.id, field, {
+                      latitude: position.coords.latitude,
+                      longitude: position.coords.longitude,
+                      accuracy: position.coords.accuracy,
+                    });
+                    setError('');
+                  },
+                  () => setError('Location permission was not granted.'),
+                  { enableHighAccuracy: true, timeout: 10000 },
+                );
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+            >
+              Capture location
+            </button>
+            {hasGpsCoordinates(value) && (
+              <span className="text-xs text-slate-600">
+                {String((value as Record<string, unknown>).latitude)},{' '}
+                {String((value as Record<string, unknown>).longitude)}
+              </span>
+            )}
+          </div>
+          {fieldErrors[key] && (
+            <p className="mt-1 text-xs text-red-600">{fieldErrors[key]}</p>
+          )}
+        </div>
+      );
+    }
+    if (field.type === 'checkbox') {
+      return (
+        <label key={key} className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={value === true}
+            required={field.required}
+            disabled={profileReadOnly}
+            onChange={(event) => updateDynamicEmploymentField(record.id, field, event.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+          />
+          <span>
+            {field.label}
+            {field.required && <RequiredMark />}
+          </span>
+        </label>
+      );
+    }
+    const options =
+      CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key) && !pastEmploymentEnabled
+        ? (field.options ?? []).filter((option) => option === 'Yes')
+        : field.options;
+    return (
+      <Field
+        key={key}
+        def={{
+          key,
+          label: field.label,
+          required: field.required,
+          placeholder: field.placeholder,
+          options,
+          type:
+            field.type === 'date'
+              ? 'date'
+              : field.type === 'email'
+                ? 'email'
+                : field.type === 'phone'
+                  ? 'tel'
+                  : field.type === 'number'
+                    ? 'number'
+                    : 'text',
+          multiline: field.type === 'textarea',
+          wide: field.type === 'textarea',
+        }}
+        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+        error={fieldErrors[key]}
+        disabled={profileReadOnly}
+        onChange={(nextValue) => updateDynamicEmploymentField(record.id, field, nextValue)}
+      />
+    );
+  };
+
+  const updateDynamicPoliceField = (
+    recordId: string,
+    field: CandidateDynamicField,
+    value: unknown,
+  ) => {
+    setDynamicPoliceRecords((previous) =>
+      previous.map((record) =>
+        record.id === recordId ? { ...record, [field.key]: value } : record,
+      ),
+    );
+    setFieldErrors((previous) => {
+      const key = `police_${recordId}_${field.key}`;
+      if (!previous[key]) return previous;
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const renderDynamicPoliceField = (
+    record: DynamicPoliceRecord,
+    field: CandidateDynamicField,
+  ) => {
+    if (
+      field.enabled === false ||
+      (field.visibleWhen &&
+        record[field.visibleWhen.field] !== field.visibleWhen.equals)
+    ) {
+      return null;
+    }
+    const key = `police_${record.id}_${field.key}`;
+    const value = record[field.key];
+    if (field.type === 'checkbox') {
+      return (
+        <label key={key} className="flex items-start gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={value === true}
+            disabled={profileReadOnly}
+            onChange={(event) =>
+              updateDynamicPoliceField(record.id, field, event.target.checked)
+            }
+            className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+          />
+          <span>
+            {field.label}
+            {field.required && <RequiredMark />}
+          </span>
+        </label>
+      );
+    }
+    if (field.type === 'gps') {
+      return (
+        <div key={key} className="text-sm font-medium text-slate-700 sm:col-span-2">
+          <span>
+            {field.label}
+            {field.required && <RequiredMark />}
+          </span>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={profileReadOnly}
+              onClick={() => {
+                if (!navigator.geolocation) {
+                  setError('Location access is not available in this browser.');
+                  return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                  (position) => {
+                    updateDynamicPoliceField(record.id, field, {
+                      latitude: position.coords.latitude,
+                      longitude: position.coords.longitude,
+                      accuracy: position.coords.accuracy,
+                    });
+                    setError('');
+                  },
+                  () => setError('Location permission was not granted.'),
+                  { enableHighAccuracy: true, timeout: 10000 },
+                );
+              }}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+            >
+              Capture location
+            </button>
+            {hasGpsCoordinates(value) && (
+              <span className="text-xs text-slate-600">
+                {String((value as Record<string, unknown>).latitude)},{' '}
+                {String((value as Record<string, unknown>).longitude)}
+              </span>
+            )}
+          </div>
+          {fieldErrors[key] && (
+            <p className="mt-1 text-xs text-red-600">{fieldErrors[key]}</p>
+          )}
+        </div>
+      );
+    }
+    return (
+      <Field
+        key={key}
+        def={{
+          key,
+          label: field.label,
+          required: field.required,
+          placeholder: field.placeholder,
+          options: field.type === 'select' ? field.options : undefined,
+          type:
+            field.type === 'date'
+              ? 'date'
+              : field.type === 'email'
+                ? 'email'
+                : field.type === 'phone'
+                  ? 'tel'
+                  : field.type === 'number'
+                    ? 'number'
+                    : 'text',
+          multiline: field.type === 'textarea',
+          wide: field.type === 'textarea',
+        }}
+        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+        error={fieldErrors[key]}
+        disabled={profileReadOnly}
+        onChange={(nextValue) =>
+          updateDynamicPoliceField(
+            record.id,
+            field,
+            field.type === 'number' && nextValue !== '' ? Number(nextValue) : nextValue,
+          )
+        }
+      />
+    );
+  };
+
+  const uploadPoliceDocuments = async (
+    sectionId: string,
+    document: CandidateDynamicDocument,
+    recordId: string,
+    files: File[],
+  ) => {
+    const record = dynamicPoliceRecords.find((item) => item.id === recordId);
+    if (!record) {
+      setError('Add a police verification address before uploading files.');
+      return;
+    }
+    const requirementCode = policeRequirementCode(sectionId, document.code);
+    const acceptedFiles = files.filter((file) => {
+      const extension = file.name.split('.').pop()?.toUpperCase() ?? '';
+      const type = extension === 'JPEG' ? 'JPG' : extension;
+      const valid =
+        document.acceptedTypes.includes(type as CandidateDynamicDocument['acceptedTypes'][number]) &&
+        file.size <= (document.maxFileSizeMb ?? 10) * 1024 * 1024;
+      if (!valid) {
+        setError(
+          `${file.name} does not match ${document.label} requirements (${document.acceptedTypes.join(', ')}, max ${document.maxFileSizeMb ?? 10} MB).`,
+        );
+      }
+      return valid;
+    });
+    if (!acceptedFiles.length) return;
+    setUploadingPoliceCode(requirementCode);
+    setError('');
+    setMessage('');
+    let uploadedCount = 0;
+    try {
+      if (!savedDynamicPoliceIds.includes(recordId)) {
+        const policeRecords = policeHistoryPayload(recordId);
+        await api.patch(`/candidate-portal/${token}/profile`, {
+          policeVerificationHistory: policeRecords,
+        });
+        setSavedDynamicPoliceIds(
+          policeRecords.flatMap((item) => (typeof item.id === 'string' ? [item.id] : [])),
+        );
+        setDynamicPoliceBaseline(dynamicPoliceRecords);
+      }
+      for (const file of acceptedFiles) {
+        const body = new FormData();
+        body.append('file', file);
+        body.append('documentType', 'OTHER');
+        body.append('documentNumber', recordId);
+        body.append('documentRequirementCode', requirementCode);
+        await api.post(`/candidate-portal/${token}/documents`, body);
+        uploadedCount += 1;
+      }
+      await fetchPortal(false);
+      setMessage(
+        `${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} uploaded for ${document.label}.`,
+      );
+    } catch (requestError: unknown) {
+      setError(requestMessage(requestError, `Could not upload ${document.label}. Please try again.`));
+    } finally {
+      setUploadingPoliceCode(null);
+    }
   };
 
   const deleteUploadedDocument = async (document: PortalDocument) => {
@@ -2788,19 +4193,15 @@ export default function CandidatePortalPage() {
   if (visibleTabs.some(({ key }) => key === 'identity')) {
     const identityDetails = IDENTITY_ITEMS.filter(
       (item) => identityConfigFor(item.fieldKey)?.enabled !== false,
-    ).flatMap((item) => {
-      const config = identityConfigFor(item.fieldKey);
+    ).map((item) => {
       const field = FIELD_BY_KEY[item.fieldKey];
-      return [
-        `${field.label} number${config?.required ? ' (required)' : ''}`,
-        ...(config?.documentRequired ? [`${field.label} document copy (required)`] : []),
-      ];
+      const config = identityConfigFor(item.fieldKey);
+      return `${field.label} number${config?.required ? ' (required)' : ''}${config?.documentRequired ? ' and document copy (required)' : ''}`;
     });
     overviewInstructions.push({
       tab: 'identity',
-      title: 'Identity information',
-      description:
-        'Enter the ID numbers enabled for your client. Upload copies marked as required.',
+      title: 'Identity',
+      description: 'Enter the enabled ID numbers and attach a separate PDF or JPG/JPEG copy for each ID when requested.',
       details: identityDetails,
     });
   }
@@ -2864,46 +4265,76 @@ export default function CandidatePortalPage() {
       tab: 'education',
       title: 'Education history',
       description:
-        'Add each qualification as a separate record and attach its matching certificate or marksheet. Include any client-provided education form.',
+        usesDynamicEducationForm
+          ? 'Complete the education details and uploads configured by this client.'
+          : 'Add each education record separately and attach its matching certificate or marksheet. Include any client-provided education form.',
       details: [
-        ...educationRecordFields.map(
+        ...educationSummaryFields.map(
           (field) => `${field.label}${field.required ? ' (required)' : ''}`,
         ),
-        ...candidateFormConfig.educationDocuments
-          .filter((document) => document.enabled)
-          .map(
-            (document) =>
-              `Separate certificate or marksheet for each record${document.required ? ' (required)' : ''}`,
-          ),
+        ...(usesDynamicEducationForm
+          ? dynamicEducationSections.flatMap((section) =>
+              (section.documents ?? [])
+                .filter((document) => document.enabled !== false)
+                .map(
+                  (document) =>
+                    `${document.label}${document.required ? ' (required)' : ''}`,
+                ),
+            )
+          : candidateFormConfig.educationDocuments
+              .filter((document) => document.enabled)
+              .map(
+                (document) =>
+                  `Separate certificate or marksheet for each record${document.required ? ' (required)' : ''}`,
+              )),
       ],
     });
   }
   if (visibleTabs.some(({ key }) => key === 'employment')) {
     const enabledEmploymentDocuments = candidateFormConfig.employmentDocuments.filter(
-      (document) => document.enabled,
+      (document) =>
+        document.enabled &&
+        !isFresher &&
+        (candidateFormConfig.currentEmploymentEnabled || pastEmploymentEnabled),
     );
-    const isFresher = form.isFresher === 'true';
     overviewInstructions.push({
       tab: 'employment',
       title: 'Employment history',
       description: isFresher
-        ? 'You indicated that you are a fresher. Past employment details and required employment documents are not needed.'
-        : `Enter your current employer first, then add up to ${maxPastEmploymentRecords} past employers from most recent to oldest.`,
-      details: isFresher
-        ? effectiveSectionFields.employment.map((field) => field.label)
+        ? 'You indicated that you are a fresher. Employer details and employer-specific documents are hidden.'
+        : candidateFormConfig.currentEmploymentEnabled || pastEmploymentEnabled
+          ? [
+              candidateFormConfig.currentEmploymentEnabled ? 'Enter your current employer.' : '',
+              pastEmploymentEnabled
+                ? `Add at least ${minPastEmploymentRecords} and up to ${maxPastEmploymentRecords} past employers, from most recent to oldest.`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : 'No employer details or employer-specific uploads are requested.',
+      details:
+        isFresher ||
+        (!candidateFormConfig.currentEmploymentEnabled && !pastEmploymentEnabled)
+        ? ['No employer details or employer-specific uploads are requested.']
         : [
-            ...effectiveSectionFields.employment.map(
-              (field) => `${field.label}${field.required ? ' (required)' : ''}`,
-            ),
-            'At least one past employer name is required unless you select “I am a fresher”',
-            'Employer HR contact name and phone number',
+            ...(candidateFormConfig.currentEmploymentEnabled
+              ? effectiveSectionFields.employment.map(
+                  (field) => `${field.label}${field.required ? ' (required)' : ''}`,
+                )
+              : []),
+            ...(pastEmploymentEnabled
+              ? [
+                  `At least ${minPastEmploymentRecords} past employer${minPastEmploymentRecords === 1 ? '' : 's'} required${fresherOptionEnabled ? ' unless you select “I am a fresher”' : ''}`,
+                  'Employer HR contact name and phone number',
+                ]
+              : []),
             ...enabledEmploymentDocuments.map((document) => {
               const label =
                 CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.find((item) => item.type === document.type)
                   ?.label ?? humanize(document.type);
               return `${label}${document.required ? ` (required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers including current' : 'past employers'})` : ' (optional)'}`;
             }),
-            ...(candidateFormConfig.requireEmploymentDocumentPerEmployer
+            ...(candidateFormConfig.requireEmploymentDocumentPerEmployer && !isFresher
               ? [
                   `At least one enabled employment document required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers including current' : 'past employers'}`,
                 ]
@@ -2938,7 +4369,6 @@ export default function CandidatePortalPage() {
     icon: LucideIcon,
     title: string,
     description: string,
-    saveLabel: string,
     extra?: ReactNode,
   ) => (
     <SectionCard icon={icon} title={title} description={description}>
@@ -2956,15 +4386,251 @@ export default function CandidatePortalPage() {
         disabled={profileReadOnly}
         onChange={setField}
       />
-      <SaveBar
-        dirty={dirtyBySection[section]}
-        saving={saving}
-        label={saveLabel}
-        onSave={() => saveSection(section)}
-        readOnly={profileReadOnly}
-      />
     </SectionCard>
   );
+  const renderAddressField = (field: CandidateDynamicField) => {
+    const value = addressDetails[field.key];
+    const textValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+    const errorKey = `address_${field.key}`;
+    if (field.key === 'permanent_same_as_current') {
+      return (
+        <fieldset key={field.key} className="sm:col-span-2">
+          <legend className="text-sm font-medium text-slate-700">
+            {field.label}
+            {field.required && <RequiredMark />}
+          </legend>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {(field.options ?? ['Yes', 'No']).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={textValue === option}
+                disabled={profileReadOnly}
+                onClick={() => setAddressDetail(field.key, option)}
+                className={`rounded-lg border px-3 py-2.5 text-sm font-medium disabled:opacity-60 ${
+                  textValue === option
+                    ? 'border-[var(--accent)] bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-white text-slate-700'
+                }`}
+              >
+                {option === 'Yes' ? 'Yes, use current address' : 'No, enter a different address'}
+              </button>
+            ))}
+          </div>
+          {fieldErrors[errorKey] && (
+            <p className="mt-1 text-xs text-red-600">{fieldErrors[errorKey]}</p>
+          )}
+        </fieldset>
+      );
+    }
+    if (field.type === 'checkbox') {
+      return (
+        <label key={field.key} className="flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={value === true}
+            disabled={profileReadOnly}
+            onChange={(event) => setAddressDetail(field.key, event.target.checked)}
+            className="h-4 w-4 accent-[var(--accent)]"
+          />
+          {field.label}
+          {field.required && <RequiredMark />}
+        </label>
+      );
+    }
+    const inputClass =
+      'mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[var(--accent)] disabled:bg-slate-50 disabled:text-slate-500';
+    const control =
+      field.type === 'textarea' ? (
+        <textarea
+          value={textValue}
+          onChange={(event) => setAddressDetail(field.key, event.target.value)}
+          disabled={profileReadOnly}
+          placeholder={field.placeholder}
+          rows={3}
+          className={inputClass}
+        />
+      ) : field.type === 'select' ? (
+        <select
+          value={textValue}
+          onChange={(event) => setAddressDetail(field.key, event.target.value)}
+          disabled={profileReadOnly}
+          className={inputClass}
+        >
+          <option value="">Select {field.label.toLowerCase()}</option>
+          {(field.key === 'residence_type' ? ['Own', 'Rented'] : (field.options ?? [])).map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          type={
+            field.type === 'date'
+              ? 'date'
+              : field.type === 'email'
+                ? 'email'
+                : field.type === 'phone'
+                  ? 'tel'
+                  : field.type === 'number'
+                    ? 'number'
+                    : 'text'
+          }
+          value={textValue}
+          onChange={(event) => setAddressDetail(field.key, event.target.value)}
+          disabled={profileReadOnly}
+          placeholder={field.placeholder}
+          className={inputClass}
+        />
+      );
+    return (
+      <label key={field.key} className="block text-sm font-medium text-slate-700">
+        {field.label}
+        {field.required && <RequiredMark />}
+        {control}
+        {fieldErrors[errorKey] && (
+          <span className="mt-1 block text-xs text-red-600">{fieldErrors[errorKey]}</span>
+        )}
+      </label>
+    );
+  };
+  const renderAddressLocationUpload = (location: 'current' | 'permanent') => {
+    const isCurrent = location === 'current';
+    const label = isCurrent ? 'Current address' : 'Permanent address';
+    const marker = `${ADDRESS_VERIFICATION_DOCUMENT_PREFIX}${location}`;
+    const proofCode = isCurrent ? 'CURRENT_ADDRESS_PROOF' : 'PERMANENT_ADDRESS_PROOF';
+    const proofRequirement = addressFormDocuments.find((document) => document.code === proofCode);
+    const proofRequired =
+      configuredAddressVerificationLocations.includes(location) ||
+      (isCurrent && requireAnyAddressDocument) ||
+      Boolean(proofRequirement?.required && addressFieldIsVisible(proofRequirement));
+    const residenceType =
+      location === 'current'
+        ? addressDetails.residence_type
+        : addressDetails.permanent_residence_type ??
+          (addressDetails.permanent_same_as_current === 'Yes'
+            ? addressDetails.residence_type
+            : '');
+    const rented = residenceType === 'Rented';
+    const rentalEnabled = addressUploadTypes.includes('RENT_AGREEMENT');
+    const gpsEnabled = addressUploadTypes.includes('GPS_ADDRESS_PHOTO');
+    const documents = addressVerificationDocumentsFor(location);
+    return (
+      <div key={location} className="rounded-xl border border-slate-200 p-4">
+        <h4 className="text-sm font-semibold text-slate-800">{label} documents</h4>
+        <p className="mt-1 text-xs text-slate-500">
+          Upload multiple files if needed. Each file stays linked to this address and can be previewed or deleted below.
+        </p>
+        <div className="mt-4 space-y-4">
+          <div>
+            <p className="mb-2 text-sm font-medium text-slate-700">
+              Address proof
+              {proofRequired && <RequiredMark />}
+            </p>
+            {addressProofTypes.length > 0 ? (
+              <AttachmentUploader
+                variant="inline"
+                token={token}
+                title={`Upload ${label.toLowerCase()} proof`}
+                description="Choose the document type for each PDF or image."
+                types={addressProofTypes}
+                requiredTypes={requiredAddressProofTypes}
+                requireAnyType={proofRequired}
+                documentNumber={marker}
+                documentCategory="ADDRESS"
+                uploadOnSelect
+                beforeUpload={async () =>
+                  !dirtyBySection.address || saveSection('address', true)
+                }
+                onUploaded={afterUpload}
+                readOnly={uploadReadOnly}
+              />
+            ) : (
+              <p className="text-xs text-amber-700">
+                No address-proof document types are enabled for this client.
+              </p>
+            )}
+          </div>
+          {rented && rentalEnabled && (
+            <div>
+              <p className="mb-2 text-sm font-medium text-slate-700">
+                Rental agreement
+                {addressDocumentIsRequired('RENT_AGREEMENT') && <RequiredMark />}
+              </p>
+              <AttachmentUploader
+                variant="inline"
+                token={token}
+                title={`Upload ${label.toLowerCase()} rental agreement`}
+                description="Upload the agreement as a PDF or image."
+                types={['RENT_AGREEMENT']}
+                requiredTypes={addressDocumentIsRequired('RENT_AGREEMENT') ? ['RENT_AGREEMENT'] : []}
+                requireAnyType={addressDocumentIsRequired('RENT_AGREEMENT')}
+                documentNumber={marker}
+                documentCategory="ADDRESS"
+                uploadOnSelect
+                beforeUpload={async () =>
+                  !dirtyBySection.address || saveSection('address', true)
+                }
+                onUploaded={afterUpload}
+                readOnly={uploadReadOnly}
+              />
+            </div>
+          )}
+          {gpsEnabled && (
+            <div>
+              <p className="mb-2 text-sm font-medium text-slate-700">
+                GPS address photo
+                {addressDocumentIsRequired('GPS_ADDRESS_PHOTO') && <RequiredMark />}
+              </p>
+              <AttachmentUploader
+                variant="inline"
+                token={token}
+                title={`Upload ${label.toLowerCase()} GPS photo`}
+                description="Choose a clear JPG or PNG photo."
+                types={['GPS_ADDRESS_PHOTO']}
+                requiredTypes={
+                  addressDocumentIsRequired('GPS_ADDRESS_PHOTO') ? ['GPS_ADDRESS_PHOTO'] : []
+                }
+                requireAnyType={addressDocumentIsRequired('GPS_ADDRESS_PHOTO')}
+                documentNumber={marker}
+                documentCategory="ADDRESS"
+                acceptedMimeTypes={['image/jpeg', 'image/png']}
+                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                acceptedFormatLabel="JPG or PNG"
+                uploadOnSelect
+                beforeUpload={async () =>
+                  !dirtyBySection.address || saveSection('address', true)
+                }
+                onUploaded={afterUpload}
+                readOnly={uploadReadOnly}
+              />
+            </div>
+          )}
+        </div>
+        <div className="mt-4">
+          <DocumentList
+            documents={documents}
+            emptyText={`No files uploaded for the ${label.toLowerCase()} yet.`}
+            onDeleteDocument={deleteUploadedDocument}
+            deletingDocumentId={deletingDocumentId}
+            readOnly={uploadReadOnly}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  if (portal.case?.formConfigSnapshot && Array.isArray(portal.case.formConfigSnapshot.forms)) {
+    return (
+      <DynamicCandidateForm
+        token={token}
+        portal={portal as Parameters<typeof DynamicCandidateForm>[0]['portal']}
+        accent={accent}
+        onRefresh={() => fetchPortal(false)}
+      />
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#f5f7f6] text-slate-900" style={theme}>
@@ -3242,7 +4908,6 @@ export default function CandidatePortalPage() {
               UserRound,
               'Your details',
               'Make sure these match your official documents.',
-              'Save details',
             )}
           </div>
         )}
@@ -3254,7 +4919,6 @@ export default function CandidatePortalPage() {
               Users,
               'Family details',
               'Add parent details, select your marital status, and provide your spouse’s name when married. Select the number of children, including zero.',
-              'Save family details',
             )}
           </div>
         )}
@@ -3267,10 +4931,9 @@ export default function CandidatePortalPage() {
             className="space-y-4"
           >
             <div className="px-1">
-              <h2 className="text-lg font-semibold">ID numbers and documents</h2>
+              <h2 className="text-lg font-semibold">Identity check</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Complete the identity fields required for this client and attach the requested
-                document copies.
+                Enter each requested ID number and upload its matching PDF or JPG/JPEG copy.
               </p>
               <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
                 <Lock size={13} aria-hidden="true" />
@@ -3279,26 +4942,61 @@ export default function CandidatePortalPage() {
             </div>
             {IDENTITY_ITEMS.filter(
               (item) => identityConfigFor(item.fieldKey)?.enabled !== false,
-            ).map((item) => (
-              <IdentityCard
-                key={item.docType}
-                title={item.title}
-                field={FIELD_BY_KEY[item.fieldKey]}
-                value={form[item.fieldKey] ?? ''}
-                error={fieldErrors[item.fieldKey]}
-                documents={portal.documents.filter(
-                  (document) => document.documentType === item.docType,
-                )}
-                token={token}
-                onChange={(value) => setField(item.fieldKey, value)}
-                onUploaded={afterUpload}
-                onDeleteDocument={deleteUploadedDocument}
-                deletingDocumentId={deletingDocumentId}
-                documentRequired={identityConfigFor(item.fieldKey)?.documentRequired}
-                readOnly={profileReadOnly}
-                uploadReadOnly={uploadReadOnly}
-              />
-            ))}
+            ).map((item) => {
+              const identityDocuments = portal.documents.filter(
+                (document) => document.documentType === item.docType,
+              );
+              const identityConfig = identityConfigFor(item.fieldKey);
+              return (
+                <section key={item.docType} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                  <Field
+                    def={FIELD_BY_KEY[item.fieldKey]}
+                    value={form[item.fieldKey] ?? ''}
+                    error={fieldErrors[item.fieldKey]}
+                    disabled={profileReadOnly}
+                    onChange={(value) => setField(item.fieldKey, value)}
+                  />
+                  <div className="mt-4">
+                    <p className="mb-2 text-sm font-medium text-slate-700">
+                      Copy of {item.title}
+                      {identityConfig?.documentRequired && <RequiredMark />}
+                    </p>
+                    <AttachmentUploader
+                      variant="inline"
+                      token={token}
+                      types={[item.docType]}
+                      requiredTypes={identityConfig?.documentRequired ? [item.docType] : []}
+                      documentNumber={form[item.fieldKey] ?? ''}
+                      acceptedMimeTypes={['application/pdf', 'image/jpeg']}
+                      accept="application/pdf,image/jpeg,.pdf,.jpg,.jpeg"
+                      acceptedFormatLabel="PDF or JPG/JPEG"
+                      uploadOnSelect
+                      beforeUpload={async () =>
+                        !dirtyBySection.identity || saveSection('identity', true)
+                      }
+                      onUploaded={afterUpload}
+                      readOnly={uploadReadOnly}
+                    />
+                    <div className="mt-3">
+                      {identityDocuments.length ? (
+                        <DocumentList
+                          documents={identityDocuments}
+                          emptyText=""
+                          hideType
+                          onDeleteDocument={deleteUploadedDocument}
+                          deletingDocumentId={deletingDocumentId}
+                          readOnly={uploadReadOnly}
+                        />
+                      ) : (
+                        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                          No {item.title.toLowerCase()} copy uploaded yet.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              );
+            })}
             {customFormsFor('IDENTITY').map((form) => (
               <CandidateFormTemplateUpload
                 key={form.id}
@@ -3310,17 +5008,6 @@ export default function CandidatePortalPage() {
                 readOnly={uploadReadOnly}
               />
             ))}
-            {supportingDocumentsSection('IDENTITY')}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <SaveBar
-                bare
-                dirty={dirtyBySection.identity}
-                saving={saving}
-                label="Save ID numbers"
-                onSave={() => saveSection('identity')}
-                readOnly={profileReadOnly}
-              />
-            </div>
           </div>
         )}
 
@@ -3331,18 +5018,17 @@ export default function CandidatePortalPage() {
             aria-labelledby="tab-address"
             className="space-y-5"
           >
-            {candidateFormConfig.sections.address.enabled &&
-              sectionPanel(
-                'address',
-                MapPin,
-                'Current and permanent address',
-                'Enter the addresses where you currently live and where you are permanently registered.',
-                'Save addresses',
-                !configuredAddressVerificationLocations.length &&
+            {candidateFormConfig.sections.address.enabled && (
+              <SectionCard
+                icon={MapPin}
+                title="Current and permanent address"
+                description="Enter your current residence details. If your permanent address is different, add it below and upload the requested proofs."
+              >
+                {!configuredAddressVerificationLocations.length &&
                   candidateFormConfig.address.showVerificationLocationSelector &&
                   (candidateFormConfig.address.currentAddressEnabled ||
                     candidateFormConfig.address.permanentAddressEnabled) && (
-                    <fieldset className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <fieldset className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
                       <legend className="px-1 text-sm font-semibold text-slate-800">
                         Which address should be verified?
                       </legend>
@@ -3352,16 +5038,8 @@ export default function CandidatePortalPage() {
                       <div className="flex flex-wrap gap-x-6 gap-y-3">
                         {(
                           [
-                            [
-                              'current',
-                              'Current address',
-                              candidateFormConfig.address.currentAddressEnabled,
-                            ],
-                            [
-                              'permanent',
-                              'Permanent address',
-                              candidateFormConfig.address.permanentAddressEnabled,
-                            ],
+                            ['current', 'Current address', candidateFormConfig.address.currentAddressEnabled],
+                            ['permanent', 'Permanent address', candidateFormConfig.address.permanentAddressEnabled],
                           ] as const
                         )
                           .filter(([, , enabled]) => enabled)
@@ -3375,9 +5053,7 @@ export default function CandidatePortalPage() {
                                 checked={getAddressVerificationLocations().includes(location)}
                                 onChange={(event) => {
                                   const selected = new Set(
-                                    (form.addressVerificationLocations ?? '')
-                                      .split(',')
-                                      .filter(Boolean),
+                                    (form.addressVerificationLocations ?? '').split(',').filter(Boolean),
                                   );
                                   if (event.target.checked) selected.add(location);
                                   else selected.delete(location);
@@ -3394,105 +5070,135 @@ export default function CandidatePortalPage() {
                           ))}
                       </div>
                     </fieldset>
-                  ),
-              )}
-            <SectionCard
-              icon={Camera}
-              title="Address verification documents"
-              description="Upload an accepted address proof such as Aadhaar, and a clear GPS-enabled photo of your current address when requested."
-            >
-              {configuredAddressVerificationLocations.map((location) => {
-                const label = location === 'current' ? 'current address' : 'permanent address';
-                return (
-                  <div key={location} className="mb-5 rounded-xl border border-slate-200 p-4">
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      Address proof for {label}
-                      <RequiredMark />
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Upload at least one enabled document that proves your {label}.
-                    </p>
-                    {addressUploadTypes.length > 0 ? (
-                      <div className="mt-3">
-                        <AttachmentUploader
-                          token={token}
-                          title={`Upload ${label} proof`}
-                          description="Choose the requested document type before adding your PDF or image."
-                          types={addressUploadTypes}
-                          requireAnyType
-                          documentNumber={`${ADDRESS_VERIFICATION_DOCUMENT_PREFIX}${location}`}
-                          documentCategory="ADDRESS"
-                          onUploaded={afterUpload}
-                          readOnly={uploadReadOnly}
-                        />
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-sm text-red-600">
-                        No address document types are enabled. Contact the company administrator.
-                      </p>
-                    )}
-                    <div className="mt-3">
-                      <DocumentList
-                        documents={addressVerificationDocumentsFor(location)}
-                        emptyText={`No ${label} proof uploaded yet.`}
-                        onDeleteDocument={deleteUploadedDocument}
-                        deletingDocumentId={deletingDocumentId}
-                        readOnly={uploadReadOnly}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              {configuredAddressVerificationLocations.length === 0 && (
-                <>
-                  <div className="mb-4 flex flex-wrap gap-2">
-                    {addressUploadTypes.map((type) => {
-                      const label =
-                        CANDIDATE_ADDRESS_DOCUMENT_TYPES.find((item) => item.type === type)
-                          ?.label ?? humanize(type);
-                      return (
-                        <span
-                          key={type}
-                          className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700"
-                        >
-                          {label}
-                          {requiredAddressUploadTypes.includes(type) && <RequiredMark />}
-                        </span>
-                      );
-                    })}
-                  </div>
-                  {addressUploadTypes.length > 0 ? (
-                    <AttachmentUploader
-                      token={token}
-                      title="Upload address documents"
-                      description="Choose the requested document type before adding your PDF or image."
-                      types={addressUploadTypes}
-                      requiredTypes={requiredAddressUploadTypes}
-                      requireAnyType={requireAnyAddressDocument}
-                      documentCategory="ADDRESS"
-                      onUploaded={afterUpload}
-                      readOnly={uploadReadOnly}
-                    />
-                  ) : (
-                    <p className="text-sm text-slate-500">
-                      This client has not requested address verification documents.
-                    </p>
                   )}
-                  <div className="mt-4">
-                    <h3 className="mb-2 text-sm font-semibold text-slate-900">
-                      Uploaded address documents ({genericAddressDocuments.length})
-                    </h3>
-                    <DocumentList
-                      documents={genericAddressDocuments}
-                      emptyText="No unassigned address documents uploaded yet."
-                      onDeleteDocument={deleteUploadedDocument}
-                      deletingDocumentId={deletingDocumentId}
-                      readOnly={uploadReadOnly}
-                    />
-                  </div>
-                </>
-              )}
-            </SectionCard>
+                {addressFormSections.map((section) => {
+                  const currentFields = addressFormFields.filter(
+                    (field) =>
+                      section.fields.includes(field) &&
+                      (field.key.startsWith('current_') || field.key === 'residence_type') &&
+                      addressFieldIsVisible(field),
+                  );
+                  const permanentFields = addressFormFields.filter(
+                    (field) =>
+                      section.fields.includes(field) &&
+                      field.key.startsWith('permanent_') &&
+                      addressFieldIsVisible(field),
+                  );
+                  const otherFields = addressFormFields.filter(
+                    (field) =>
+                      section.fields.includes(field) &&
+                      !field.key.startsWith('current_') &&
+                      field.key !== 'residence_type' &&
+                      !field.key.startsWith('permanent_') &&
+                      addressFieldIsVisible(field),
+                  );
+                  return (
+                    <section key={section.id} className="mb-5 space-y-4">
+                      {section.label && (
+                        <h3 className="text-sm font-semibold text-slate-900">{section.label}</h3>
+                      )}
+                      {currentFields.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 p-4">
+                          <h4 className="mb-3 text-sm font-semibold text-slate-800">Current address</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {currentFields.map(renderAddressField)}
+                          </div>
+                        </div>
+                      )}
+                      {otherFields.length > 0 && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {otherFields.map(renderAddressField)}
+                        </div>
+                      )}
+                      {permanentFields.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 p-4">
+                          <h4 className="mb-3 text-sm font-semibold text-slate-800">Permanent address</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {permanentFields.map(renderAddressField)}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+                {candidateFormConfig.address.currentAddressEnabled &&
+                  renderAddressLocationUpload('current')}
+                {candidateFormConfig.address.permanentAddressEnabled &&
+                  (permanentAddressDetailsVisible ||
+                    configuredAddressVerificationLocations.includes('permanent')) &&
+                  renderAddressLocationUpload('permanent')}
+                {addressFormDocuments
+                  .filter((document) => {
+                    return (
+                      document.required &&
+                      document.code !== 'CURRENT_ADDRESS_PROOF' &&
+                      document.code !== 'PERMANENT_ADDRESS_PROOF' &&
+                      addressFieldIsVisible(document)
+                    );
+                  })
+                  .map((document) => {
+                    const marker = addressFormDocumentNumber(document.code);
+                    const documents = portal.documents.filter(
+                      (item) => item.documentNumber === marker,
+                    );
+                    const types = (document.acceptedTypes ?? []).flatMap((type) =>
+                      type === 'PDF'
+                        ? ['application/pdf']
+                        : type === 'JPG'
+                          ? ['image/jpeg']
+                          : type === 'PNG'
+                            ? ['image/png']
+                            : [],
+                    );
+                    const accept = [
+                      ...(types.includes('application/pdf') ? ['application/pdf', '.pdf'] : []),
+                      ...(types.includes('image/jpeg') ? ['image/jpeg', '.jpg', '.jpeg'] : []),
+                      ...(types.includes('image/png') ? ['image/png', '.png'] : []),
+                    ].join(',');
+                    return (
+                      <div key={document.code} className="mb-4 rounded-xl border border-slate-200 p-4">
+                        <h4 className="text-sm font-semibold text-slate-800">
+                          {document.label}
+                          {document.required && <RequiredMark />}
+                        </h4>
+                        {addressUploadTypes.length > 0 ? (
+                          <AttachmentUploader
+                            token={token}
+                            title={`Upload ${document.label.toLowerCase()}`}
+                            description="Add a clear PDF or image of this address proof."
+                            types={addressUploadTypes}
+                            requireAnyType={document.required}
+                            documentNumber={marker}
+                            documentCategory="ADDRESS"
+                            acceptedMimeTypes={types.length ? types : undefined}
+                            accept={accept || undefined}
+                            acceptedFormatLabel={(document.acceptedTypes ?? []).join(', ') || undefined}
+                            uploadOnSelect
+                            beforeUpload={async () =>
+                              !dirtyBySection.address || saveSection('address', true)
+                            }
+                            onUploaded={afterUpload}
+                            readOnly={uploadReadOnly}
+                          />
+                        ) : (
+                          <p className="mt-2 text-sm text-red-600">
+                            No address document types are enabled. Contact the company administrator.
+                          </p>
+                        )}
+                        <div className="mt-3">
+                          <DocumentList
+                            documents={documents}
+                            emptyText={`No ${document.label.toLowerCase()} uploaded yet.`}
+                            onDeleteDocument={deleteUploadedDocument}
+                            deletingDocumentId={deletingDocumentId}
+                            readOnly={uploadReadOnly}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+              </SectionCard>
+            )}
           </div>
         )}
 
@@ -3505,8 +5211,13 @@ export default function CandidatePortalPage() {
           >
             <SectionCard
               icon={GraduationCap}
-              title="Qualification"
-              description="Add each qualification separately, up to five records. Attach the matching certificate or marksheet to each record so it can be reviewed with the right qualification."
+              title="Education"
+              description={
+                usesDynamicEducationForm
+                  ? candidateFormConfig.dynamicForms.EDUCATION.definition?.description ||
+                    'Complete the education details and uploads configured for this client.'
+                  : 'Add each education record separately, up to five records. Attach the matching certificate or marksheet to each record.'
+              }
             >
               <div className="space-y-4">
                 {educationRecords.map((record, index) => {
@@ -3518,81 +5229,388 @@ export default function CandidatePortalPage() {
                       <div className="mb-4 flex items-center justify-between gap-3">
                         <div>
                           <h3 className="text-sm font-semibold text-slate-900">
-                            {index === 0 ? 'Higher Qualification' : `Education record ${index + 1}`}
+                            {usesDynamicEducationForm
+                              ? dynamicEducationSections[0]?.label || `Education ${index + 1}`
+                              : index === 0
+                                ? 'Education'
+                                : `Education record ${index + 1}`}
                           </h3>
                           <p className="mt-1 text-xs text-slate-500">
-                            Enter the qualification as it appears on your certificate.
+                            {usesDynamicEducationForm
+                              ? 'Provide the details requested by this client.'
+                              : 'Enter your education details as they appear on your certificate.'}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEducationRecords((previous) =>
-                              previous.filter((item) => item.id !== record.id),
-                            )
-                          }
-                          disabled={profileReadOnly}
-                          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                        >
-                          <Trash2 size={14} aria-hidden="true" /> Remove
-                        </button>
+                        {educationRepeatable &&
+                          educationRecords.length >
+                            (usesDynamicEducationForm ? Math.max(educationMinimum, 1) : 1) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEducationRecords((previous) =>
+                                  previous.filter((item) => item.id !== record.id),
+                                )
+                              }
+                              disabled={profileReadOnly}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={14} aria-hidden="true" /> Remove
+                            </button>
+                          )}
                       </div>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        {educationRecordFields.map((field) => (
-                          <Field
-                            key={field.key}
-                            def={{ ...field, key: `education_${record.id}_${field.key}` }}
-                            value={record[field.key as keyof EducationRecord]}
-                            error={fieldErrors[`education_${record.id}_${field.key}`]}
-                            disabled={profileReadOnly}
-                            onChange={(value) =>
-                              setEducationRecords((previous) =>
-                                previous.map((item) =>
-                                  item.id === record.id
-                                    ? {
-                                        ...item,
-                                        [field.key]: field.format ? field.format(value) : value,
-                                      }
-                                    : item,
-                                ),
-                              )
-                            }
-                          />
-                        ))}
-                      </div>
-                      {educationUploadTypes.length > 0 && (
-                        <div className="mt-5">
-                          <h4 className="mb-2 text-sm font-medium text-slate-700">
-                            Certificate or marksheet for this qualification
-                            {requiredEducationUploadTypes.includes('EDUCATION_CERTIFICATE') && (
-                              <RequiredMark />
-                            )}
-                          </h4>
-                          <AttachmentUploader
-                            variant="inline"
-                            token={token}
-                            types={educationUploadTypes}
-                            requiredTypes={requiredEducationUploadTypes}
-                            documentNumber={record.id}
-                            documentCategory="EDUCATION"
-                            onUploaded={afterUpload}
-                            readOnly={uploadReadOnly}
-                          />
-                          <div className="mt-3">
-                            <DocumentList
-                              documents={documents}
-                              emptyText="No document attached to this education record yet."
-                              onDeleteDocument={deleteUploadedDocument}
-                              deletingDocumentId={deletingDocumentId}
-                              readOnly={uploadReadOnly}
-                            />
-                          </div>
+                      {usesDynamicEducationForm ? (
+                        <div className="space-y-4">
+                          {dynamicEducationSections.map((dynamicSection) => {
+                            if (!dynamicSection.repeatable && index > 0) return null;
+                            const visibleFields = dynamicSection.fields.filter(
+                              (field) =>
+                                field.enabled !== false &&
+                                (!field.visibleWhen ||
+                                  record[field.visibleWhen.field] ===
+                                    field.visibleWhen.equals),
+                            );
+                            const sectionDocuments = (dynamicSection.documents ?? []).filter(
+                              (document) =>
+                                document.enabled !== false &&
+                                (!document.visibleWhen ||
+                                  record[document.visibleWhen.field] ===
+                                    document.visibleWhen.equals),
+                            );
+                            return (
+                              <div key={dynamicSection.id}>
+                                {dynamicEducationSections.length > 1 && (
+                                  <h4 className="mb-3 text-sm font-semibold text-slate-800">
+                                    {dynamicSection.label}
+                                  </h4>
+                                )}
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                  {visibleFields.map((field) => {
+                                    const value = record[field.key];
+                                    const educationOptionKey =
+                                      field.key === 'qualification' || field.key === 'education_level'
+                                        ? 'qualification'
+                                        : ['courseName', 'course_name', 'degree_name'].includes(
+                                              field.key,
+                                            )
+                                          ? 'courseName'
+                                          : null;
+                                    const educationOptions = educationOptionKey
+                                      ? field.options?.length
+                                        ? field.options
+                                        : educationRecordFields.find(
+                                              (configuredField) =>
+                                                configuredField.key === educationOptionKey,
+                                            )?.options
+                                      : undefined;
+                                    const renderedFieldType = educationOptionKey
+                                      ? 'select'
+                                      : field.type;
+                                    const selectOptions =
+                                      educationOptions &&
+                                      typeof value === 'string' &&
+                                      value &&
+                                      !educationOptions.includes(value)
+                                        ? [value, ...educationOptions]
+                                        : (educationOptions ?? field.options ?? []);
+                                    const updateValue = (nextValue: unknown) =>
+                                      setEducationRecords((previous) =>
+                                        previous.map((item) =>
+                                          item.id === record.id
+                                            ? { ...item, [field.key]: nextValue }
+                                            : item,
+                                        ),
+                                      );
+                                    const inputClass =
+                                      'mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-50';
+                                    const gpsValue =
+                                      value && typeof value === 'object'
+                                        ? (value as Record<string, unknown>)
+                                        : null;
+                                    return (
+                                      <label
+                                        key={field.key}
+                                        className={`text-sm font-medium text-slate-700 ${
+                                          renderedFieldType === 'textarea' ||
+                                          renderedFieldType === 'gps'
+                                            ? 'sm:col-span-2'
+                                            : ''
+                                        }`}
+                                      >
+                                        {field.label}
+                                        {field.required && (
+                                          <span className="ml-1 text-red-600">*</span>
+                                        )}
+                                        {field.type === 'checkbox' ? (
+                                          <span className="mt-2 flex items-center gap-2">
+                                            <input
+                                              type="checkbox"
+                                              checked={value === true}
+                                              disabled={profileReadOnly}
+                                              onChange={(event) =>
+                                                updateValue(event.target.checked)
+                                              }
+                                            />
+                                            <span>{field.placeholder || 'Yes'}</span>
+                                          </span>
+                                        ) : field.type === 'gps' ? (
+                                          <span className="mt-2 flex flex-wrap items-center gap-3">
+                                            <button
+                                              type="button"
+                                              disabled={profileReadOnly}
+                                              onClick={() => {
+                                                if (!navigator.geolocation) {
+                                                  setError(
+                                                    'Location access is not available in this browser.',
+                                                  );
+                                                  return;
+                                                }
+                                                navigator.geolocation.getCurrentPosition(
+                                                  (position) => {
+                                                    updateValue({
+                                                      latitude: position.coords.latitude,
+                                                      longitude: position.coords.longitude,
+                                                      accuracy: position.coords.accuracy,
+                                                    });
+                                                    setError('');
+                                                  },
+                                                  () =>
+                                                    setError(
+                                                      'Location permission was not granted.',
+                                                    ),
+                                                  {
+                                                    enableHighAccuracy: true,
+                                                    timeout: 10000,
+                                                  },
+                                                );
+                                              }}
+                                              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                                            >
+                                              Capture location
+                                            </button>
+                                            {gpsValue && (
+                                              <span className="text-xs text-slate-600">
+                                                {String(gpsValue.latitude)},{' '}
+                                                {String(gpsValue.longitude)}
+                                              </span>
+                                            )}
+                                          </span>
+                                        ) : renderedFieldType === 'select' ? (
+                                          <select
+                                            value={typeof value === 'string' ? value : ''}
+                                            required={field.required}
+                                            disabled={profileReadOnly}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            className={inputClass}
+                                          >
+                                            <option value="">Select an option</option>
+                                            {selectOptions.map((option) => (
+                                              <option key={option} value={option}>
+                                                {option}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : field.type === 'textarea' ? (
+                                          <textarea
+                                            value={typeof value === 'string' ? value : ''}
+                                            required={field.required}
+                                            placeholder={field.placeholder}
+                                            disabled={profileReadOnly}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            className={inputClass}
+                                          />
+                                        ) : (
+                                          <input
+                                            type={
+                                              field.type === 'email'
+                                                ? 'email'
+                                                : field.type === 'phone'
+                                                  ? 'tel'
+                                                  : field.type === 'number'
+                                                    ? 'number'
+                                                    : field.type === 'date'
+                                                      ? 'date'
+                                                      : 'text'
+                                            }
+                                            value={typeof value === 'string' ? value : ''}
+                                            required={field.required}
+                                            placeholder={field.placeholder}
+                                            disabled={profileReadOnly}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            className={inputClass}
+                                          />
+                                        )}
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                                {sectionDocuments.map((document) => {
+                                  const requirementCode = educationRequirementCode(
+                                    dynamicSection.id,
+                                    document.code,
+                                  );
+                                  const uploaded = dynamicEducationDocuments.filter(
+                                    (item) =>
+                                      item.documentRequirementCode === requirementCode &&
+                                      item.documentNumber === record.id,
+                                  );
+                                  const accept = document.acceptedTypes
+                                    .flatMap((type) =>
+                                      type === 'JPG'
+                                        ? ['.jpg', '.jpeg']
+                                        : [`.${type.toLowerCase()}`],
+                                    )
+                                    .join(',');
+                                  return (
+                                    <div
+                                      key={requirementCode}
+                                      className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h5 className="text-sm font-semibold text-slate-800">
+                                          {document.label}
+                                          {document.required && (
+                                            <span className="ml-1 text-red-600">*</span>
+                                          )}
+                                        </h5>
+                                        <span className="text-xs text-slate-500">
+                                          {document.acceptedTypes.join(', ')} ·{' '}
+                                          {document.maxFileSizeMb ?? 10} MB max
+                                        </span>
+                                      </div>
+                                      {document.instructions && (
+                                        <p className="mt-1 text-xs text-slate-600">
+                                          {document.instructions}
+                                        </p>
+                                      )}
+                                      {uploaded.length > 0 && (
+                                        <DocumentList
+                                          documents={uploaded}
+                                          emptyText="No matching document uploaded."
+                                          documentLabel={candidatePortalDocumentLabel}
+                                          onDeleteDocument={deleteUploadedDocument}
+                                          deletingDocumentId={deletingDocumentId}
+                                          readOnly={uploadReadOnly}
+                                        />
+                                      )}
+                                      {!uploadReadOnly && (
+                                        <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                                          {uploadingEducationCode === requirementCode ? (
+                                            <Loader2 size={15} className="animate-spin" />
+                                          ) : (
+                                            <Upload size={15} />
+                                          )}
+                                          {uploadingEducationCode === requirementCode
+                                            ? 'Uploading…'
+                                            : uploaded.length
+                                              ? 'Add or replace files'
+                                              : 'Choose files'}
+                                          <input
+                                            type="file"
+                                            multiple
+                                            accept={accept}
+                                            disabled={
+                                              uploadingEducationCode === requirementCode
+                                            }
+                                            onChange={(event) => {
+                                              const files = Array.from(
+                                                event.currentTarget.files ?? [],
+                                              );
+                                              event.currentTarget.value = '';
+                                              void uploadEducationDocuments(
+                                                dynamicSection.id,
+                                                document,
+                                                record.id,
+                                                files,
+                                              );
+                                            }}
+                                            className="sr-only"
+                                          />
+                                        </label>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
                         </div>
+                      ) : (
+                        <>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            {educationRecordFields.map((field) => (
+                              <Field
+                                key={field.key}
+                                def={{ ...field, key: `education_${record.id}_${field.key}` }}
+                                value={String(record[field.key] ?? '')}
+                                error={fieldErrors[`education_${record.id}_${field.key}`]}
+                                disabled={profileReadOnly}
+                                onChange={(value) =>
+                                  setEducationRecords((previous) =>
+                                    previous.map((item) =>
+                                      item.id === record.id
+                                        ? {
+                                            ...item,
+                                            [field.key]: field.format
+                                              ? field.format(value)
+                                              : value,
+                                          }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            ))}
+                          </div>
+                          {educationUploadTypes.length > 0 && (
+                            <div className="mt-5">
+                              <h4 className="mb-2 text-sm font-medium text-slate-700">
+                                Education documents
+                                {requiredEducationUploadTypes.length > 0 && <RequiredMark />}
+                              </h4>
+                              <AttachmentUploader
+                                variant="inline"
+                                token={token}
+                                types={educationUploadTypes}
+                                requiredTypes={requiredEducationUploadTypes}
+                                documentNumber={record.id}
+                                documentCategory="EDUCATION"
+                                typeLabels={educationDocumentLabels}
+                                uploadOnSelect
+                                beforeUpload={async () =>
+                                  !dirtyBySection.education ||
+                                  !Object.entries(record).some(
+                                    ([key, value]) =>
+                                      key !== 'id' &&
+                                      (typeof value === 'string'
+                                        ? value.trim().length > 0
+                                        : value !== null &&
+                                          value !== undefined &&
+                                          value !== false),
+                                  ) ||
+                                  saveSection('education', true)
+                                }
+                                onUploaded={afterUpload}
+                                readOnly={uploadReadOnly}
+                              />
+                              <div className="mt-3">
+                                <DocumentList
+                                  documents={documents}
+                                  emptyText="No document attached to this education record yet."
+                                  documentLabel={candidatePortalDocumentLabel}
+                                  documentTypeLabels={educationDocumentLabels}
+                                  onDeleteDocument={deleteUploadedDocument}
+                                  deletingDocumentId={deletingDocumentId}
+                                  readOnly={uploadReadOnly}
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </>
                       )}
                     </section>
                   );
                 })}
-                {educationRecords.length < 5 && (
+                {educationRepeatable && educationRecords.length < educationMaximum && (
                   <button
                     type="button"
                     onClick={() =>
@@ -3604,47 +5622,20 @@ export default function CandidatePortalPage() {
                     <Plus size={16} aria-hidden="true" /> Add education
                   </button>
                 )}
-                {educationRecords.length > 5 ? (
+                {educationRecords.length > educationMaximum ? (
                   <p role="alert" className="text-xs text-amber-700">
-                    {educationRecords.length} saved records exceed the five-record limit. Remove at
-                    least {educationRecords.length - 5} before saving changes.
+                    {educationRecords.length} saved records exceed the {educationMaximum}-record
+                    limit. Remove at least {educationRecords.length - educationMaximum} before
+                    adding another record.
                   </p>
                 ) : (
                   <p className="text-xs text-slate-500">
-                    {educationRecords.length} of 5 higher education records added. You can save a
-                    record before uploading its certificate.
+                    {educationRecords.length} of {educationMaximum} education records added.
+                    Changes save automatically.
                   </p>
                 )}
-                <SaveBar
-                  dirty={dirtyBySection.education}
-                  saving={saving}
-                  label="Save education history"
-                  onSave={() => saveSection('education')}
-                  readOnly={profileReadOnly}
-                />
               </div>
             </SectionCard>
-            {educationDocuments.some(
-              (document) =>
-                !educationRecords.some((record) => record.id === document.documentNumber),
-            ) && (
-              <SectionCard
-                icon={Paperclip}
-                title="Other education documents"
-                description="Documents uploaded before the education records were added."
-              >
-                <DocumentList
-                  documents={educationDocuments.filter(
-                    (document) =>
-                      !educationRecords.some((record) => record.id === document.documentNumber),
-                  )}
-                  emptyText="No unassigned education documents."
-                  onDeleteDocument={deleteUploadedDocument}
-                  deletingDocumentId={deletingDocumentId}
-                  readOnly={uploadReadOnly}
-                />
-              </SectionCard>
-            )}
             {customFormsFor('EDUCATION').map((form) => (
               <CandidateFormTemplateUpload
                 key={form.id}
@@ -3666,19 +5657,43 @@ export default function CandidatePortalPage() {
             aria-labelledby="tab-employment"
             className="space-y-5"
           >
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+            {fresherOptionEnabled &&
+              (candidateFormConfig.currentEmploymentEnabled || pastEmploymentEnabled) && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
               <input
                 type="checkbox"
-                checked={form.isFresher === 'true'}
+                checked={isFresher}
                 onChange={(event) => {
                   setForm((previous) => ({
                     ...previous,
                     isFresher: event.target.checked ? 'true' : 'false',
                   }));
+                  if (!event.target.checked) {
+                    if (usesDynamicEmploymentForm) {
+                      setDynamicEmploymentRecords((previous) => {
+                        const next = [...previous];
+                        while (next.length < dynamicEmploymentMinimum) {
+                          next.push(emptyDynamicEmploymentRecord());
+                        }
+                        return next;
+                      });
+                    } else {
+                      setPastEmployments((previous) => {
+                        const next = [...previous];
+                        while (next.length < minPastEmploymentRecords) {
+                          next.push(emptyPastEmployment());
+                        }
+                        return next;
+                      });
+                    }
+                  }
                   if (event.target.checked) {
                     setFieldErrors((previous) =>
                       Object.fromEntries(
-                        Object.entries(previous).filter(([key]) => !key.startsWith('past_')),
+                        Object.entries(previous).filter(
+                          ([key]) =>
+                            !key.startsWith('past_') && !key.startsWith('employment_'),
+                        ),
                       ),
                     );
                   }
@@ -3689,20 +5704,219 @@ export default function CandidatePortalPage() {
               <span>
                 <span className="block font-semibold text-slate-900">I am a fresher</span>
                 <span className="mt-1 block text-xs text-slate-500">
-                  Select this if you have no employment history. Past employment details and
-                  required employment documents will not be requested.
+                  Select this if you have no employment history. All employer details and
+                  employer-specific document uploads will be hidden.
                 </span>
               </span>
             </label>
-            {candidateFormConfig.currentEmploymentEnabled &&
+            )}
+            {candidateFormConfig.sections.employment.enabled &&
+            usesDynamicEmploymentForm &&
+            (currentEmploymentEnabled || pastEmploymentEnabled) &&
+            !isFresher && (
+              <SectionCard
+                icon={BriefcaseBusiness}
+                title="Employment history"
+                description={
+                  candidateFormConfig.dynamicForms.EMPLOYMENT.definition?.description ||
+                  `Add your employer records and the documents requested for each one. You can add up to ${dynamicEmploymentMaximum} record${dynamicEmploymentMaximum === 1 ? '' : 's'}.`
+                }
+              >
+                <div className="space-y-4">
+                  {visibleDynamicEmploymentRecords.map((record, index) => {
+                    const isCurrent = dynamicEmploymentRecordIsCurrent(record, index);
+                    const canUploadRecord = savedDynamicEmploymentIds.includes(record.id);
+                    return (
+                      <section
+                        key={record.id}
+                        className="rounded-xl border border-slate-200 bg-white p-4"
+                      >
+                        <div className="mb-4 flex items-center justify-between gap-3">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {isCurrent ? 'Current employer' : `Previous employer ${index + 1}`}
+                          </h3>
+                          {visibleDynamicEmploymentRecords.length > dynamicEmploymentMinimum && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDynamicEmploymentRecords((previous) =>
+                                  previous.filter((item) => item.id !== record.id),
+                                )
+                              }
+                              disabled={profileReadOnly}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={14} aria-hidden="true" /> Remove
+                            </button>
+                          )}
+                        </div>
+                        {dynamicEmploymentSections.map((dynamicSection) => {
+                          const sectionFields = dynamicSection.fields.filter(
+                            (field) =>
+                              field.enabled !== false &&
+                              (currentEmploymentEnabled ||
+                                !CURRENT_EMPLOYMENT_STATUS_KEYS.has(field.key)),
+                          );
+                          const sectionDocuments = (dynamicSection.documents ?? []).filter(
+                            (document) =>
+                              document.enabled !== false &&
+                              (!document.visibleWhen ||
+                                record[document.visibleWhen.field] ===
+                                  document.visibleWhen.equals),
+                          );
+                          if (!sectionFields.length && !sectionDocuments.length) return null;
+                          return (
+                            <div key={dynamicSection.id} className="mb-4 last:mb-0">
+                              {dynamicSection.label && (
+                                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                  {dynamicSection.label}
+                                </h4>
+                              )}
+                              {sectionFields.length > 0 && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  {sectionFields.map((field) =>
+                                    renderDynamicEmploymentField(record, field),
+                                  )}
+                                </div>
+                              )}
+                              {sectionDocuments.map((document) => {
+                                const requirementCode = employmentRequirementCode(
+                                  dynamicSection.id,
+                                  document.code,
+                                );
+                                const uploaded = dynamicEmploymentDocuments.filter(
+                                  (item) =>
+                                    item.documentRequirementCode === requirementCode &&
+                                    item.documentNumber === record.id,
+                                );
+                                const accept = document.acceptedTypes
+                                  .flatMap((type) =>
+                                    type === 'JPG'
+                                      ? ['.jpg', '.jpeg']
+                                      : [`.${type.toLowerCase()}`],
+                                  )
+                                  .join(',');
+                                return (
+                                  <div
+                                    key={requirementCode}
+                                    className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <h5 className="text-sm font-semibold text-slate-800">
+                                        {document.label}
+                                        {document.required && <RequiredMark />}
+                                      </h5>
+                                      <span className="text-xs text-slate-500">
+                                        {document.acceptedTypes.join(', ')} ·{' '}
+                                        {document.maxFileSizeMb ?? 10} MB max
+                                      </span>
+                                    </div>
+                                    {document.instructions && (
+                                      <p className="mt-1 text-xs text-slate-600">
+                                        {document.instructions}
+                                      </p>
+                                    )}
+                                    {uploaded.length > 0 && (
+                                      <DocumentList
+                                        documents={uploaded}
+                                        emptyText="No matching document uploaded."
+                                        documentLabel={candidatePortalDocumentLabel}
+                                        onDeleteDocument={deleteUploadedDocument}
+                                        deletingDocumentId={deletingDocumentId}
+                                        readOnly={uploadReadOnly}
+                                      />
+                                    )}
+                                    {!uploadReadOnly && (
+                                      <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                                        {uploadingEmploymentCode === requirementCode ? (
+                                          <Loader2 size={15} className="animate-spin" />
+                                        ) : (
+                                          <Upload size={15} />
+                                        )}
+                                        {uploadingEmploymentCode === requirementCode
+                                          ? 'Uploading…'
+                                          : uploaded.length
+                                            ? 'Add or replace files'
+                                            : 'Choose files'}
+                                        <input
+                                          type="file"
+                                          multiple
+                                          accept={accept}
+                                          disabled={
+                                            uploadingEmploymentCode === requirementCode
+                                          }
+                                          onChange={(event) => {
+                                            const files = Array.from(
+                                              event.currentTarget.files ?? [],
+                                            );
+                                            event.currentTarget.value = '';
+                                            void uploadEmploymentDocuments(
+                                              dynamicSection.id,
+                                              document,
+                                              record.id,
+                                              files,
+                                            );
+                                          }}
+                                          className="sr-only"
+                                        />
+                                      </label>
+                                    )}
+                                    {!canUploadRecord && (
+                                      <p className="mt-2 text-xs text-slate-500">
+                                        Employer details will be saved before the file uploads.
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </section>
+                    );
+                  })}
+                  {visibleDynamicEmploymentRecords.length < dynamicEmploymentMaximum && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDynamicEmploymentRecords((previous) => [
+                          ...previous,
+                          emptyDynamicEmploymentRecord(),
+                        ])
+                      }
+                      disabled={profileReadOnly}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <Plus size={16} aria-hidden="true" /> Add employer
+                    </button>
+                  )}
+                  {visibleDynamicEmploymentRecords.length > dynamicEmploymentMaximum && (
+                    <p role="alert" className="text-xs text-amber-700">
+                      {visibleDynamicEmploymentRecords.length} employer records exceed the
+                      {` ${dynamicEmploymentMaximum}-record`} limit. Remove at least{' '}
+                      {visibleDynamicEmploymentRecords.length - dynamicEmploymentMaximum} before
+                      saving.
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500">
+                    {visibleDynamicEmploymentRecords.length} of {dynamicEmploymentMaximum} employer
+                    records (at least {dynamicEmploymentMinimum} required).
+                  </p>
+                </div>
+              </SectionCard>
+            )}
+            {!usesDynamicEmploymentForm &&
+            candidateFormConfig.currentEmploymentEnabled &&
+              !isFresher &&
               sectionPanel(
                 'employment',
                 BriefcaseBusiness,
                 'Current employer',
                 'Add your current employer and role details.',
-                'Save employment details',
               )}
-            {candidateFormConfig.currentEmploymentEnabled &&
+            {!usesDynamicEmploymentForm &&
+              candidateFormConfig.currentEmploymentEnabled &&
+              !isFresher &&
               candidateFormConfig.sections.employment.enabled &&
               employmentUploadTypes.length > 0 && (
                 <>
@@ -3710,15 +5924,17 @@ export default function CandidatePortalPage() {
                     token={token}
                     title="Current employer documents"
                     description={
-                      form.isFresher === 'true'
-                        ? 'These documents are optional because you indicated that you are a fresher.'
-                        : 'Upload the employment document types requested for your current employer.'
+                      'Upload the employment document types requested for your current employer.'
                     }
                     types={employmentUploadTypes}
                     requiredTypes={requiredEmploymentTypesFor(0)}
                     requireAnyType={requireAnyEmploymentDocumentFor(0)}
                     documentCategory="EMPLOYMENT"
                     documentNumber={CURRENT_EMPLOYMENT_RECORD_ID}
+                    uploadOnSelect
+                    beforeUpload={async () =>
+                      !dirtyBySection.employment || saveSection('employment', true)
+                    }
                     onUploaded={afterUpload}
                     readOnly={uploadReadOnly}
                   />
@@ -3736,11 +5952,14 @@ export default function CandidatePortalPage() {
                   </div>
                 </>
               )}
-            {candidateFormConfig.sections.employment.enabled && form.isFresher !== 'true' && (
+            {candidateFormConfig.sections.employment.enabled &&
+              !usesDynamicEmploymentForm &&
+              pastEmploymentEnabled &&
+              !isFresher && (
               <SectionCard
                 icon={BriefcaseBusiness}
                 title="Past employers"
-                description={`Add your previous employment, starting with your most recent past employer. You can include up to ${maxPastEmploymentRecords} past employers.`}
+                description={`Add at least ${minPastEmploymentRecords} previous employer${minPastEmploymentRecords === 1 ? '' : 's'}, starting with the most recent. You can include up to ${maxPastEmploymentRecords}.`}
               >
                 <div className="space-y-4">
                   {pastEmployments.map((employment, index) => (
@@ -3749,7 +5968,7 @@ export default function CandidatePortalPage() {
                         <h3 className="text-sm font-semibold text-slate-900">
                           Past employer {index + 1}
                         </h3>
-                        {pastEmployments.length > 1 && (
+                        {pastEmployments.length > minPastEmploymentRecords && (
                           <button
                             type="button"
                             onClick={() =>
@@ -3772,11 +5991,8 @@ export default function CandidatePortalPage() {
                               ...field,
                               required:
                                 field.key === 'employerName'
-                                  ? (field.required && hasPastEmploymentDetails(employment)) ||
-                                    (!pastEmployments.some(
-                                      (record) => record.employerName.trim() !== '',
-                                    ) &&
-                                      index === 0)
+                                ? index < minPastEmploymentRecords ||
+                                  (field.required && hasPastEmploymentDetails(employment))
                                   : hasPastEmploymentDetails(employment) && field.required,
                               key: `past-${index}-${field.key}`,
                             }}
@@ -3795,24 +6011,22 @@ export default function CandidatePortalPage() {
                       </div>
                       {employmentUploadTypes.length > 0 && (
                         <div className="mt-4 border-t border-slate-100 pt-4">
-                          {pastEmploymentBaseline.some((record) => record.id === employment.id) ? (
-                            <AttachmentUploader
-                              token={token}
-                              title={`Documents for past employer ${index + 1}`}
-                              description="Upload the employment document types requested for this employer."
-                              types={employmentUploadTypes}
-                              requiredTypes={requiredEmploymentTypesFor(index + 1)}
-                              requireAnyType={requireAnyEmploymentDocumentFor(index + 1)}
-                              documentCategory="EMPLOYMENT"
-                              documentNumber={employment.id}
-                              onUploaded={afterUpload}
-                              readOnly={uploadReadOnly}
-                            />
-                          ) : (
-                            <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                              Save this employer’s details before uploading its documents.
-                            </p>
-                          )}
+                          <AttachmentUploader
+                            token={token}
+                            title={`Documents for past employer ${index + 1}`}
+                            description="Upload the employment document types requested for this employer."
+                            types={employmentUploadTypes}
+                            requiredTypes={requiredEmploymentTypesFor(index + 1)}
+                            requireAnyType={requireAnyEmploymentDocumentFor(index + 1)}
+                            documentCategory="EMPLOYMENT"
+                            documentNumber={employment.id}
+                            uploadOnSelect
+                            beforeUpload={async () =>
+                              !dirtyBySection.employment || saveSection('employment', true)
+                            }
+                            onUploaded={afterUpload}
+                            readOnly={uploadReadOnly}
+                          />
                           <div className="mt-3">
                             <p className="mb-2 text-xs font-medium text-slate-500">
                               Attached documents
@@ -3851,12 +6065,16 @@ export default function CandidatePortalPage() {
                     </p>
                   )}
                   <p className="text-xs text-slate-500">
-                    {pastEmployments.length} of {maxPastEmploymentRecords} past employer records.
+                    {pastEmployments.length} of {maxPastEmploymentRecords} past employer records
+                    (at least {minPastEmploymentRecords} required).
                   </p>
                 </div>
               </SectionCard>
             )}
             {candidateFormConfig.sections.employment.enabled &&
+              !usesDynamicEmploymentForm &&
+              !isFresher &&
+              (candidateFormConfig.currentEmploymentEnabled || pastEmploymentEnabled) &&
               employmentUploadTypes.length === 0 && (
                 <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
                   This client has not requested employment document uploads.
@@ -3873,7 +6091,7 @@ export default function CandidatePortalPage() {
                 readOnly={uploadReadOnly}
               />
             ))}
-            {otherEmploymentDocuments.length > 0 && (
+            {!isFresher && otherEmploymentDocuments.length > 0 && (
               <div className="px-1">
                 <h3 className="mb-2 text-sm font-semibold text-slate-900">
                   Other employment documents ({otherEmploymentDocuments.length})
@@ -3884,17 +6102,6 @@ export default function CandidatePortalPage() {
                   onDeleteDocument={deleteUploadedDocument}
                   deletingDocumentId={deletingDocumentId}
                   readOnly={uploadReadOnly}
-                />
-              </div>
-            )}
-            {!candidateFormConfig.currentEmploymentEnabled && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <SaveBar
-                  dirty={dirtyBySection.employment}
-                  saving={saving}
-                  label="Save employment history"
-                  onSave={() => saveSection('employment')}
-                  readOnly={profileReadOnly}
                 />
               </div>
             )}
@@ -3911,9 +6118,202 @@ export default function CandidatePortalPage() {
             <div className="px-1">
               <h2 className="text-lg font-semibold">Police verification forms</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Download each client-provided form, complete it and upload the completed copy.
+                Provide the details configured by your client, then upload any requested files.
               </p>
             </div>
+            {usesDynamicPoliceForm && (
+              <SectionCard
+                icon={ShieldCheck}
+                title="Police verification addresses"
+                description={
+                  candidateFormConfig.dynamicForms?.[dynamicPoliceCheckType]?.definition
+                    ?.description ||
+                  `Provide at least ${dynamicPoliceMinimum} police verification record${dynamicPoliceMinimum === 1 ? '' : 's'}.`
+                }
+              >
+                <div className="space-y-4">
+                  {dynamicPoliceRecords.map((record, recordIndex) => {
+                    const canUploadRecord = savedDynamicPoliceIds.includes(record.id);
+                    return (
+                      <section
+                        key={record.id}
+                        className="rounded-xl border border-slate-200 bg-white p-4"
+                      >
+                        <div className="mb-4 flex items-center justify-between gap-3">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            Police verification address {recordIndex + 1}
+                          </h3>
+                          {dynamicPoliceRecords.length > dynamicPoliceMinimum && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDynamicPoliceRecords((previous) =>
+                                  previous.filter((item) => item.id !== record.id),
+                                )
+                              }
+                              disabled={profileReadOnly}
+                              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={14} aria-hidden="true" /> Remove
+                            </button>
+                          )}
+                        </div>
+                        {dynamicPoliceSections.map((dynamicSection) => {
+                          const sectionFields = dynamicSection.fields.filter(
+                            (field) =>
+                              field.enabled !== false &&
+                              (!field.visibleWhen ||
+                                record[field.visibleWhen.field] ===
+                                  field.visibleWhen.equals),
+                          );
+                          const sectionDocuments = (dynamicSection.documents ?? []).filter(
+                            (document) =>
+                              document.enabled !== false &&
+                              (!document.visibleWhen ||
+                                record[document.visibleWhen.field] ===
+                                  document.visibleWhen.equals),
+                          );
+                          if (!sectionFields.length && !sectionDocuments.length) return null;
+                          return (
+                            <div key={dynamicSection.id} className="mb-4 last:mb-0">
+                              {dynamicSection.label && (
+                                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                  {dynamicSection.label}
+                                </h4>
+                              )}
+                              {sectionFields.length > 0 && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  {sectionFields.map((field) =>
+                                    renderDynamicPoliceField(record, field),
+                                  )}
+                                </div>
+                              )}
+                              {sectionDocuments.map((document) => {
+                                const requirementCode = policeRequirementCode(
+                                  dynamicSection.id,
+                                  document.code,
+                                );
+                                const uploaded = dynamicPoliceDocuments.filter(
+                                  (item) =>
+                                    item.documentRequirementCode === requirementCode &&
+                                    item.documentNumber === record.id,
+                                );
+                                const accept = document.acceptedTypes
+                                  .flatMap((type) =>
+                                    type === 'JPG'
+                                      ? ['.jpg', '.jpeg']
+                                      : [`.${type.toLowerCase()}`],
+                                  )
+                                  .join(',');
+                                return (
+                                  <div
+                                    key={requirementCode}
+                                    className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <h5 className="text-sm font-semibold text-slate-800">
+                                        {document.label}
+                                        {document.required && <RequiredMark />}
+                                      </h5>
+                                      <span className="text-xs text-slate-500">
+                                        {document.acceptedTypes.join(', ')} ·{' '}
+                                        {document.maxFileSizeMb ?? 10} MB max
+                                      </span>
+                                    </div>
+                                    {document.instructions && (
+                                      <p className="mt-1 text-xs text-slate-600">
+                                        {document.instructions}
+                                      </p>
+                                    )}
+                                    {uploaded.length > 0 && (
+                                      <DocumentList
+                                        documents={uploaded}
+                                        emptyText="No matching document uploaded."
+                                        onDeleteDocument={deleteUploadedDocument}
+                                        deletingDocumentId={deletingDocumentId}
+                                        readOnly={uploadReadOnly}
+                                      />
+                                    )}
+                                    {!uploadReadOnly && (
+                                      <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                                        {uploadingPoliceCode === requirementCode ? (
+                                          <Loader2 size={15} className="animate-spin" />
+                                        ) : (
+                                          <Upload size={15} />
+                                        )}
+                                        {uploadingPoliceCode === requirementCode
+                                          ? 'Uploading…'
+                                          : uploaded.length
+                                            ? 'Add or replace files'
+                                            : 'Choose files'}
+                                        <input
+                                          type="file"
+                                          multiple
+                                          accept={accept}
+                                          disabled={
+                                            uploadingPoliceCode === requirementCode ||
+                                            (!canUploadRecord && profileReadOnly)
+                                          }
+                                          onChange={(event) => {
+                                            const files = Array.from(
+                                              event.currentTarget.files ?? [],
+                                            );
+                                            event.currentTarget.value = '';
+                                            void uploadPoliceDocuments(
+                                              dynamicSection.id,
+                                              document,
+                                              record.id,
+                                              files,
+                                            );
+                                          }}
+                                          className="sr-only"
+                                        />
+                                      </label>
+                                    )}
+                                    {!canUploadRecord && (
+                                      <p className="mt-2 text-xs text-slate-500">
+                                        {profileReadOnly
+                                          ? 'This address must be saved before uploads, but the form is locked.'
+                                          : 'This address will be saved automatically before uploading.'}
+                                      </p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </section>
+                    );
+                  })}
+                  {dynamicPoliceRecords.length < dynamicPoliceMaximum && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDynamicPoliceRecords((previous) => [
+                          ...previous,
+                          emptyDynamicPoliceRecord(),
+                        ])
+                      }
+                      disabled={profileReadOnly}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <Plus size={16} aria-hidden="true" /> Add address
+                    </button>
+                  )}
+                  <p className="text-xs text-slate-500">
+                    {dynamicPoliceRecords.filter(
+                      (record) =>
+                        dynamicPoliceRecordHasDetails(record) ||
+                        dynamicPoliceDocuments.some(
+                          (document) => document.documentNumber === record.id,
+                        ),
+                    ).length}{' '}
+                    of {dynamicPoliceMaximum} addresses (at least {dynamicPoliceMinimum} required).
+                  </p>
+                </div>
+              </SectionCard>
+            )}
             {policeVerificationForms.map((form) => (
               <CandidateFormTemplateUpload
                 key={form.id}
@@ -4025,7 +6425,11 @@ export default function CandidatePortalPage() {
                 <SectionCard
                   icon={Users}
                   title="Professional referees"
-                  description="Add up to five former managers or senior colleagues who can comment on your professional work."
+                  description={
+                    usesDynamicReferenceForm
+                      ? 'Complete the fields and upload documents configured for this client.'
+                      : 'Add up to five former managers or senior colleagues who can comment on your professional work.'
+                  }
                 >
                   <div className="space-y-4">
                     {referenceChecks.length === 0 && (
@@ -4040,138 +6444,379 @@ export default function CandidatePortalPage() {
                       >
                         <div className="mb-3 flex items-center justify-between gap-3">
                           <h3 className="text-sm font-semibold text-slate-900">
-                            Reference {index + 1} – Professional Reference
+                            {usesDynamicReferenceForm
+                              ? dynamicReferenceSections[0]?.label || `Reference ${index + 1}`
+                              : `Reference ${index + 1} – Professional Reference`}
                           </h3>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setReferenceChecks((previous) =>
-                                previous.filter((item) => item.id !== reference.id),
-                              )
-                            }
-                            disabled={profileReadOnly}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            <Trash2 size={13} />
-                            Remove
-                          </button>
+                          {referenceChecks.length > referenceMinimum && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReferenceChecks((previous) =>
+                                  previous.filter((item) => item.id !== reference.id),
+                                )
+                              }
+                              disabled={profileReadOnly}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={13} />
+                              Remove
+                            </button>
+                          )}
                         </div>
                         <div className="grid gap-4 sm:grid-cols-2">
-                          {CANDIDATE_REFERENCE_FIELDS.filter(
-                            ({ key }) => referenceFieldConfig[key].enabled,
-                          ).map(({ key }) => {
-                            const field = referenceFieldConfig[key];
-                            const inputType =
-                              key === 'email'
-                                ? 'email'
-                                : key === 'phone'
-                                  ? 'tel'
-                                  : key === 'workingPeriodFrom' || key === 'workingPeriodTo'
-                                    ? 'month'
-                                    : key === 'linkedInProfile'
-                                      ? 'url'
-                                      : 'text';
-                            const maxLength =
-                              key === 'name' || key === 'organization'
-                                ? 255
-                                : key === 'designation' || key === 'candidateDesignation'
-                                  ? 150
-                                  : key === 'email'
+                          {usesDynamicReferenceForm
+                            ? dynamicReferenceSections.flatMap((section) =>
+                                section.fields
+                                  .filter(
+                                    (field) =>
+                                      field.enabled !== false &&
+                                      (!field.visibleWhen ||
+                                        reference[field.visibleWhen.field] ===
+                                          field.visibleWhen.equals),
+                                  )
+                                  .map((field) => {
+                                    const value = reference[field.key];
+                                    const updateValue = (nextValue: unknown) =>
+                                      setReferenceChecks((previous) =>
+                                        previous.map((item) =>
+                                          item.id === reference.id
+                                            ? { ...item, [field.key]: nextValue }
+                                            : item,
+                                        ),
+                                      );
+                                    const className =
+                                      'mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-50';
+                                    const gpsValue =
+                                      value && typeof value === 'object'
+                                        ? (value as Record<string, unknown>)
+                                        : null;
+                                    return (
+                                      <label
+                                        key={`${section.id}-${field.key}`}
+                                        className={`text-sm font-medium text-slate-700 ${
+                                          field.type === 'textarea' || field.type === 'gps'
+                                            ? 'sm:col-span-2'
+                                            : ''
+                                        }`}
+                                      >
+                                        {field.label}{' '}
+                                        {field.required ? (
+                                          <span className="text-red-600">*</span>
+                                        ) : (
+                                          <span className="text-slate-400">(optional)</span>
+                                        )}
+                                        {field.type === 'checkbox' ? (
+                                          <span className="mt-2 flex items-center gap-2">
+                                            <input
+                                              type="checkbox"
+                                              checked={value === true}
+                                              required={field.required}
+                                              onChange={(event) => updateValue(event.target.checked)}
+                                              disabled={profileReadOnly}
+                                            />
+                                            <span>{field.placeholder || 'Yes'}</span>
+                                          </span>
+                                        ) : field.type === 'gps' ? (
+                                          <span className="mt-2 flex flex-wrap items-center gap-3">
+                                            <button
+                                              type="button"
+                                              disabled={profileReadOnly}
+                                              onClick={() => {
+                                                if (!navigator.geolocation) {
+                                                  setError('Location access is not available in this browser.');
+                                                  return;
+                                                }
+                                                navigator.geolocation.getCurrentPosition(
+                                                  (position) => {
+                                                    updateValue({
+                                                      latitude: position.coords.latitude,
+                                                      longitude: position.coords.longitude,
+                                                      accuracy: position.coords.accuracy,
+                                                    });
+                                                    setError('');
+                                                  },
+                                                  () => setError('Location permission was not granted.'),
+                                                  { enableHighAccuracy: true, timeout: 10000 },
+                                                );
+                                              }}
+                                              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                                            >
+                                              Capture location
+                                            </button>
+                                            {gpsValue && (
+                                              <span className="text-xs text-slate-600">
+                                                {String(gpsValue.latitude)}, {String(gpsValue.longitude)}
+                                              </span>
+                                            )}
+                                          </span>
+                                        ) : field.type === 'select' ? (
+                                          <select
+                                            required={field.required}
+                                            value={typeof value === 'string' ? value : ''}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            disabled={profileReadOnly}
+                                            className={className}
+                                          >
+                                            <option value="">Select an option</option>
+                                            {(field.options ?? []).map((option) => (
+                                              <option key={option} value={option}>
+                                                {option}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        ) : field.type === 'textarea' ? (
+                                          <textarea
+                                            required={field.required}
+                                            placeholder={field.placeholder}
+                                            value={typeof value === 'string' ? value : ''}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            disabled={profileReadOnly}
+                                            className={className}
+                                          />
+                                        ) : (
+                                          <input
+                                            required={field.required}
+                                            type={
+                                              field.type === 'phone'
+                                                ? 'tel'
+                                                : field.type === 'number'
+                                                  ? 'number'
+                                                  : field.type === 'date'
+                                                    ? 'date'
+                                                    : field.type === 'email'
+                                                      ? 'email'
+                                                      : 'text'
+                                            }
+                                            placeholder={field.placeholder}
+                                            value={typeof value === 'string' ? value : ''}
+                                            onChange={(event) => updateValue(event.target.value)}
+                                            disabled={profileReadOnly}
+                                            className={className}
+                                          />
+                                        )}
+                                      </label>
+                                    );
+                                  }),
+                              )
+                            : CANDIDATE_REFERENCE_FIELDS.filter(
+                                ({ key: fieldKey }) => referenceFieldConfig[fieldKey].enabled,
+                              ).map(({ key: fieldKey }) => {
+                                const field = referenceFieldConfig[fieldKey];
+                                const inputType =
+                                  fieldKey === 'email'
+                                    ? 'email'
+                                    : fieldKey === 'phone'
+                                      ? 'tel'
+                                      : fieldKey === 'workingPeriodFrom' ||
+                                          fieldKey === 'workingPeriodTo'
+                                        ? 'month'
+                                        : fieldKey === 'linkedInProfile'
+                                          ? 'url'
+                                          : 'text';
+                                const maxLength =
+                                  fieldKey === 'name' || fieldKey === 'organization'
                                     ? 255
-                                    : key === 'phone'
-                                      ? 50
-                                      : key === 'candidateDepartment'
-                                        ? 120
-                                        : key === 'linkedInProfile'
-                                          ? 500
-                                          : undefined;
-                            const wide = key === 'linkedInProfile';
-                            return (
-                              <label
-                                key={key}
-                                className={`text-sm font-medium text-slate-700 ${wide ? 'sm:col-span-2' : ''}`}
-                              >
-                                {field.label}{' '}
-                                {field.required ? (
-                                  <span className="text-red-600">*</span>
-                                ) : (
-                                  <span className="text-slate-400">(optional)</span>
-                                )}
-                                {key === 'relationship' ? (
-                                  <select
-                                    required={field.required}
-                                    value={reference[key]}
-                                    onChange={(event) =>
-                                      setReferenceChecks((previous) =>
-                                        previous.map((item) =>
-                                          item.id === reference.id
-                                            ? { ...item, [key]: event.target.value }
-                                            : item,
-                                        ),
-                                      )
-                                    }
-                                    disabled={profileReadOnly}
-                                    className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-50"
-                                  >
-                                    <option value="">Select relationship</option>
-                                    <option>Reporting Manager</option>
-                                    <option>Team Leader</option>
-                                    <option>Colleague</option>
-                                  </select>
-                                ) : (
-                                  <input
-                                    required={field.required}
-                                    type={inputType}
-                                    maxLength={maxLength}
-                                    placeholder={
-                                      key === 'candidateDepartment'
-                                        ? 'IT, HR, Finance, Sales, etc.'
-                                        : key === 'linkedInProfile'
-                                          ? 'https://www.linkedin.com/in/...'
-                                          : undefined
-                                    }
-                                    value={reference[key]}
-                                    onChange={(event) =>
-                                      setReferenceChecks((previous) =>
-                                        previous.map((item) =>
-                                          item.id === reference.id
-                                            ? { ...item, [key]: event.target.value }
-                                            : item,
-                                        ),
-                                      )
-                                    }
-                                    disabled={profileReadOnly}
-                                    className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
-                                  />
-                                )}
-                              </label>
-                            );
-                          })}
+                                    : fieldKey === 'designation' ||
+                                        fieldKey === 'candidateDesignation'
+                                      ? 150
+                                      : fieldKey === 'email'
+                                        ? 255
+                                        : fieldKey === 'phone'
+                                          ? 50
+                                          : fieldKey === 'candidateDepartment'
+                                            ? 120
+                                            : fieldKey === 'linkedInProfile'
+                                              ? 500
+                                              : undefined;
+                                return (
+                                  <label key={fieldKey} className="text-sm font-medium text-slate-700">
+                                    {field.label}{' '}
+                                    {field.required ? (
+                                      <span className="text-red-600">*</span>
+                                    ) : (
+                                      <span className="text-slate-400">(optional)</span>
+                                    )}
+                                    {fieldKey === 'relationship' ? (
+                                      <select
+                                        required={field.required}
+                                        value={reference[fieldKey]}
+                                        onChange={(event) =>
+                                          setReferenceChecks((previous) =>
+                                            previous.map((item) =>
+                                              item.id === reference.id
+                                                ? { ...item, [fieldKey]: event.target.value }
+                                                : item,
+                                            ),
+                                          )
+                                        }
+                                        disabled={profileReadOnly}
+                                        className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-50"
+                                      >
+                                        <option value="">Select relationship</option>
+                                        {(field.options ?? [
+                                          'Reporting Manager',
+                                          'Team Leader',
+                                          'Colleague',
+                                        ]).map((option) => (
+                                          <option key={option} value={option}>
+                                            {option}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        required={field.required}
+                                        type={inputType}
+                                        maxLength={maxLength}
+                                        placeholder={field.placeholder}
+                                        value={reference[fieldKey]}
+                                        onChange={(event) =>
+                                          setReferenceChecks((previous) =>
+                                            previous.map((item) =>
+                                              item.id === reference.id
+                                                ? { ...item, [fieldKey]: event.target.value }
+                                                : item,
+                                            ),
+                                          )
+                                        }
+                                        disabled={profileReadOnly}
+                                        className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                                      />
+                                    )}
+                                  </label>
+                                );
+                              })}
                         </div>
                       </section>
                     ))}
+                    {usesDynamicReferenceForm &&
+                      dynamicReferenceSections.map((section) =>
+                        (section.documents ?? [])
+                          .filter(
+                            (document) =>
+                              document.enabled !== false &&
+                              (!document.visibleWhen ||
+                                referenceChecks[0]?.[document.visibleWhen.field] ===
+                                  document.visibleWhen.equals),
+                          )
+                          .map((document) => {
+                            const requirementCode = referenceRequirementCode(
+                              section.id,
+                              document.code,
+                            );
+                            const uploadedDocuments = portal.documents.filter(
+                              (item) => item.documentRequirementCode === requirementCode,
+                            );
+                            const accept = document.acceptedTypes
+                              .flatMap((type) =>
+                                type === 'JPG'
+                                  ? ['.jpg', '.jpeg']
+                                  : [`.${type.toLowerCase()}`],
+                              )
+                              .join(',');
+                            return (
+                              <section
+                                key={requirementCode}
+                                className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <h3 className="text-sm font-semibold text-slate-900">
+                                    {document.label}
+                                    {document.required && (
+                                      <span className="ml-1 text-red-600">*</span>
+                                    )}
+                                  </h3>
+                                  <span className="text-xs text-slate-500">
+                                    {document.required ? 'Required' : 'Optional'} ·{' '}
+                                    {document.acceptedTypes.join(', ')}
+                                  </span>
+                                </div>
+                                {document.instructions && (
+                                  <p className="mt-1 text-xs text-slate-600">
+                                    {document.instructions}
+                                  </p>
+                                )}
+                                {uploadedDocuments.length > 0 && (
+                                  <ul className="mt-3 space-y-2">
+                                    {uploadedDocuments.map((item) => {
+                                      const href = fileHref(item.fileUrl);
+                                      return (
+                                        <li
+                                          key={item.id}
+                                          className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2"
+                                        >
+                                          {href ? (
+                                            <a
+                                              href={href}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="min-w-0 truncate text-sm font-medium text-slate-700 underline"
+                                            >
+                                              {item.fileName} · Preview
+                                            </a>
+                                          ) : (
+                                            <span className="min-w-0 truncate text-sm text-slate-700">
+                                              {item.fileName}
+                                            </span>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => void deleteUploadedDocument(item)}
+                                            disabled={uploadReadOnly || deletingDocumentId === item.id}
+                                            className="shrink-0 text-xs font-semibold text-red-600 disabled:opacity-50"
+                                          >
+                                            {deletingDocumentId === item.id ? 'Deleting…' : 'Delete'}
+                                          </button>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                )}
+                                {!uploadReadOnly && (
+                                  <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+                                    {uploadingReferenceCode === requirementCode ? (
+                                      <Loader2 size={15} className="animate-spin" />
+                                    ) : (
+                                      <Upload size={15} />
+                                    )}
+                                    {uploadingReferenceCode === requirementCode
+                                      ? 'Uploading…'
+                                      : uploadedDocuments.length
+                                        ? 'Add or replace files'
+                                        : 'Choose files'}
+                                    <input
+                                      type="file"
+                                      multiple
+                                      accept={accept}
+                                      disabled={uploadingReferenceCode === requirementCode}
+                                      onChange={(event) => {
+                                        const files = Array.from(event.currentTarget.files ?? []);
+                                        event.currentTarget.value = '';
+                                        void uploadReferenceDocuments(section.id, document, files);
+                                      }}
+                                      className="sr-only"
+                                    />
+                                  </label>
+                                )}
+                              </section>
+                            );
+                          }),
+                      )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setReferenceChecks((previous) => [...previous, emptyReference()])
-                        }
-                        disabled={profileReadOnly || referenceChecks.length >= 5}
-                        className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                      >
-                        <Plus size={15} />
-                        Add reference
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void saveReferenceChecks()}
-                        disabled={profileReadOnly || saving}
-                        className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                        style={{ backgroundColor: 'var(--accent)' }}
-                      >
-                        <Save size={15} />
-                        {saving ? 'Saving…' : 'Save references'}
-                      </button>
+                      {referenceRepeatable && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReferenceChecks((previous) => [...previous, emptyReference()])
+                          }
+                          disabled={profileReadOnly || referenceChecks.length >= referenceMaximum}
+                          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          <Plus size={15} />
+                          Add reference
+                        </button>
+                      )}
                     </div>
                   </div>
                 </SectionCard>
@@ -4215,7 +6860,7 @@ export default function CandidatePortalPage() {
                   readOnly={uploadReadOnly}
                 />
               ))}
-              {supportingDocumentsSection(category)}
+              {key !== 'reference' && supportingDocumentsSection(category)}
             </div>
           ) : null;
         })}
@@ -4293,6 +6938,7 @@ export default function CandidatePortalPage() {
                 documents={portal.documents}
                 emptyText="Nothing uploaded yet. Documents you add above will appear here."
                 customForms={customForms}
+                documentLabel={candidatePortalDocumentLabel}
                 onDeleteDocument={deleteUploadedDocument}
                 deletingDocumentId={deletingDocumentId}
                 readOnly={uploadReadOnly}
@@ -4312,30 +6958,18 @@ export default function CandidatePortalPage() {
                 <div className="mb-5 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      {anyDirty ? 'You have unsaved changes' : 'Preview is up to date'}
+                      {anyDirty
+                        ? saving
+                          ? 'Saving your changes...'
+                          : 'Your changes are saved automatically'
+                        : 'Preview is up to date'}
                     </p>
                     <p className="mt-1 text-xs leading-5 text-slate-600">
                       {anyDirty
-                        ? 'Save your latest edits to refresh this preview. Consent is unavailable until the changes are saved.'
+                        ? 'Keep editing while your latest changes are being saved. Consent is unavailable until saving finishes.'
                         : 'Your saved details and uploaded documents are shown below.'}
                     </p>
                   </div>
-                  {anyDirty && (
-                    <button
-                      type="button"
-                      onClick={() => void saveAndPreview()}
-                      disabled={saving || profileReadOnly}
-                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{ backgroundColor: 'var(--accent)' }}
-                    >
-                      {saving ? (
-                        <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Save size={15} aria-hidden="true" />
-                      )}
-                      Save changes and refresh preview
-                    </button>
-                  )}
                 </div>
 
                 <ClientContactCard client={portal.client} />
@@ -4417,12 +7051,15 @@ export default function CandidatePortalPage() {
                         },
                         {
                           label: 'Current address',
-                          value: form.currentAddress,
+                          value: addressSummaryFor('current') || form.currentAddress,
                           required: candidateFormConfig.address.currentAddressRequired,
                         },
                         {
                           label: 'Permanent address',
-                          value: form.permanentAddress,
+                          value:
+                            addressDetails.permanent_same_as_current === 'Yes'
+                              ? addressSummaryFor('current') || form.currentAddress
+                              : addressSummaryFor('permanent') || form.permanentAddress,
                           required: candidateFormConfig.address.permanentAddressRequired,
                         },
                         {
@@ -4468,31 +7105,15 @@ export default function CandidatePortalPage() {
                           (item) => identityConfigFor(item.fieldKey)?.enabled !== false,
                         ).map((item) => {
                           const field = FIELD_BY_KEY[item.fieldKey];
-                          const config = identityConfigFor(item.fieldKey);
-                          const documents = portal.documents.filter(
-                            (document) => document.documentType === item.docType,
-                          );
                           return (
                             <div key={item.fieldKey}>
                               <dt className="text-xs font-medium text-slate-500">
                                 {field.label}
-                                {config?.required && <RequiredMark />}
+                                {identityConfigFor(item.fieldKey)?.required && <RequiredMark />}
                               </dt>
                               <dd className="mt-1 break-words text-sm text-slate-900">
                                 {form[item.fieldKey] || 'Not provided'}
                               </dd>
-                              {config?.documentRequired && (
-                                <div className="mt-2">
-                                  <dt className="text-xs font-medium text-slate-500">
-                                    Copy of {field.label}
-                                    <RequiredMark />
-                                  </dt>
-                                  <dd className="mt-1 break-words text-sm text-slate-900">
-                                    {documents.map((document) => document.fileName).join(', ') ||
-                                      'Not uploaded'}
-                                  </dd>
-                                </div>
-                              )}
                             </div>
                           );
                         })}
@@ -4520,7 +7141,7 @@ export default function CandidatePortalPage() {
                               Education record {index + 1}
                             </h4>
                             <dl className="grid gap-3 sm:grid-cols-2">
-                              {educationRecordFields.map((field) => (
+                              {educationSummaryFields.map((field) => (
                                 <div key={field.key}>
                                   <dt className="text-xs font-medium text-slate-500">
                                     {field.label}
@@ -4534,7 +7155,17 @@ export default function CandidatePortalPage() {
                                     )}
                                   </dt>
                                   <dd className="mt-1 break-words text-sm text-slate-900">
-                                    {record[field.key as keyof EducationRecord] || 'Not provided'}
+                                    {typeof record[field.key] === 'string' ||
+                                    typeof record[field.key] === 'number'
+                                      ? String(record[field.key])
+                                      : typeof record[field.key] === 'boolean'
+                                        ? record[field.key]
+                                          ? 'Yes'
+                                          : 'No'
+                                        : record[field.key] &&
+                                            typeof record[field.key] === 'object'
+                                          ? JSON.stringify(record[field.key])
+                                          : 'Not provided'}
                                   </dd>
                                 </div>
                               ))}
@@ -4547,11 +7178,34 @@ export default function CandidatePortalPage() {
                                 documents={educationDocuments.filter(
                                   (document) => document.documentNumber === record.id,
                                 )}
-                                emptyText="No document attached to this record."
+                                documentLabel={candidatePortalDocumentLabel}
+                                emptyText={
+                                  dynamicEducationDocuments.some(
+                                    (document) => document.documentNumber === record.id,
+                                  )
+                                    ? 'No additional document attached to this record.'
+                                    : 'No document attached to this record.'
+                                }
                                 onDeleteDocument={deleteUploadedDocument}
                                 deletingDocumentId={deletingDocumentId}
                                 readOnly={uploadReadOnly}
                               />
+                              {dynamicEducationDocuments.some(
+                                (document) => document.documentNumber === record.id,
+                              ) && (
+                                <div className="mt-3">
+                                  <DocumentList
+                                    documents={dynamicEducationDocuments.filter(
+                                      (document) => document.documentNumber === record.id,
+                                    )}
+                                    emptyText="No additional document attached."
+                                    documentLabel={candidatePortalDocumentLabel}
+                                    onDeleteDocument={deleteUploadedDocument}
+                                    deletingDocumentId={deletingDocumentId}
+                                    readOnly={uploadReadOnly}
+                                  />
+                                </div>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -4575,191 +7229,120 @@ export default function CandidatePortalPage() {
                         Edit employment
                       </button>
                     </div>
-                    {[
-                      ...(candidateFormConfig.currentEmploymentEnabled
-                        ? [
-                            {
-                              title: 'Current employer',
-                              isCurrent: true,
-                              employerName: form.currentEmployer,
-                              employeeId: form.employeeId,
-                              designation: form.employeeDesignation,
-                              department: form.employeeDepartment,
-                              employmentType: form.employmentType,
-                              startDate: form.joiningDate,
-                              endDate: '',
-                              workLocation: form.workLocation,
-                              employerHrName: form.employerHrName,
-                              employerHrPhone: form.employerHrPhone,
-                              employerHrEmail: form.employerHrEmail,
-                            },
-                          ]
-                        : []),
-                      ...(form.isFresher === 'true'
-                        ? []
-                        : pastEmployments
-                            .filter(
-                              (record) =>
-                                hasPastEmploymentDetails(record) ||
-                                employmentDocuments.some(
-                                  (document) => document.documentNumber === record.id,
-                                ),
-                            )
-                            .map((record, index) => ({
-                              ...record,
-                              title: `Past employer ${index + 1}`,
-                              isCurrent: false,
-                            }))),
-                    ].map((record, index) => (
-                      <dl
-                        key={`review-employment-${index}`}
-                        className="mb-3 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2"
-                      >
-                        <div className="sm:col-span-2">
-                          <h4 className="text-sm font-medium text-slate-800">{record.title}</h4>
-                        </div>
-                        {[
-                          {
-                            key: 'employerName',
-                            label: 'Employer',
-                            value: record.employerName,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.employerName
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employerName),
-                          },
-                          {
-                            key: 'employeeId',
-                            label: 'Employee ID',
-                            value: record.employeeId,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.employeeId
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employeeId),
-                          },
-                          {
-                            key: 'designation',
-                            label: 'Designation',
-                            value: record.designation,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.designation
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .designation),
-                          },
-                          {
-                            key: 'department',
-                            label: 'Department',
-                            value: record.department,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.department
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .department),
-                          },
-                          {
-                            key: 'employmentType',
-                            label: 'Employment type',
-                            value: record.employmentType ? humanize(record.employmentType) : '',
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past
-                                    .employmentType
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employmentType),
-                          },
-                          {
-                            key: 'startDate',
-                            label: 'Start date',
-                            value: record.startDate ? formatDate(record.startDate) : '',
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.startDate
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .startDate),
-                          },
-                          {
-                            key: 'endDate',
-                            label: 'End date',
-                            value:
-                              record.isCurrent || !record.endDate ? '' : formatDate(record.endDate),
-                            required:
-                              !record.isCurrent &&
-                              candidateFormConfig.employmentFieldRequirements.past.endDate,
-                          },
-                          {
-                            key: 'workLocation',
-                            label: 'Work location',
-                            value: record.workLocation,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past.workLocation
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .workLocation),
-                          },
-                          {
-                            key: 'employerHrName',
-                            label: 'Employer HR contact name',
-                            value: record.employerHrName,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past
-                                    .employerHrName
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employerHrName),
-                          },
-                          {
-                            key: 'employerHrPhone',
-                            label: 'Employer HR contact number',
-                            value: record.employerHrPhone,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past
-                                    .employerHrPhone
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employerHrPhone),
-                          },
-                          {
-                            key: 'employerHrEmail',
-                            label: 'Employer HR email',
-                            value: record.employerHrEmail,
-                            required:
-                              form.isFresher !== 'true' &&
-                              (!record.isCurrent
-                                ? candidateFormConfig.employmentFieldRequirements.past
-                                    .employerHrEmail
-                                : candidateFormConfig.employmentFieldRequirements.current
-                                    .employerHrEmail),
-                          },
-                        ].map(({ key, label, value, required }) => (
-                          <div key={key}>
-                            <dt className="text-xs font-medium text-slate-500">
-                              {label}
-                              {required && (
-                                <span className="ml-1 font-bold text-red-600" aria-hidden="true">
-                                  *
-                                </span>
-                              )}
-                            </dt>
-                            <dd className="mt-1 break-words text-sm text-slate-900">
-                              {value || 'Not provided'}
-                            </dd>
+                    {usesDynamicEmploymentForm ? (
+                      visibleDynamicEmploymentRecords
+                        .filter(
+                          (record) =>
+                            dynamicEmploymentRecordHasDetails(record) ||
+                            dynamicEmploymentDocuments.some(
+                              (document) => document.documentNumber === record.id,
+                            ),
+                        )
+                        .map((record, index) => (
+                          <dl
+                            key={`review-dynamic-employment-${record.id}`}
+                            className="mb-3 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2"
+                          >
+                            <div className="sm:col-span-2">
+                              <h4 className="text-sm font-medium text-slate-800">
+                                {dynamicEmploymentRecordIsCurrent(record, index)
+                                  ? 'Current employer'
+                                  : `Previous employer ${index + 1}`}
+                              </h4>
+                            </div>
+                            {dynamicEmploymentFields
+                              .filter(
+                                (field) =>
+                                  !field.visibleWhen ||
+                                  record[field.visibleWhen.field] === field.visibleWhen.equals,
+                              )
+                              .map((field) => (
+                                <div key={field.key}>
+                                  <dt className="text-xs font-medium text-slate-500">
+                                    {field.label}
+                                    {field.required && <RequiredMark />}
+                                  </dt>
+                                  <dd className="mt-1 break-words text-sm text-slate-900">
+                                    {typeof record[field.key] === 'boolean'
+                                      ? record[field.key]
+                                        ? 'Yes'
+                                        : 'No'
+                                      : String(record[field.key] ?? '') || 'Not provided'}
+                                  </dd>
+                                </div>
+                              ))}
+                          </dl>
+                        ))
+                    ) : (
+                      [
+                        ...(candidateFormConfig.currentEmploymentEnabled && !isFresher
+                          ? [
+                              {
+                                title: 'Current employer',
+                                isCurrent: true,
+                                employerName: form.currentEmployer,
+                                employeeId: form.employeeId,
+                                designation: form.employeeDesignation,
+                                department: form.employeeDepartment,
+                                employmentType: form.employmentType,
+                                startDate: form.joiningDate,
+                                endDate: '',
+                                workLocation: form.workLocation,
+                                employerHrName: form.employerHrName,
+                                employerHrPhone: form.employerHrPhone,
+                                employerHrEmail: form.employerHrEmail,
+                              },
+                            ]
+                          : []),
+                        ...(!pastEmploymentEnabled || isFresher
+                          ? []
+                          : pastEmployments
+                              .filter(
+                                (record) =>
+                                  hasPastEmploymentDetails(record) ||
+                                  employmentDocuments.some(
+                                    (document) => document.documentNumber === record.id,
+                                  ),
+                              )
+                              .map((record, index) => ({
+                                ...record,
+                                title: `Past employer ${index + 1}`,
+                                isCurrent: false,
+                              }))),
+                      ].map((record, index) => (
+                        <dl
+                          key={`review-employment-${index}`}
+                          className="mb-3 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2"
+                        >
+                          <div className="sm:col-span-2">
+                            <h4 className="text-sm font-medium text-slate-800">{record.title}</h4>
                           </div>
-                        ))}
-                      </dl>
-                    ))}
-                  </section>
+                          {[
+                            ['Employer', record.employerName, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employerName : candidateFormConfig.employmentFieldRequirements.current.employerName],
+                            ['Employee ID', record.employeeId, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employeeId : candidateFormConfig.employmentFieldRequirements.current.employeeId],
+                            ['Designation', record.designation, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.designation : candidateFormConfig.employmentFieldRequirements.current.designation],
+                            ['Department', record.department, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.department : candidateFormConfig.employmentFieldRequirements.current.department],
+                            ['Employment type', record.employmentType ? humanize(record.employmentType) : '', !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employmentType : candidateFormConfig.employmentFieldRequirements.current.employmentType],
+                            ['Start date', record.startDate ? formatDate(record.startDate) : '', !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.startDate : candidateFormConfig.employmentFieldRequirements.current.startDate],
+                            ['End date', record.isCurrent || !record.endDate ? '' : formatDate(record.endDate), !record.isCurrent && candidateFormConfig.employmentFieldRequirements.past.endDate],
+                            ['Work location', record.workLocation, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.workLocation : candidateFormConfig.employmentFieldRequirements.current.workLocation],
+                            ['Employer HR contact name', record.employerHrName, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employerHrName : candidateFormConfig.employmentFieldRequirements.current.employerHrName],
+                            ['Employer HR contact number', record.employerHrPhone, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employerHrPhone : candidateFormConfig.employmentFieldRequirements.current.employerHrPhone],
+                            ['Employer HR email', record.employerHrEmail, !record.isCurrent ? candidateFormConfig.employmentFieldRequirements.past.employerHrEmail : candidateFormConfig.employmentFieldRequirements.current.employerHrEmail],
+                          ].map(([label, value, required]) => (
+                            <div key={String(label)}>
+                              <dt className="text-xs font-medium text-slate-500">
+                                {label}
+                                {required && <RequiredMark />}
+                              </dt>
+                              <dd className="mt-1 break-words text-sm text-slate-900">
+                                {value || 'Not provided'}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      ))
+                    )}                  </section>
 
                   <section>
                     <div className="mb-2 flex items-center justify-between gap-3">
@@ -4777,6 +7360,7 @@ export default function CandidatePortalPage() {
                       documents={portal.documents}
                       emptyText="No documents uploaded yet."
                       customForms={customForms}
+                      documentLabel={candidatePortalDocumentLabel}
                       onDeleteDocument={deleteUploadedDocument}
                       deletingDocumentId={deletingDocumentId}
                       readOnly={uploadReadOnly}
@@ -4895,7 +7479,7 @@ export default function CandidatePortalPage() {
                 </label>
                 {anyDirty && (
                   <p className="mt-3 text-sm font-medium text-amber-900">
-                    Save your changes and review the refreshed preview before you can submit
+                    Your changes save automatically. Wait until saving finishes before submitting
                     consent.
                   </p>
                 )}

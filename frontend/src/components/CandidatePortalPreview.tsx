@@ -13,6 +13,7 @@ import {
   Lock,
   MapPin,
   ShieldCheck,
+  Upload,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -23,15 +24,25 @@ import {
   CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
   DEFAULT_CANDIDATE_FORM_CONFIG,
 } from '@/src/types/client';
-import type { CandidateFormConfig } from '@/src/types/client';
+import type { CandidateCustomForm, CandidateFormConfig } from '@/src/types/client';
 import type {
   Candidate,
   CandidateEducationRecord,
   CandidateEmploymentRecord,
   CandidateReferenceCheck,
 } from '@/src/types/candidate';
-import type { CandidateFormUpdate } from '@/src/lib/api/candidates';
-import { candidatePortalFileUrl } from '@/src/lib/candidate-portal-forms';
+import type { CandidateFormResponses, CandidateFormUpdate } from '@/src/lib/api/candidates';
+import type {
+  CandidateDynamicDocument,
+  CandidateDynamicField,
+  CandidateDynamicSection,
+} from '@/src/types/bgv';
+import type { CandidateDynamicFormSubmission } from '@/src/types/candidate';
+import {
+  candidatePortalFileUrl,
+  getCandidateAccessibleCustomForms,
+  isCandidateFormCategoryRequested,
+} from '@/src/lib/candidate-portal-forms';
 import {
   candidateDocumentDisplayName,
   candidateDocumentReviewClass,
@@ -43,6 +54,8 @@ import { resolveLogoUrl } from '@/src/lib/logo';
 type PreviewDocument = {
   id: string;
   verificationId?: string | null;
+  caseId?: string | null;
+  documentRequirementCode?: string | null;
   documentType: string;
   documentNumber?: string | null;
   fileName: string;
@@ -58,6 +71,7 @@ type PreviewCandidate = Candidate & {
 type CandidateDocumentUploadOptions = {
   documentType: string;
   documentNumber?: string;
+  documentRequirementCode?: string;
   documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
   customFormId?: string;
 };
@@ -137,7 +151,7 @@ const allTabs: { key: PreviewTab; label: string; icon: LucideIcon }[] = [
   { key: 'identity', label: 'ID numbers', icon: Hash },
   { key: 'address', label: 'Address', icon: MapPin },
   { key: 'bgv', label: 'BGV forms', icon: FileText },
-  { key: 'reference', label: 'Reference check', icon: Users },
+  { key: 'reference', label: 'Reference', icon: Users },
   { key: 'court', label: 'Court check', icon: ShieldCheck },
   { key: 'cibil', label: 'CIBIL', icon: FileCheck },
   { key: 'world', label: 'World check', icon: ShieldCheck },
@@ -240,6 +254,117 @@ function ReadonlyField({
   );
 }
 
+function DynamicFormField({
+  field,
+  value,
+  editing,
+  onChange,
+}: {
+  field: CandidateDynamicField;
+  value: unknown;
+  editing: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  const inputClass =
+    'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800';
+  return (
+    <div>
+      <label className="mb-1.5 block text-sm font-medium text-slate-700">
+        {field.label}
+        {field.required && (
+          <span className="ml-1 text-red-600" aria-hidden="true">
+            *
+          </span>
+        )}
+      </label>
+      {editing && field.type === 'checkbox' ? (
+        <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(event) => onChange(event.target.checked)}
+            className="h-4 w-4 rounded border-slate-300"
+          />
+          {field.placeholder || field.label}
+        </label>
+      ) : editing && field.type === 'select' ? (
+        <select
+          value={String(value ?? '')}
+          onChange={(event) => onChange(event.target.value)}
+          className={inputClass}
+        >
+          <option value="">Select an option</option>
+          {(field.options ?? []).map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      ) : editing && field.type === 'textarea' ? (
+        <textarea
+          value={String(value ?? '')}
+          onChange={(event) => onChange(event.target.value)}
+          rows={3}
+          className={inputClass}
+          placeholder={field.placeholder}
+        />
+      ) : editing && field.type === 'gps' ? (
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(['latitude', 'longitude', 'accuracy'] as const).map((coordinate) => {
+            const location =
+              value && typeof value === 'object'
+                ? (value as Record<string, unknown>)
+                : {};
+            return (
+              <label key={coordinate} className="text-xs text-slate-500">
+                {coordinate === 'accuracy' ? 'Accuracy (m)' : coordinate}
+                <input
+                  type="number"
+                  step="any"
+                  value={String(location[coordinate] ?? '')}
+                  onChange={(event) =>
+                    onChange({
+                      ...location,
+                      [coordinate]: event.target.value === '' ? '' : Number(event.target.value),
+                    })
+                  }
+                  className={`${inputClass} mt-1`}
+                />
+              </label>
+            );
+          })}
+        </div>
+      ) : editing ? (
+        <input
+          type={
+            field.type === 'email' || field.type === 'date' || field.type === 'number'
+              ? field.type
+              : field.type === 'phone'
+                ? 'tel'
+                : 'text'
+          }
+          value={String(value ?? '')}
+          onChange={(event) =>
+            onChange(field.type === 'number' && event.target.value ? Number(event.target.value) : event.target.value)
+          }
+          className={inputClass}
+          placeholder={field.placeholder}
+        />
+      ) : (
+        <div className="min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800">
+          {field.type === 'checkbox' && typeof value === 'boolean'
+            ? value
+              ? 'Yes'
+              : 'No'
+            : field.type === 'gps' && isRecord(value)
+              ? `${String(value.latitude ?? '')}, ${String(value.longitude ?? '')} (±${String(value.accuracy ?? '')} m)`
+              : displayValue(value) || 'Not provided'}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const createDraft = (candidate: PreviewCandidate): CandidateFormDraft =>
   Object.fromEntries(
     editableFieldKeys.map((key) => [key, String(candidate[key] ?? '')]),
@@ -308,7 +433,59 @@ const createReferenceChecks = (candidate: PreviewCandidate): CandidateReferenceC
     ...reference,
     id: reference.id || `reference-${index + 1}`,
   }));
-const newRecordId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+const newRecordId = (prefix: string) =>
+  `${prefix}-${typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+const POLICE_FORM_TYPES = new Set(['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD']);
+const isPoliceForm = (form: CandidateDynamicFormSubmission['forms'][number]) =>
+  POLICE_FORM_TYPES.has(form.checkType);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const createPoliceFormResponses = (
+  forms: CandidateDynamicFormSubmission['forms'],
+  responses: CandidateFormResponses,
+): CandidateFormResponses => {
+  const next = { ...responses };
+  forms.filter(isPoliceForm).forEach((form) => {
+    const formResponse = { ...(next[form.formKey] ?? {}) };
+    form.definition.sections
+      .filter((section) => section.enabled !== false)
+      .forEach((section) => {
+        const current = formResponse[section.id];
+        if (section.repeatable) {
+          const records = Array.isArray(current) ? current.filter(isRecord) : [];
+          const minimum = Math.max(
+            section.minItems ?? 0,
+            (section.documents ?? []).some((document) => document.enabled !== false) ? 1 : 0,
+          );
+          const normalized = records.map((record) =>
+            typeof record.__recordId === 'string' &&
+            /^[a-zA-Z0-9_-]{1,64}$/.test(record.__recordId)
+              ? record
+              : { ...record, __recordId: newRecordId('police-address') },
+          );
+          while (normalized.length < minimum)
+            normalized.push({ __recordId: newRecordId('police-address') });
+          formResponse[section.id] = normalized;
+        } else {
+          formResponse[section.id] = isRecord(current) ? current : {};
+        }
+      });
+    next[form.formKey] = formResponse;
+  });
+  return next;
+};
+
+const createPoliceHistory = (candidate: PreviewCandidate): Record<string, unknown>[] => {
+  const records = (candidate.policeVerificationHistory ?? []).map((record, index) => ({
+    ...record,
+    id:
+      typeof record.id === 'string' && record.id
+        ? record.id
+        : `police-${index + 1}`,
+  }));
+  return records.length ? records : [{ id: newRecordId('police') }];
+};
 
 function PortalCard({
   icon: Icon,
@@ -454,21 +631,29 @@ export default function CandidatePortalPreview({
   candidate,
   canEdit = false,
   onSave,
+  onSaveDynamicResponses,
   onUploadDocument,
   onDeleteDocument,
 }: {
   candidate: PreviewCandidate;
   canEdit?: boolean;
-  onSave?: (payload: CandidateFormUpdate) => Promise<void>;
+  onSave?: (
+    payload: CandidateFormUpdate,
+    dynamicResponses?: CandidateFormResponses,
+  ) => Promise<void>;
+  onSaveDynamicResponses?: (responses: CandidateFormResponses) => Promise<void>;
   onUploadDocument?: (file: File, options: CandidateDocumentUploadOptions) => Promise<void>;
   onDeleteDocument?: (documentId: string) => Promise<void>;
 }) {
+  const candidateDynamicForms = candidate.candidateDynamicForm?.forms ?? [];
+  const policeSnapshotForms = candidateDynamicForms.filter(isPoliceForm);
   const [activeTab, setActiveTab] = useState<PreviewTab>('overview');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentError, setDocumentError] = useState('');
+  const [policeUploadBusyKey, setPoliceUploadBusyKey] = useState('');
   const [draft, setDraft] = useState<CandidateFormDraft>(() => createDraft(candidate));
   const [educationHistory, setEducationHistory] = useState<CandidateEducationRecord[]>(() =>
     createEducationHistory(candidate),
@@ -482,6 +667,15 @@ export default function CandidatePortalPreview({
   const [addressVerificationLocations, setAddressVerificationLocations] = useState<
     Array<'current' | 'permanent'>
   >(candidate.addressVerificationLocations ?? []);
+  const [dynamicFormResponses, setDynamicFormResponses] = useState<CandidateFormResponses>(() =>
+    createPoliceFormResponses(
+      policeSnapshotForms,
+      candidate.candidateDynamicForm?.responses ?? {},
+    ),
+  );
+  const [legacyPoliceHistory, setLegacyPoliceHistory] = useState<Record<string, unknown>[]>(
+    () => createPoliceHistory(candidate),
+  );
   const config: CandidateFormConfig =
     candidate.subclient?.candidateFormConfig ??
     candidate.client?.candidateFormConfig ??
@@ -550,12 +744,15 @@ export default function CandidatePortalPreview({
         ...(config.sections.education.enabled ? { educationHistory } : {}),
         ...(config.sections.employment.enabled ? { employmentHistory } : {}),
         ...(config.sections.reference.enabled ? { referenceChecks } : {}),
+        ...(legacyPoliceFormType && !candidate.candidateDynamicForm
+          ? { policeVerificationHistory: legacyPoliceHistory }
+          : {}),
         ...(config.sections.address.enabled &&
         !config.address.verificationLocations?.length &&
         config.address.showVerificationLocationSelector
           ? { addressVerificationLocations }
           : {}),
-      });
+      }, policeSnapshotForms.length ? dynamicFormResponses : undefined);
       setEditing(false);
     } catch (error) {
       setSaveError(
@@ -619,16 +816,98 @@ export default function CandidatePortalPreview({
     }
   };
   const enabledIdentity = IDENTITY_FIELDS.filter((field) => config[field.key]?.enabled !== false);
-  const customForms = config.customForms.filter((form) => form.enabled);
+  const selectedCheckTypes = candidate.candidateFormCheckTypes;
+  const hasDynamicCaseSnapshot = candidate.candidateDynamicForm != null;
+  const requestedPoliceTypes =
+    selectedCheckTypes?.filter((checkType) => POLICE_FORM_TYPES.has(checkType)) ?? [];
+  const legacyPoliceTypeOrder = requestedPoliceTypes.length
+    ? requestedPoliceTypes
+    : ['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD'];
+  const legacyPoliceFormType = hasDynamicCaseSnapshot
+    ? undefined
+    : legacyPoliceTypeOrder.find((checkType) => {
+        const form = config.dynamicForms?.[checkType];
+        return (
+          form?.enabled !== false &&
+          form?.definition?.sections?.some((section) => section.enabled !== false)
+        );
+      });
+  const legacyPoliceSections =
+    legacyPoliceFormType && config.dynamicForms?.[legacyPoliceFormType]?.enabled !== false
+      ? (config.dynamicForms[legacyPoliceFormType]?.definition?.sections ?? []).filter(
+          (section) => section.enabled !== false,
+        )
+      : [];
+  const customForms = getCandidateAccessibleCustomForms(
+    config.customForms,
+    config,
+    selectedCheckTypes,
+  );
+  const hasCustomFormFor = (category: CandidateCustomForm['category']) =>
+    customForms.some((form) => form.category === category);
+  const policeTabAvailable =
+    hasCustomFormFor('POLICE_VERIFICATION') ||
+    (hasDynamicCaseSnapshot
+      ? policeSnapshotForms.length > 0
+      : legacyPoliceSections.length > 0);
+  const isCheckRequested = (checkTypes: string[]) =>
+    selectedCheckTypes == null || selectedCheckTypes.some((checkType) => checkTypes.includes(checkType));
+  const identityFormAvailable =
+    config.sections.identity.enabled &&
+    isCandidateFormCategoryRequested('IDENTITY', selectedCheckTypes);
+  const addressFormAvailable =
+    (config.sections.address.enabled &&
+      isCheckRequested(['ADDRESS', 'ADDRESS_VERIFICATION', 'ADDRESS_PHYSICAL', 'ADDRESS_DIGITAL'])) ||
+    candidate.intakeProgress?.pending.some((item) => item.category === 'ADDRESS');
+  const educationFormAvailable =
+    config.sections.education.enabled &&
+    isCandidateFormCategoryRequested('EDUCATION', selectedCheckTypes);
+  const employmentFormAvailable =
+    config.sections.employment.enabled &&
+    isCandidateFormCategoryRequested('EMPLOYMENT', selectedCheckTypes);
+  const updateLegacyPoliceField = (recordIndex: number, key: string, value: unknown) => {
+    setLegacyPoliceHistory((current) =>
+      current.map((record, index) =>
+        index === recordIndex ? { ...record, [key]: value } : record,
+      ),
+    );
+  };
+  const updateSnapshotPoliceField = (
+    form: CandidateDynamicFormSubmission['forms'][number],
+    section: CandidateDynamicSection,
+    recordIndex: number,
+    field: CandidateDynamicField,
+    value: unknown,
+  ) => {
+    setDynamicFormResponses((current) => {
+      const currentFormResponse = current[form.formKey];
+      const formResponse: Record<string, unknown> =
+        currentFormResponse && typeof currentFormResponse === 'object'
+          ? { ...currentFormResponse }
+          : {};
+      if (section.repeatable) {
+        const records = Array.isArray(formResponse[section.id])
+          ? [...(formResponse[section.id] as Record<string, unknown>[])]
+          : [];
+        records[recordIndex] = { ...(records[recordIndex] ?? {}), [field.key]: value };
+        formResponse[section.id] = records;
+      } else {
+        const sectionValue = formResponse[section.id];
+        const record: Record<string, unknown> = isRecord(sectionValue) ? sectionValue : {};
+        formResponse[section.id] = { ...record, [field.key]: value };
+      }
+      return { ...current, [form.formKey]: formResponse };
+    });
+  };
   const uploadOptions: CandidateDocumentOption[] = [
     ...IDENTITY_FIELDS.filter(
-      (field) => config.sections.identity.enabled && config[field.key].enabled,
+      (field) => identityFormAvailable && config[field.key].enabled,
     ).map((field) => ({
       value: `IDENTITY:${field.documentType}`,
       label: `${field.label} document`,
       documentType: field.documentType,
     })),
-    ...(config.sections.address.enabled
+    ...(addressFormAvailable
       ? config.address.documents
           .filter((item) => item.enabled)
           .map((item) => ({
@@ -638,17 +917,17 @@ export default function CandidatePortalPreview({
             documentCategory: 'ADDRESS' as const,
           }))
       : []),
-    ...(config.sections.education.enabled
+    ...(educationFormAvailable
       ? config.educationDocuments
           .filter((item) => item.enabled)
           .map((item) => ({
             value: `EDUCATION:${item.type}`,
-            label: `${CANDIDATE_EDUCATION_DOCUMENT_TYPES.find((document) => document.type === item.type)?.label ?? item.type} · Education`,
+            label: `${item.label} · Education`,
             documentType: item.type,
             documentCategory: 'EDUCATION' as const,
           }))
       : []),
-    ...(config.sections.employment.enabled
+    ...(employmentFormAvailable
       ? config.employmentDocuments
           .filter((item) => item.enabled)
           .map((item) => ({
@@ -687,20 +966,28 @@ export default function CandidatePortalPreview({
   ];
   const visibleTabs = allTabs.filter(({ key }) => {
     if (key === 'family') return config.sections.family.enabled;
-    if (key === 'education') return config.sections.education.enabled;
-    if (key === 'employment') return config.sections.employment.enabled;
-    if (key === 'address') return config.sections.address.enabled;
-    if (key === 'identity') return config.sections.identity.enabled;
-    if (key === 'bgv') return config.sections.bgv.enabled;
-    if (key === 'reference') return config.sections.reference.enabled;
-    if (key === 'court') return config.sections.court.enabled;
-    if (key === 'cibil') return config.sections.cibil.enabled;
-    if (key === 'world') return config.sections.world.enabled;
-    if (key === 'socialMedia') return config.sections.socialMedia.enabled;
-    if (key === 'police') return config.sections.policeVerification.enabled;
-    if (key === 'other') return config.sections.otherChecks.enabled;
+    if (key === 'education') return educationFormAvailable;
+    if (key === 'employment') return employmentFormAvailable;
+    if (key === 'address') return addressFormAvailable;
+    if (key === 'identity') return identityFormAvailable;
+    if (key === 'bgv') return config.sections.bgv.enabled && hasCustomFormFor('BGV');
+    if (key === 'reference')
+      return (
+        config.sections.reference.enabled &&
+        isCandidateFormCategoryRequested('REFERENCE', selectedCheckTypes)
+      );
+    if (key === 'court') return config.sections.court.enabled && hasCustomFormFor('COURT');
+    if (key === 'cibil') return config.sections.cibil.enabled && hasCustomFormFor('CIBIL');
+    if (key === 'world') return config.sections.world.enabled && hasCustomFormFor('WORLD');
+    if (key === 'socialMedia')
+      return config.sections.socialMedia.enabled && hasCustomFormFor('SOCIAL_MEDIA');
+    if (key === 'police') return policeTabAvailable;
+    if (key === 'other')
+      return config.sections.otherChecks.enabled && hasCustomFormFor('OTHER_CHECKS');
     return true;
   });
+  const isTabVisible = (key: PreviewTab) => visibleTabs.some((tab) => tab.key === key);
+  const currentTab = isTabVisible(activeTab) ? activeTab : 'overview';
 
   const documentsFor = (types: string[], number?: string) =>
     documents.filter(
@@ -820,6 +1107,375 @@ export default function CandidatePortalPreview({
             </div>
           );
         })}
+      </div>
+    );
+  };
+
+  const uploadPoliceDocument = async (
+    file: File,
+    document: CandidateDynamicDocument,
+    requirementCode: string,
+    documentNumber: string | undefined,
+    uploadKey: string,
+  ) => {
+    if (!onUploadDocument) return;
+    const extension = file.name.split('.').pop()?.toUpperCase() ?? '';
+    const fileType = extension === 'JPEG' ? 'JPG' : extension;
+    if (!document.acceptedTypes.includes(fileType as (typeof document.acceptedTypes)[number])) {
+      setDocumentError(
+        `${document.label} accepts ${document.acceptedTypes.join(', ')} files only.`,
+      );
+      return;
+    }
+    if (file.size > (document.maxFileSizeMb ?? 10) * 1024 * 1024) {
+      setDocumentError(
+        `${document.label} must be ${document.maxFileSizeMb ?? 10} MB or smaller.`,
+      );
+      return;
+    }
+    setPoliceUploadBusyKey(uploadKey);
+    setDocumentError('');
+    try {
+      if (hasDynamicCaseSnapshot && onSaveDynamicResponses) {
+        await onSaveDynamicResponses(dynamicFormResponses);
+      }
+      await onUploadDocument(file, {
+        documentType: 'OTHER',
+        documentNumber,
+        documentRequirementCode: requirementCode,
+      });
+    } catch (error) {
+      setDocumentError(
+        error instanceof Error ? error.message : `Could not upload ${document.label}.`,
+      );
+    } finally {
+      setPoliceUploadBusyKey('');
+    }
+  };
+
+  const renderPoliceDocument = (
+    document: NonNullable<CandidateDynamicSection['documents']>[number],
+    requirementCode: string,
+    documentNumber: string | undefined,
+    caseId: string | undefined,
+    uploadKey: string,
+    uploadEnabled = true,
+  ) => {
+    const uploaded = documents.filter(
+      (item) =>
+        item.documentRequirementCode === requirementCode &&
+        (caseId === undefined || item.caseId === caseId) &&
+        (documentNumber === undefined || item.documentNumber === documentNumber),
+    );
+    const accept = document.acceptedTypes
+      .flatMap((type) => (type === 'JPG' ? ['.jpg', '.jpeg'] : [`.${type.toLowerCase()}`]))
+      .join(',');
+    return (
+      <div key={uploadKey} className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-slate-800">
+            {document.label}
+            {document.required && <span className="ml-1 text-red-600">*</span>}
+          </h4>
+          <span className="text-xs text-slate-500">
+            {document.acceptedTypes.join(', ')} · max {document.maxFileSizeMb ?? 10} MB
+          </span>
+        </div>
+        {document.instructions && (
+          <p className="mt-1 text-xs text-slate-600">{document.instructions}</p>
+        )}
+        <div className="mt-2">
+          {renderDocuments(uploaded, 'No document uploaded for this requirement.', canEdit)}
+        </div>
+        {canEdit && onUploadDocument && uploadEnabled && (
+          <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100">
+            <Upload size={15} aria-hidden="true" />
+            {policeUploadBusyKey === uploadKey ? 'Uploading…' : uploaded.length ? 'Add or replace file' : 'Choose file'}
+            <input
+              type="file"
+              accept={accept}
+              disabled={policeUploadBusyKey !== ''}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file)
+                  void uploadPoliceDocument(
+                    file,
+                    document,
+                    requirementCode,
+                    documentNumber,
+                    uploadKey,
+                  );
+              }}
+              className="sr-only"
+            />
+          </label>
+        )}
+        {canEdit && onUploadDocument && !uploadEnabled && (
+          <p className="mt-2 text-xs text-slate-500">Save this police address before uploading.</p>
+        )}
+      </div>
+    );
+  };
+
+  const renderSnapshotPoliceForms = () => (
+    <div className="space-y-4">
+      {policeSnapshotForms.map((form) => (
+        <section key={form.formKey} className="rounded-xl border border-slate-200 p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            {form.checkType.replaceAll('_', ' ')}
+          </p>
+          <h3 className="mt-1 text-sm font-semibold text-slate-900">{form.templateName}</h3>
+          <div className="mt-4 space-y-4">
+            {form.definition.sections
+              .filter((section) => section.enabled !== false)
+              .map((section) => {
+                const formResponse = dynamicFormResponses[form.formKey] ?? {};
+                const raw = formResponse[section.id];
+                const records = section.repeatable
+                  ? Array.isArray(raw)
+                    ? raw.filter(isRecord)
+                    : []
+                  : [isRecord(raw) ? raw : {}];
+                const templateCode = form.formKey.slice(form.checkType.length + 1);
+                return (
+                  <section key={section.id} className="rounded-lg bg-slate-50 p-3">
+                    <h4 className="mb-3 text-sm font-semibold text-slate-800">{section.label}</h4>
+                    <div className="space-y-3">
+                      {records.map((record, recordIndex) => {
+                        const recordId =
+                          section.repeatable && typeof record.__recordId === 'string'
+                            ? record.__recordId
+                            : undefined;
+                        const linkedDocuments = (section.documents ?? []).some((document) =>
+                          documents.some(
+                            (item) =>
+                              item.caseId === candidate.candidateDynamicForm?.caseId &&
+                              item.documentRequirementCode ===
+                                `${form.checkType}:${templateCode}:${section.id}:${document.code}` &&
+                              (!section.repeatable || item.documentNumber === recordId),
+                          ),
+                        );
+                        return (
+                          <div
+                            key={recordId ?? `${form.formKey}-${section.id}-${recordIndex}`}
+                            className="rounded-lg border border-slate-200 bg-white p-3"
+                          >
+                            <div className="mb-3 flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-slate-600">
+                                {section.repeatable ? `${section.label} ${recordIndex + 1}` : section.label}
+                              </p>
+                              {editing && section.repeatable && records.length > (section.minItems ?? 0) && (
+                                <button
+                                  type="button"
+                                  disabled={linkedDocuments}
+                                  onClick={() =>
+                                    setDynamicFormResponses((current) => {
+                                      const currentForm = { ...(current[form.formKey] ?? {}) };
+                                      const list = Array.isArray(currentForm[section.id])
+                                        ? [...(currentForm[section.id] as Record<string, unknown>[])]
+                                        : [];
+                                      currentForm[section.id] = list.filter(
+                                        (_, index) => index !== recordIndex,
+                                      );
+                                      return { ...current, [form.formKey]: currentForm };
+                                    })
+                                  }
+                                  className="text-xs font-semibold text-red-700 disabled:opacity-40"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              {section.fields
+                                .filter(
+                                  (field) =>
+                                    field.enabled !== false &&
+                                    (!field.visibleWhen ||
+                                      record[field.visibleWhen.field] ===
+                                        field.visibleWhen.equals),
+                                )
+                                .map((field) => (
+                                  <DynamicFormField
+                                    key={field.key}
+                                    field={field}
+                                    value={record[field.key]}
+                                    editing={editing}
+                                    onChange={(value) =>
+                                      updateSnapshotPoliceField(
+                                        form,
+                                        section,
+                                        recordIndex,
+                                        field,
+                                        value,
+                                      )
+                                    }
+                                  />
+                                ))}
+                            </div>
+                            {(section.documents ?? [])
+                              .filter(
+                                (document) =>
+                                  document.enabled !== false &&
+                                  (!document.visibleWhen ||
+                                    record[document.visibleWhen.field] ===
+                                      document.visibleWhen.equals),
+                              )
+                              .map((document) => {
+                                const requirementCode = `${form.checkType}:${templateCode}:${section.id}:${document.code}`;
+                                const uploadKey = `${requirementCode}:${recordId ?? 'form'}`;
+                                return renderPoliceDocument(
+                                  document,
+                                  requirementCode,
+                                  recordId,
+                                  candidate.candidateDynamicForm?.caseId,
+                                  uploadKey,
+                                );
+                              })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {editing && section.repeatable && records.length < (section.maxItems ?? 10) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDynamicFormResponses((current) => {
+                            const currentForm = { ...(current[form.formKey] ?? {}) };
+                            const list = Array.isArray(currentForm[section.id])
+                              ? [...(currentForm[section.id] as Record<string, unknown>[])]
+                              : [];
+                            currentForm[section.id] = [
+                              ...list,
+                              { __recordId: newRecordId('police-address') },
+                            ];
+                            return { ...current, [form.formKey]: currentForm };
+                          })
+                        }
+                        className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-white"
+                      >
+                        Add {section.label.toLowerCase()}
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+
+  const renderLegacyPoliceForm = () => {
+    const records = legacyPoliceHistory;
+    const minRecords = legacyPoliceSections.length
+      ? Math.max(
+          ...legacyPoliceSections.map((section) =>
+            section.repeatable === true ? section.minItems ?? 0 : 1,
+          ),
+        )
+      : 0;
+    const maxRecords = legacyPoliceSections.length
+      ? Math.min(
+          50,
+          ...legacyPoliceSections.map((section) =>
+            section.repeatable === true ? section.maxItems ?? 10 : 1,
+          ),
+        )
+      : 0;
+    return (
+      <div className="space-y-4">
+        {records.map((record, recordIndex) => (
+          <section
+            key={String(record.id)}
+            className="rounded-xl border border-slate-200 bg-white p-4"
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Police verification address {recordIndex + 1}
+              </h3>
+              {editing && records.length > minRecords && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLegacyPoliceHistory((current) =>
+                      current.filter((_item, index) => index !== recordIndex),
+                    )
+                  }
+                  className="text-xs font-semibold text-red-700 hover:underline"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <div className="space-y-4">
+              {legacyPoliceSections.map((section) => (
+                <section key={section.id}>
+                  <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {section.label}
+                  </h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {section.fields
+                      .filter(
+                        (field) =>
+                          field.enabled !== false &&
+                          (!field.visibleWhen ||
+                            record[field.visibleWhen.field] === field.visibleWhen.equals),
+                      )
+                      .map((field) => (
+                        <DynamicFormField
+                          key={field.key}
+                          field={field}
+                          value={record[field.key]}
+                          editing={editing}
+                          onChange={(value) =>
+                            updateLegacyPoliceField(recordIndex, field.key, value)
+                          }
+                        />
+                      ))}
+                  </div>
+                  {(section.documents ?? [])
+                    .filter(
+                      (document) =>
+                        document.enabled !== false &&
+                        (!document.visibleWhen ||
+                          record[document.visibleWhen.field] === document.visibleWhen.equals),
+                    )
+                    .map((document) => {
+                      const recordId = String(record.id);
+                      const requirementCode =
+                        `CLIENT_POLICE:${legacyPoliceFormType}:${section.id}:${document.code}`;
+                      return renderPoliceDocument(
+                        document,
+                        requirementCode,
+                        recordId,
+                        undefined,
+                        `${requirementCode}:${recordId}`,
+                        candidate.policeVerificationHistory?.some(
+                          (savedRecord) => savedRecord.id === recordId,
+                        ) === true,
+                      );
+                    })}
+                </section>
+              ))}
+            </div>
+          </section>
+        ))}
+        {editing && legacyPoliceFormType && records.length < maxRecords && (
+          <button
+            type="button"
+            onClick={() =>
+              setLegacyPoliceHistory((current) => [
+                ...current,
+                { id: newRecordId('police') },
+              ])
+            }
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Add police verification address
+          </button>
+        )}
       </div>
     );
   };
@@ -1366,31 +2022,37 @@ export default function CandidatePortalPreview({
       key: 'family' as const,
       label: 'Family details',
       description: 'Parent, spouse and dependent information',
-      enabled: config.sections.family.enabled,
+      enabled: isTabVisible('family'),
     },
     {
       key: 'identity' as const,
       label: 'ID numbers',
       description: 'Identity values and document copies',
-      enabled: config.sections.identity.enabled,
+      enabled: isTabVisible('identity'),
     },
     {
       key: 'address' as const,
       label: 'Address',
       description: 'Current and permanent address details',
-      enabled: config.sections.address.enabled,
+      enabled: isTabVisible('address'),
     },
     {
       key: 'education' as const,
       label: 'Qualification',
       description: 'Education history and certificates',
-      enabled: config.sections.education.enabled,
+      enabled: isTabVisible('education'),
     },
     {
       key: 'employment' as const,
       label: 'Employment',
       description: 'Current and past employment records',
-      enabled: config.sections.employment.enabled,
+      enabled: isTabVisible('employment'),
+    },
+    {
+      key: 'police' as const,
+      label: 'Police verification',
+      description: 'Police verification details and supporting documents',
+      enabled: isTabVisible('police'),
     },
   ].filter((item) => item.enabled);
 
@@ -1456,6 +2118,13 @@ export default function CandidatePortalPreview({
                         setAddressVerificationLocations(
                           candidate.addressVerificationLocations ?? [],
                         );
+                        setDynamicFormResponses(
+                          createPoliceFormResponses(
+                            policeSnapshotForms,
+                            candidate.candidateDynamicForm?.responses ?? {},
+                          ),
+                        );
+                        setLegacyPoliceHistory(createPoliceHistory(candidate));
                         setEditing(false);
                         setSaveError('');
                       }}
@@ -1526,7 +2195,7 @@ export default function CandidatePortalPreview({
             className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             {visibleTabs.map(({ key, label, icon: Icon }) => {
-              const selected = activeTab === key;
+              const selected = currentTab === key;
               return (
                 <button
                   key={key}
@@ -1556,11 +2225,11 @@ export default function CandidatePortalPreview({
 
         <div
           role="tabpanel"
-          id={`candidate-preview-panel-${activeTab}`}
-          aria-labelledby={`candidate-preview-tab-${activeTab}`}
+          id={`candidate-preview-panel-${currentTab}`}
+          aria-labelledby={`candidate-preview-tab-${currentTab}`}
           className="space-y-5"
         >
-          {activeTab === 'overview' && (
+          {currentTab === 'overview' && (
             <>
               <section className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="text-sm font-semibold text-slate-900">Questions or corrections?</h3>
@@ -1639,14 +2308,14 @@ export default function CandidatePortalPreview({
           {(
             ['details', 'family', 'identity', 'address', 'education', 'employment'] as const
           ).includes(
-            activeTab as 'details' | 'family' | 'identity' | 'address' | 'education' | 'employment',
-          ) && formSections[activeTab as keyof typeof formSections]}
-          {activeTab === 'bgv' && (
+            currentTab as 'details' | 'family' | 'identity' | 'address' | 'education' | 'employment',
+          ) && formSections[currentTab as keyof typeof formSections]}
+          {currentTab === 'bgv' && (
             <PortalCard icon={FileText} title="BGV forms">
               {renderCustomForms('BGV')}
             </PortalCard>
           )}
-          {activeTab === 'reference' && (
+          {currentTab === 'reference' && (
             <>
               <PortalCard icon={Users} title="Professional references">
                 {referenceChecks.length ? (
@@ -1791,7 +2460,7 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('REFERENCE')}
             </>
           )}
-          {activeTab === 'court' && (
+          {currentTab === 'court' && (
             <>
               <PortalCard icon={ShieldCheck} title="Court check">
                 {renderCustomForms('COURT')}
@@ -1799,7 +2468,7 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('COURT')}
             </>
           )}
-          {activeTab === 'cibil' && (
+          {currentTab === 'cibil' && (
             <>
               <PortalCard icon={FileCheck} title="CIBIL forms">
                 {renderCustomForms('CIBIL')}
@@ -1807,7 +2476,7 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('CIBIL')}
             </>
           )}
-          {activeTab === 'world' && (
+          {currentTab === 'world' && (
             <>
               <PortalCard icon={ShieldCheck} title="World check">
                 {renderCustomForms('WORLD')}
@@ -1815,7 +2484,7 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('WORLD')}
             </>
           )}
-          {activeTab === 'socialMedia' && (
+          {currentTab === 'socialMedia' && (
             <>
               <PortalCard icon={FileText} title="Social media check">
                 {renderCustomForms('SOCIAL_MEDIA')}
@@ -1823,12 +2492,49 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('SOCIAL_MEDIA')}
             </>
           )}
-          {activeTab === 'police' && (
-            <PortalCard icon={ShieldCheck} title="Police verification">
-              {renderCustomForms('POLICE_VERIFICATION')}
-            </PortalCard>
+          {currentTab === 'police' && (
+            <div className="space-y-4">
+              {hasDynamicCaseSnapshot ? (
+                <PortalCard
+                  icon={ShieldCheck}
+                  title="Police verification"
+                  description="Police verification details captured for this candidate's selected checks."
+                >
+                  {policeSnapshotForms.length ? (
+                    renderSnapshotPoliceForms()
+                  ) : (
+                    <p className="text-sm text-slate-500">
+                      No police verification details are configured for this case.
+                    </p>
+                  )}
+                  {documentError && (
+                    <p role="alert" className="mt-3 text-sm text-red-700">
+                      {documentError}
+                    </p>
+                  )}
+                </PortalCard>
+              ) : legacyPoliceSections.length ? (
+                <PortalCard
+                  icon={ShieldCheck}
+                  title="Police verification"
+                  description="Police verification details captured from the client-configured form."
+                >
+                  {renderLegacyPoliceForm()}
+                  {documentError && (
+                    <p role="alert" className="mt-3 text-sm text-red-700">
+                      {documentError}
+                    </p>
+                  )}
+                </PortalCard>
+              ) : null}
+              {hasCustomFormFor('POLICE_VERIFICATION') && (
+                <PortalCard icon={ShieldCheck} title="Police verification documents">
+                  {renderCustomForms('POLICE_VERIFICATION')}
+                </PortalCard>
+              )}
+            </div>
           )}
-          {activeTab === 'other' && (
+          {currentTab === 'other' && (
             <>
               <PortalCard icon={FileCheck} title="Other checks">
                 <div className="space-y-5">
@@ -1850,7 +2556,7 @@ export default function CandidatePortalPreview({
               {renderSupportingDocuments('OTHER_CHECKS')}
             </>
           )}
-          {activeTab === 'documents' && (
+          {currentTab === 'documents' && (
             <PortalCard
               icon={FileCheck}
               title="Uploaded documents"
@@ -1879,7 +2585,7 @@ export default function CandidatePortalPreview({
               )}
             </PortalCard>
           )}
-          {activeTab === 'consent' && (
+          {currentTab === 'consent' && (
             <PortalCard
               icon={ShieldCheck}
               title="Review & submit"

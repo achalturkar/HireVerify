@@ -15,6 +15,16 @@ const { normalizeCandidateName, hasCandidateName } = require('../../utils/candid
 const { createCandidateFormPdf } = require('./candidate-form.pdf');
 const candidatePortalService = require('../candidate-portal/candidate-portal.service');
 
+const dynamicFormDto = (bgvCase) => {
+  const snapshot = bgvCase?.formConfigSnapshot;
+  if (!snapshot || !Array.isArray(snapshot.forms)) return null;
+  return {
+    caseId: bgvCase.id,
+    forms: snapshot.forms,
+    responses: bgvCase.formSubmission?.responses || {},
+  };
+};
+
 const toDto = (candidate) => ({
   id: candidate.id,
   companyId: candidate.companyId,
@@ -96,6 +106,9 @@ const toDto = (candidate) => ({
   currentAddress: candidate.currentAddress,
   permanentAddress: candidate.permanentAddress,
   addressVerificationLocations: candidate.addressVerificationLocations || [],
+  policeVerificationHistory: Array.isArray(candidate.policeVerificationHistory)
+    ? candidate.policeVerificationHistory
+    : [],
   status: candidatePortalService.getCandidateIntakeStatus(candidate),
   createdById: candidate.createdById,
   updatedById: candidate.updatedById,
@@ -113,10 +126,16 @@ const toDto = (candidate) => ({
       fileUrl: document.fileUrl,
       verificationStatus: document.verificationStatus,
       uploadedAt: document.uploadedAt,
+      caseId: document.caseId,
+      documentRequirementCode: document.documentRequirementCode,
     })) || [],
   consents: candidate.consents || [],
   portalInvitation: candidate.portalInvitation || null,
   intakeProgress: candidatePortalService.getCandidateProgress(candidate),
+  candidateFormCheckTypes: candidate.bgvCases?.length
+    ? candidate.bgvCases[0].checks?.map(({ type }) => type) || []
+    : null,
+  candidateDynamicForm: dynamicFormDto(candidate.bgvCases?.[0]),
 });
 
 const createCandidateCode = async (clientId, companyId) => {
@@ -472,12 +491,23 @@ const updateForm = async ({ id, companyId, payload, currentUser }) => {
   return getById({ id, companyId: updatedCompanyId });
 };
 
+const updateFormResponses = async ({ id, companyId, currentUser, responses }) => {
+  const updatedCompanyId = await candidatePortalService.saveDynamicResponsesByCompany({
+    candidateId: id,
+    companyId,
+    currentUser,
+    responses,
+  });
+  return getById({ id, companyId: companyId || updatedCompanyId });
+};
+
 const addFormDocument = async ({
   id,
   companyId,
   file,
   documentType,
   documentNumber,
+  documentRequirementCode,
   customFormId,
   documentCategory,
 }) => {
@@ -488,6 +518,7 @@ const addFormDocument = async ({
       file,
       documentType,
       documentNumber,
+      documentRequirementCode,
       customFormId,
       documentCategory,
     });
@@ -521,6 +552,7 @@ module.exports = {
   listForExport,
   update,
   updateForm,
+  updateFormResponses,
   addFormDocument,
   deleteFormDocument,
   remove,

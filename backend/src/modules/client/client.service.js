@@ -5,6 +5,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { prisma } = require('../../common/prisma');
 const repo = require('./client.repository');
+const { refreshCandidateFormSnapshots } = require('../bgv-case/bgv-case.service');
 const {
   normalizeConfig,
   validateConfig,
@@ -398,7 +399,19 @@ const updateSubclient = async ({ parentClientId, subclientId, companyId, payload
     if (sibling)
       throw new ConflictError('A subclient with this name already exists under the client.');
   }
-  return toDto(await repo.update(subclientId, data));
+  const updated = data.candidateFormConfig
+    ? await prisma.$transaction(async (tx) => {
+        const saved = await tx.client.update({ where: { id: subclientId }, data });
+        await refreshCandidateFormSnapshots({
+          database: tx,
+          clientId: parentClientId,
+          subclientId,
+          candidateFormConfig: data.candidateFormConfig,
+        });
+        return saved;
+      })
+    : await repo.update(subclientId, data);
+  return toDto(updated);
 };
 
 const removeSubclient = async ({ parentClientId, subclientId, companyId }) => {
@@ -506,7 +519,18 @@ const update = async ({ id, companyId, payload, currentUser, req }) => {
 
   data.updatedById = currentUser?.id || null;
 
-  const updated = await repo.update(id, data);
+  const updated = data.candidateFormConfig
+    ? await prisma.$transaction(async (tx) => {
+        const saved = await tx.client.update({ where: { id }, data });
+        await refreshCandidateFormSnapshots({
+          database: tx,
+          clientId: id,
+          candidateFormConfig: data.candidateFormConfig,
+          includeInheritedSubclients: true,
+        });
+        return saved;
+      })
+    : await repo.update(id, data);
 
   return toDto(updated);
 };

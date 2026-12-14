@@ -2,9 +2,11 @@ import type {
   BGVCase,
   BGVCaseStatus,
   BGVOverallResult,
+  CandidateFormDefinition,
   CreateBGVCasePayload,
   VerificationCheck,
   VerificationCheckType,
+  VerificationFormTemplate,
   VerificationInsufficiency,
   VerificationProvider,
   VerificationResult,
@@ -220,6 +222,78 @@ export async function updateVerificationCheckType(
     { method: 'PATCH', body: JSON.stringify(payload) },
   );
   return response.data;
+}
+
+export async function listVerificationForms(
+  type: VerificationType,
+  token: string | null,
+  includeDraft = false,
+): Promise<VerificationFormTemplate[]> {
+  const response = await request<{ data: VerificationFormTemplate[] }>(
+    `/platform/verification-checks/${encodeURIComponent(type)}/forms${query({
+      includeDraft: includeDraft ? 'true' : undefined,
+    })}`,
+    token,
+  );
+  return response.data;
+}
+
+export async function listCandidateFormCatalog(
+  token: string | null,
+): Promise<VerificationFormTemplate[]> {
+  const response = await request<{ data: VerificationFormTemplate[] }>(
+    '/platform/verification-checks/forms/catalog',
+    token,
+  );
+  return response.data;
+}
+
+export async function createVerificationForm(
+  type: VerificationType,
+  payload: {
+    code: string;
+    name: string;
+    description?: string;
+    definition: CandidateFormDefinition;
+  },
+  token: string | null,
+): Promise<VerificationFormTemplate> {
+  const response = await request<{ data: VerificationFormTemplate }>(
+    `/platform/verification-checks/${encodeURIComponent(type)}/forms`,
+    token,
+    { method: 'POST', body: JSON.stringify(payload) },
+  );
+  return response.data;
+}
+
+export async function saveVerificationFormDraft(
+  type: VerificationType,
+  templateId: string,
+  payload: {
+    name: string;
+    description?: string;
+    definition: CandidateFormDefinition;
+  },
+  token: string | null,
+): Promise<VerificationFormTemplate> {
+  const response = await request<{ data: VerificationFormTemplate }>(
+    `/platform/verification-checks/${encodeURIComponent(type)}/forms/${templateId}/draft`,
+    token,
+    { method: 'PUT', body: JSON.stringify(payload) },
+  );
+  return response.data;
+}
+
+export async function publishVerificationForm(
+  type: VerificationType,
+  templateId: string,
+  token: string | null,
+): Promise<void> {
+  await request(
+    `/platform/verification-checks/${encodeURIComponent(type)}/forms/${templateId}/publish`,
+    token,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
 }
 export async function listCompanyVerifiers(
   token: string | null,

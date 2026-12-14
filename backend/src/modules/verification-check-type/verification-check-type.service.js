@@ -1,7 +1,40 @@
 'use strict';
 
 const repo = require('./verification-check-type.repository');
+const { prisma } = require('../../common/prisma');
 const { BadRequestError, ConflictError, NotFoundError } = require('../../utils/errors');
+const { validateFormDefinition } = require('./verification-form-definition');
+
+const starterFormDefinition = (label) =>
+  validateFormDefinition({
+    description: `Provide information needed for the ${label} check.`,
+    sections: [
+      {
+        id: 'check_details',
+        label: 'Candidate information',
+        repeatable: false,
+        fields: [
+          {
+            key: 'check_details',
+            label: 'Additional check details',
+            type: 'textarea',
+            required: false,
+            enabled: true,
+          },
+        ],
+        documents: [
+          {
+            code: 'SUPPORTING_DOCUMENT',
+            label: 'Supporting document',
+            required: false,
+            enabled: true,
+            acceptedTypes: ['PDF', 'JPG', 'PNG'],
+            maxFileSizeMb: 10,
+          },
+        ],
+      },
+    ],
+  });
 
 const toTypeKey = (label) => {
   const normalized = label.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
@@ -25,11 +58,32 @@ const create = async ({ label, description }) => {
   if (await repo.findByType(type))
     throw new ConflictError('A verification check with this name or key already exists.');
   try {
-    return await repo.create({
-      type,
-      label,
-      description: description || null,
-      defaultProvider: 'MANUAL',
+    return await prisma.$transaction(async (tx) => {
+      const checkType = await tx.verificationCheckType.create({
+        data: {
+          type,
+          label,
+          description: description || null,
+          defaultProvider: 'MANUAL',
+        },
+      });
+      await tx.verificationFormTemplate.create({
+        data: {
+          checkType: type,
+          code: 'CLIENT_STARTER',
+          name: `${label} candidate form`,
+          description: `Starter client-specific form for ${label}.`,
+          versions: {
+            create: {
+              version: 1,
+              status: 'PUBLISHED',
+              definition: starterFormDefinition(label),
+              publishedAt: new Date(),
+            },
+          },
+        },
+      });
+      return checkType;
     });
   } catch (error) {
     if (error.code === 'P2002')

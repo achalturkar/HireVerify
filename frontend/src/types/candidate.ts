@@ -1,5 +1,6 @@
 import type { PaginationMeta } from '@/src/types/user';
 import type { CandidateFormConfig } from '@/src/types/client';
+import type { CandidateFormDefinition } from '@/src/types/bgv';
 
 export type CandidateStatus =
   | 'PENDING'
@@ -62,6 +63,7 @@ export interface CandidateEducationRecord {
   universityName: string | null;
   yearOfPassing: string | number | null;
   gradeOrPercentage: string | null;
+  [key: string]: unknown;
 }
 
 export interface CandidateReferenceCheck {
@@ -77,6 +79,17 @@ export interface CandidateReferenceCheck {
   candidateDesignation: string | null;
   candidateDepartment: string | null;
   linkedInProfile: string | null;
+}
+
+export interface CandidateDynamicFormSubmission {
+  caseId: string;
+  forms: {
+    checkType: string;
+    templateName: string;
+    formKey: string;
+    definition: CandidateFormDefinition;
+  }[];
+  responses: Record<string, Record<string, unknown>>;
 }
 
 export interface ListCandidatesParams {
@@ -153,6 +166,8 @@ export interface Candidate {
   educationHistory?: CandidateEducationRecord[];
   employmentHistory?: CandidateEmploymentRecord[];
   referenceChecks?: CandidateReferenceCheck[];
+  policeVerificationHistory?: Record<string, unknown>[];
+  candidateDynamicForm?: CandidateDynamicFormSubmission | null;
   currentAddress?: string | null;
   permanentAddress?: string | null;
   addressVerificationLocations?: ('current' | 'permanent')[];
@@ -161,6 +176,7 @@ export interface Candidate {
   updatedById: string | null;
   createdAt: string;
   updatedAt: string;
+  candidateFormCheckTypes?: string[] | null;
   bgvCaseCount?: number;
   openInsufficiencyCount?: number;
   consents?: {
@@ -172,7 +188,13 @@ export interface Candidate {
   }[];
   portalInvitation?: CandidatePortalSummary | null;
   intakeProgress?: {
-    pending: { key: string; label: string; type: string; documentType?: string }[];
+    pending: {
+      key: string;
+      label: string;
+      type: string;
+      category?: string;
+      documentType?: string;
+    }[];
     pendingCount: number;
     profileComplete: boolean;
   };

@@ -6,6 +6,7 @@ import {
   isDocumentRejected,
 } from './candidate-document-display';
 import type { CandidateCustomForm } from '../types/client';
+import type { CandidateDynamicFormSubmission } from '../types/candidate';
 
 const customForms: CandidateCustomForm[] = [
   {
@@ -78,6 +79,130 @@ describe('candidate document display', () => {
         candidate,
       ),
     ).toBe('Education certificate — Bachelor of Commerce');
+  });
+
+  it('uses configured employment and education names for dynamic uploads', () => {
+    const dynamicForms = {
+      EDUCATION: {
+        enabled: true,
+        templateId: null,
+        definition: {
+          sections: [
+            {
+              id: 'education_history',
+              fields: [],
+              documents: [
+                {
+                  code: 'MARKSHEET',
+                  label: 'Marksheet',
+                  required: true,
+                  acceptedTypes: ['PDF'],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      EMPLOYMENT: {
+        enabled: true,
+        templateId: null,
+        definition: {
+          sections: [
+            {
+              id: 'employment_history',
+              fields: [],
+              documents: [
+                {
+                  code: 'OFFER_LETTER',
+                  label: 'Offer Letter',
+                  required: true,
+                  acceptedTypes: ['PDF'],
+                },
+                {
+                  code: 'RELIEVING_LETTER',
+                  label: 'Relieving Letter',
+                  required: false,
+                  acceptedTypes: ['PDF'],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    } as const;
+    const candidateWithDynamicForms = {
+      ...candidate,
+      client: { candidateFormConfig: { customForms, dynamicForms } },
+    };
+
+    expect(
+      candidateDocumentDisplayName(
+        {
+          documentType: 'OTHER',
+          documentNumber: 'employer-1',
+          documentRequirementCode:
+            'CLIENT_EMPLOYMENT:employment_history:RELIEVING_LETTER',
+        },
+        candidateWithDynamicForms,
+      ),
+    ).toBe('Relieving Letter');
+    expect(
+      candidateDocumentDisplayName(
+        {
+          documentType: 'OTHER',
+          documentNumber: 'education-1',
+          documentRequirementCode: 'CLIENT_EDUCATION:education_history:MARKSHEET',
+        },
+        candidateWithDynamicForms,
+      ),
+    ).toBe('Bachelor of Commerce Marksheet');
+  });
+
+  it('uses the case form definition to label dynamic police documents', () => {
+    const candidateDynamicForm: CandidateDynamicFormSubmission = {
+      caseId: 'case-1',
+      forms: [
+        {
+          checkType: 'POLICE_VERIFICATION',
+          templateName: 'Police verification',
+          formKey: 'POLICE_VERIFICATION:police-template',
+          definition: {
+            sections: [
+              {
+                id: 'police_address',
+                label: 'Police address',
+                fields: [],
+                documents: [
+                  {
+                    code: 'POLICE_REPORT',
+                    label: 'Police report',
+                    required: true,
+                    acceptedTypes: ['PDF'],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      responses: {},
+    };
+    const candidateWithCaseForm = {
+      ...candidate,
+      candidateDynamicForm,
+    };
+
+    expect(
+      candidateDocumentDisplayName(
+        {
+          documentType: 'OTHER',
+          documentNumber: 'police-row-1',
+          documentRequirementCode:
+            'POLICE_VERIFICATION:police-template:police_address:POLICE_REPORT',
+        },
+        candidateWithCaseForm,
+      ),
+    ).toBe('Police report');
   });
 
   it('distinguishes an uploaded file from its review status', () => {

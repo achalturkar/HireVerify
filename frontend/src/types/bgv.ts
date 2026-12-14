@@ -27,6 +27,71 @@ export interface VerificationCheckType {
   updatedAt: string;
 }
 
+export type CandidateDynamicFieldType =
+  | 'text'
+  | 'textarea'
+  | 'email'
+  | 'phone'
+  | 'number'
+  | 'date'
+  | 'select'
+  | 'checkbox'
+  | 'gps';
+
+export interface CandidateDynamicField {
+  key: string;
+  label: string;
+  type: CandidateDynamicFieldType;
+  required: boolean;
+  enabled?: boolean;
+  placeholder?: string;
+  options?: string[];
+  visibleWhen?: { field: string; equals: string | number | boolean };
+}
+
+export interface CandidateDynamicDocument {
+  code: string;
+  label: string;
+  required: boolean;
+  enabled?: boolean;
+  acceptedTypes: ('PDF' | 'DOC' | 'DOCX' | 'JPG' | 'PNG')[];
+  maxFileSizeMb?: number;
+  instructions?: string;
+  visibleWhen?: { field: string; equals: string | number | boolean };
+}
+
+export interface CandidateDynamicSection {
+  id: string;
+  label: string;
+  enabled?: boolean;
+  repeatable?: boolean;
+  minItems?: number;
+  maxItems?: number;
+  fields: CandidateDynamicField[];
+  documents?: CandidateDynamicDocument[];
+}
+
+export interface CandidateFormDefinition {
+  description?: string;
+  sections: CandidateDynamicSection[];
+}
+
+export interface VerificationFormTemplate {
+  id: string;
+  checkType: VerificationType;
+  code: string;
+  name: string;
+  description?: string | null;
+  isActive: boolean;
+  versions: {
+    id: string;
+    version: number;
+    status: 'DRAFT' | 'PUBLISHED';
+    definition: CandidateFormDefinition;
+    publishedAt?: string | null;
+  }[];
+}
+
 export interface VerificationDocumentSummary {
   id: string;
   fileName: string;

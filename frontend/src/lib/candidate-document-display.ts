@@ -1,18 +1,26 @@
 import { candidateDocumentTypeLabel } from './candidate-portal-forms';
-import type { CandidateCustomForm } from '../types/client';
+import type { CandidateCustomForm, CandidateFormConfig } from '../types/client';
+import type { CandidateDynamicFormSubmission } from '../types/candidate';
 
 type DocumentRecord = {
   documentType: string;
   documentNumber?: string | null;
+  documentRequirementCode?: string | null;
+};
+
+type CandidateDocumentFormConfig = {
+  customForms?: CandidateCustomForm[];
+  dynamicForms?: CandidateFormConfig['dynamicForms'];
 };
 
 type CandidateDocumentContext = {
-  client?: { candidateFormConfig?: { customForms?: CandidateCustomForm[] } | null } | null;
-  subclient?: { candidateFormConfig?: { customForms?: CandidateCustomForm[] } | null } | null;
+  client?: { candidateFormConfig?: CandidateDocumentFormConfig | null } | null;
+  subclient?: { candidateFormConfig?: CandidateDocumentFormConfig | null } | null;
   educationHistory?: unknown;
   employmentHistory?: unknown;
   highestQualification?: unknown;
   currentEmployer?: unknown;
+  candidateDynamicForm?: CandidateDynamicFormSubmission | null;
 };
 
 function records(value: unknown): Record<string, unknown>[] {
@@ -32,11 +40,44 @@ function configuredForms(candidate: CandidateDocumentContext): CandidateCustomFo
   );
 }
 
+function configuredDynamicForms(
+  candidate: CandidateDocumentContext,
+): CandidateFormConfig['dynamicForms'] | undefined {
+  return (
+    candidate.subclient?.candidateFormConfig?.dynamicForms ??
+    candidate.client?.candidateFormConfig?.dynamicForms
+  );
+}
+
+function caseDynamicDocumentLabel(
+  document: DocumentRecord,
+  candidate: CandidateDocumentContext,
+): string | undefined {
+  const requirementCode = document.documentRequirementCode;
+  if (!requirementCode) return undefined;
+  for (const form of candidate.candidateDynamicForm?.forms ?? []) {
+    const templateCode = form.formKey.slice(form.checkType.length + 1);
+    for (const section of form.definition.sections) {
+      if (section.enabled === false) continue;
+      const match = section.documents?.find(
+        (item) =>
+          item.enabled !== false &&
+          `${form.checkType}:${templateCode}:${section.id}:${item.code}` === requirementCode,
+      );
+      if (match) return match.label;
+    }
+  }
+  return undefined;
+}
+
 export function candidateDocumentDisplayName(
   document: DocumentRecord,
   candidate: CandidateDocumentContext,
 ): string {
-  const documentTypeLabel = candidateDocumentTypeLabel(document, configuredForms(candidate));
+  const caseDynamicLabel = caseDynamicDocumentLabel(document, candidate);
+  const documentTypeLabel =
+    caseDynamicLabel ??
+    candidateDocumentTypeLabel(document, configuredForms(candidate), configuredDynamicForms(candidate));
 
   const supportingCategory = document.documentNumber?.startsWith('CHECK_SUPPORTING:')
     ? document.documentNumber.slice('CHECK_SUPPORTING:'.length)
@@ -57,11 +98,32 @@ export function candidateDocumentDisplayName(
   }
 
   const customFormLabel = document.documentNumber?.startsWith('CUSTOM_FORM:')
-    ? candidateDocumentTypeLabel(document, configuredForms(candidate))
+    ? candidateDocumentTypeLabel(
+        document,
+        configuredForms(candidate),
+        configuredDynamicForms(candidate),
+      )
     : null;
   if (customFormLabel && customFormLabel !== 'Other') return customFormLabel;
 
-  if (document.documentType === 'OTHER') return 'Other document';
+  if (document.documentRequirementCode?.startsWith('CLIENT_EDUCATION:')) {
+    const educationRecord = records(candidate.educationHistory).find(
+      (record) => record.id === document.documentNumber,
+    );
+    const courseType =
+      educationRecord?.qualification ??
+      educationRecord?.courseType ??
+      educationRecord?.course_type ??
+      candidate.highestQualification;
+    return courseType ? `${String(courseType)} ${documentTypeLabel}` : documentTypeLabel;
+  }
+  if (
+    document.documentType === 'OTHER' &&
+    !caseDynamicLabel &&
+    !document.documentRequirementCode?.startsWith('CLIENT_')
+  ) {
+    return 'Other document';
+  }
   if (document.documentType === 'EDUCATION_CERTIFICATE') {
     const educationRecord =
       records(candidate.educationHistory).find((record) => record.id === document.documentNumber) ??

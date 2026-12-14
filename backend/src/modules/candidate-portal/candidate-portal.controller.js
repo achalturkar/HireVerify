@@ -93,6 +93,13 @@ const downloadFormTemplate = asyncHandler(async (req, res, next) => {
 const updateProfile = asyncHandler(async (req, res) =>
   success(res, await service.updateProfile(req.params.token, req.body), 'Details updated.'),
 );
+const saveFormResponses = asyncHandler(async (req, res) =>
+  success(
+    res,
+    await service.saveDynamicResponses(req.params.token, req.body),
+    'Candidate form saved.',
+  ),
+);
 const consent = asyncHandler(async (req, res) =>
   success(res, await service.recordConsent(req.params.token, req.body, req), 'Consent recorded.'),
 );
@@ -106,6 +113,7 @@ const uploadDocument = asyncHandler(async (req, res) =>
       req.body.documentNumber,
       req.body.customFormId,
       req.body.documentCategory,
+      req.body.documentRequirementCode,
     ),
     'Document uploaded.',
   ),
@@ -129,6 +137,7 @@ module.exports = {
   getPortal,
   downloadFormTemplate,
   updateProfile,
+  saveFormResponses,
   consent,
   uploadDocument,
   deletePortalDocument,

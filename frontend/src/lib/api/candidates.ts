@@ -477,6 +477,7 @@ export type CandidateFormUpdate = Partial<
     | 'educationHistory'
     | 'employmentHistory'
     | 'referenceChecks'
+    | 'policeVerificationHistory'
     | 'currentAddress'
     | 'permanentAddress'
     | 'addressVerificationLocations'
@@ -495,12 +496,27 @@ export async function updateCandidateForm(
   return json.data.data as Candidate;
 }
 
+export type CandidateFormResponses = Record<string, Record<string, unknown>>;
+
+export async function updateCandidateFormResponses(
+  id: string,
+  responses: CandidateFormResponses,
+  accessToken?: string | null,
+): Promise<Candidate> {
+  const json = await authFetch(`/candidates/${id}/form-responses`, accessToken, {
+    method: 'PATCH',
+    body: JSON.stringify({ responses }),
+  });
+  return json.data.data as Candidate;
+}
+
 export async function uploadCandidateFormDocument(
   id: string,
   file: File,
   options: {
     documentType: string;
     documentNumber?: string;
+    documentRequirementCode?: string;
     documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION';
     customFormId?: string;
   },
@@ -511,6 +527,8 @@ export async function uploadCandidateFormDocument(
   body.append('file', file);
   body.append('documentType', options.documentType);
   if (options.documentNumber) body.append('documentNumber', options.documentNumber);
+  if (options.documentRequirementCode)
+    body.append('documentRequirementCode', options.documentRequirementCode);
   if (options.documentCategory) body.append('documentCategory', options.documentCategory);
   if (options.customFormId) body.append('customFormId', options.customFormId);
   const response = await fetch(`${API_BASE}/candidates/${id}/documents`, {
@@ -597,6 +615,21 @@ export interface CandidatePortalStatus {
   reminderCount: number;
   lastRemindedAt: string | null;
   url: string | null;
+  formSubmission?: {
+    status: 'DRAFT' | 'SUBMITTED' | 'NEEDS_CORRECTION';
+    referenceNumber: string | null;
+    submittedAt: string | null;
+    caseNumber: string;
+    documents: {
+      code: string;
+      label: string;
+      checkType: string;
+      required: boolean;
+      uploaded: boolean;
+      fileName: string | null;
+      uploadedAt: string | null;
+    }[];
+  } | null;
 }
 
 export interface CandidatePortalReminderResult extends CandidatePortalStatus {

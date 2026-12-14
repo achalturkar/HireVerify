@@ -24,7 +24,7 @@ const documentUpload = multer({
       cb(null, `${crypto.randomBytes(16).toString('hex')}${extension}`);
     },
   }),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 50 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
     const extension = path.extname(file.originalname).toLowerCase();
     const mimeType = file.mimetype.toLowerCase();
@@ -53,7 +53,7 @@ const uploadCandidateDocument = (req, res, next) => {
     if (error instanceof multer.MulterError) {
       return next(
         new BadRequestError(
-          error.code === 'LIMIT_FILE_SIZE' ? 'Documents must be 10 MB or smaller.' : error.message,
+          error.code === 'LIMIT_FILE_SIZE' ? 'Documents must be 50 MB or smaller.' : error.message,
         ),
       );
     }
@@ -112,6 +112,7 @@ router.use('/:token', (_req, res, next) => {
 router.get('/:token/forms/:formId', controller.downloadFormTemplate);
 router.get('/:token', controller.getPortal);
 router.patch('/:token/profile', controller.updateProfile);
+router.patch('/:token/form-responses', controller.saveFormResponses);
 router.post('/:token/consent', controller.consent);
 router.post(
   '/:token/documents',

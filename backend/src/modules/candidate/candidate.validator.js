@@ -183,8 +183,18 @@ const formDocumentUploadValidator = {
   body: Joi.object({
     documentType: Joi.string().required(),
     documentNumber: Joi.string().max(100).allow(''),
+    documentRequirementCode: Joi.string().max(300),
     customFormId: Joi.string().uuid(),
     documentCategory: Joi.string().valid('EMPLOYMENT', 'ADDRESS', 'EDUCATION'),
+  })
+    .unknown(false)
+    .required(),
+};
+
+const formResponsesValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+  body: Joi.object({
+    responses: Joi.object().unknown(true).required(),
   })
     .unknown(false)
     .required(),
@@ -259,6 +269,7 @@ module.exports = {
   updateValidator,
   formUpdateValidator,
   formDocumentUploadValidator,
+  formResponsesValidator,
   formDocumentDeleteValidator,
   listValidator,
   bulkImportValidator,

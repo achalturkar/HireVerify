@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  candidateDynamicDocumentLabel,
   candidateDocumentTypeLabel,
   candidatePortalFileUrl,
+  getCandidateAccessibleCustomForms,
   getDisplayableCustomForms,
 } from './candidate-portal-forms';
+import { DEFAULT_CANDIDATE_FORM_CONFIG } from '../types/client';
 
 const forms = [
   {
@@ -33,6 +36,37 @@ const forms = [
 ] as const;
 
 describe('displayable custom forms', () => {
+  it('only exposes enabled forms for checks selected on the candidate case', () => {
+    const configuredForms = [
+      { ...forms[1], category: 'CIBIL' as const },
+      { ...forms[1], id: 'court', category: 'COURT' as const },
+      { ...forms[1], id: 'disabled', category: 'CIBIL' as const, enabled: false },
+    ];
+
+    expect(
+      getCandidateAccessibleCustomForms(
+        configuredForms,
+        DEFAULT_CANDIDATE_FORM_CONFIG,
+        ['CIBIL'],
+      ).map((form) => form.id),
+    ).toEqual(['bgv-optional']);
+  });
+
+  it('keeps configured forms available when no case check list exists', () => {
+    const configuredForms = [
+      { ...forms[1], category: 'CIBIL' as const },
+      { ...forms[1], id: 'court', category: 'COURT' as const },
+    ];
+
+    expect(
+      getCandidateAccessibleCustomForms(
+        configuredForms,
+        DEFAULT_CANDIDATE_FORM_CONFIG,
+        null,
+      ).map((form) => form.id),
+    ).toEqual(['bgv-optional', 'court']);
+  });
+
   it('labels uploaded custom forms by category instead of OTHER', () => {
     expect(
       candidateDocumentTypeLabel(
@@ -83,6 +117,87 @@ describe('displayable custom forms', () => {
         [],
       ),
     ).toBe('CIBIL supporting document');
+  });
+
+  it('labels dynamic uploads by their configured form category', () => {
+    expect(
+      candidateDocumentTypeLabel(
+        {
+          documentType: 'OTHER',
+          documentRequirementCode: 'CLIENT_EDUCATION:education:certificate',
+        },
+        [],
+      ),
+    ).toBe('Education document');
+    expect(
+      candidateDocumentTypeLabel(
+        {
+          documentType: 'OTHER',
+          documentRequirementCode: 'CLIENT_EMPLOYMENT:current:proof',
+        },
+        [],
+      ),
+    ).toBe('Employment document');
+    expect(
+      candidateDocumentTypeLabel(
+        {
+          documentType: 'OTHER',
+          documentRequirementCode: 'CLIENT_POLICE:police:address:proof',
+        },
+        [],
+      ),
+    ).toBe('Police verification document');
+  });
+
+  it('uses the configured name for dynamic employment documents', () => {
+    const dynamicForms = {
+      EMPLOYMENT: {
+        enabled: true,
+        templateId: null,
+        definition: {
+          sections: [
+            {
+              id: 'employment_history',
+              fields: [],
+              documents: [
+                {
+                  code: 'OFFER_LETTER',
+                  label: 'Offer Letter',
+                  required: true,
+                  acceptedTypes: ['PDF'],
+                },
+                {
+                  code: 'RELIEVING_LETTER',
+                  label: 'Relieving Letter',
+                  required: false,
+                  acceptedTypes: ['PDF'],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    } as const;
+
+    expect(
+      candidateDynamicDocumentLabel(
+        {
+          documentRequirementCode:
+            'CLIENT_EMPLOYMENT:employment_history:RELIEVING_LETTER',
+        },
+        dynamicForms,
+      ),
+    ).toBe('Relieving Letter');
+    expect(
+      candidateDocumentTypeLabel(
+        {
+          documentType: 'OTHER',
+          documentRequirementCode: 'CLIENT_EMPLOYMENT:employment_history:OFFER_LETTER',
+        },
+        [],
+        dynamicForms,
+      ),
+    ).toBe('Offer Letter');
   });
 
   it('resolves uploaded document URLs against the API origin', () => {

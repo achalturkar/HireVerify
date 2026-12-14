@@ -93,7 +93,11 @@ const findById = (id, companyId, { includeDeleted = false } = {}) =>
       bgvCases: {
         orderBy: { createdAt: 'desc' },
         take: 1,
-        include: { checks: { include: { documents: true } }, consents: true },
+        include: {
+          checks: { include: { documents: true } },
+          consents: true,
+          formSubmission: true,
+        },
       },
       portalInvitation: {
         select: {

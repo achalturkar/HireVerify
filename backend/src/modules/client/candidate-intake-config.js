@@ -1,6 +1,7 @@
 'use strict';
 
 const { BadRequestError } = require('../../utils/errors');
+const { validateFormDefinition } = require('../verification-check-type/verification-form-definition');
 
 const IDENTITY_FIELDS = [
   { key: 'aadhaarNumber', documentType: 'AADHAAR', label: 'Aadhaar', pattern: /^\d{12}$/ },
@@ -92,6 +93,74 @@ const EDUCATION_DOCUMENT_TYPES = [
   'FINAL_YEAR_MARKSHEET',
   'ONLINE_RESULT_DOCUMENT',
 ];
+const EDUCATION_DOCUMENT_LABELS = {
+  EDUCATION_CERTIFICATE: 'Education certificate',
+  DEGREE_CERTIFICATE: 'Degree certificate',
+  DEGREE_FINAL_YEAR_MARKSHEET: 'Degree certificate with final-year marksheet',
+  ALL_YEAR_MARKSHEETS: 'All-year pass marksheets',
+  CONSOLIDATED_MARKSHEET: 'Consolidated marksheet',
+  PROVISIONAL_CERTIFICATE: 'Provisional certificate',
+  FINAL_YEAR_MARKSHEET: 'Final-year marksheet',
+  ONLINE_RESULT_DOCUMENT: 'Online result document (issued within one year)',
+};
+const EDUCATION_FIELDS = [
+  {
+    key: 'qualification',
+    label: 'Education',
+    options: [
+      '10th',
+      '12th',
+      'Diploma',
+      "Bachelor's",
+      'Graduate',
+      "Master's",
+      'Post graduate',
+      'Doctorate',
+    ],
+  },
+  {
+    key: 'courseName',
+    label: 'Course or degree',
+    placeholder: 'For example B.Tech Computer Science',
+    options: [
+      'BCA',
+      'B.Sc',
+      'B.Com',
+      'B.A',
+      'BBA',
+      'B.Tech',
+      'B.E',
+      'B.Ed',
+      'B.Pharm',
+      'B.Arch',
+      'LLB',
+      'MBBS',
+      'MCA',
+      'M.Sc',
+      'M.Com',
+      'M.A',
+      'MBA',
+      'M.Tech',
+      'Ph.D.',
+      'Other',
+    ],
+  },
+  { key: 'institutionName', label: 'College or school' },
+  { key: 'universityName', label: 'University or board' },
+  { key: 'yearOfPassing', label: 'Year of passing', placeholder: '2021' },
+  {
+    key: 'gradeOrPercentage',
+    label: 'Percentage or CGPA',
+    placeholder: 'For example 78% or 8.4 CGPA',
+  },
+];
+const EDUCATION_ATTENDANCE_OPTIONS = [
+  'Regular',
+  'Part-time',
+  'Distance / Online',
+  'Correspondence',
+  'Other',
+];
 const CUSTOM_FORM_CATEGORIES = [
   'BGV',
   'IDENTITY',
@@ -114,12 +183,27 @@ const REFERENCE_FIELDS = [
   { key: 'organization', label: 'Company Name', required: true },
   { key: 'email', label: 'Official Email ID', required: false },
   { key: 'phone', label: 'Contact Number', required: true },
-  { key: 'relationship', label: 'Relationship', required: true },
+  {
+    key: 'relationship',
+    label: 'Relationship',
+    required: true,
+    options: ['Reporting Manager', 'Team Leader', 'Colleague'],
+  },
   { key: 'workingPeriodFrom', label: 'Working Period – From', required: true },
   { key: 'workingPeriodTo', label: 'Working Period – To', required: true },
   { key: 'candidateDesignation', label: "Candidate's Designation", required: true },
-  { key: 'candidateDepartment', label: "Candidate's Department", required: true },
-  { key: 'linkedInProfile', label: 'LinkedIn Profile', required: false },
+  {
+    key: 'candidateDepartment',
+    label: "Candidate's Department",
+    required: true,
+    placeholder: 'IT, HR, Finance, Sales, etc.',
+  },
+  {
+    key: 'linkedInProfile',
+    label: 'LinkedIn Profile',
+    required: false,
+    placeholder: 'https://www.linkedin.com/in/...',
+  },
 ];
 const CANDIDATE_FORM_REQUIRED_FIELDS = {
   phone: true,
@@ -174,7 +258,16 @@ const DEFAULT_CANDIDATE_FORM_CONFIG = Object.fromEntries(
 DEFAULT_CANDIDATE_FORM_CONFIG.sections = DEFAULT_SECTION_CONFIG;
 DEFAULT_CANDIDATE_FORM_CONFIG.referenceDescription = DEFAULT_REFERENCE_DESCRIPTION;
 DEFAULT_CANDIDATE_FORM_CONFIG.referenceFields = Object.fromEntries(
-  REFERENCE_FIELDS.map(({ key, label, required }) => [key, { enabled: true, required, label }]),
+  REFERENCE_FIELDS.map(({ key, label, required, placeholder, options }) => [
+    key,
+    {
+      enabled: true,
+      required,
+      label,
+      ...(placeholder ? { placeholder } : {}),
+      ...(options ? { options: [...options] } : {}),
+    },
+  ]),
 );
 DEFAULT_CANDIDATE_FORM_CONFIG.address = {
   showVerificationLocationSelector: false,
@@ -193,6 +286,9 @@ DEFAULT_CANDIDATE_FORM_CONFIG.employmentDocuments = EMPLOYMENT_DOCUMENT_TYPES.ma
   required: false,
 }));
 DEFAULT_CANDIDATE_FORM_CONFIG.currentEmploymentEnabled = true;
+DEFAULT_CANDIDATE_FORM_CONFIG.pastEmploymentEnabled = true;
+DEFAULT_CANDIDATE_FORM_CONFIG.fresherOptionEnabled = true;
+DEFAULT_CANDIDATE_FORM_CONFIG.minPastEmploymentRecords = 1;
 DEFAULT_CANDIDATE_FORM_CONFIG.maxPastEmploymentRecords = 9;
 DEFAULT_CANDIDATE_FORM_CONFIG.requireEmploymentDocumentPerEmployer = false;
 DEFAULT_CANDIDATE_FORM_CONFIG.requiredEmploymentEmployerCount = 3;
@@ -201,12 +297,32 @@ DEFAULT_CANDIDATE_FORM_CONFIG.educationDocuments = EDUCATION_DOCUMENT_TYPES.map(
   type,
   enabled: true,
   required: false,
+  label: EDUCATION_DOCUMENT_LABELS[type],
 }));
+DEFAULT_CANDIDATE_FORM_CONFIG.dynamicForms = {};
 DEFAULT_CANDIDATE_FORM_CONFIG.fields = Object.fromEntries(
   Object.entries(CANDIDATE_FORM_REQUIRED_FIELDS).map(([key, required]) => [key, { required }]),
 );
+DEFAULT_CANDIDATE_FORM_CONFIG.educationFields = Object.fromEntries(
+  EDUCATION_FIELDS.map(({ key, label, placeholder, options }) => [
+    key,
+    {
+      enabled: true,
+      required: false,
+      label,
+      ...(placeholder ? { placeholder } : {}),
+      ...(options ? { options: [...options] } : {}),
+    },
+  ]),
+);
 const normalizeConfig = (value) => {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  let dynamicForms =
+    source.dynamicForms &&
+    typeof source.dynamicForms === 'object' &&
+    !Array.isArray(source.dynamicForms)
+      ? source.dynamicForms
+      : {};
   const invitationExpiryDays =
     Number.isInteger(source.invitationExpiryDays) &&
     source.invitationExpiryDays >= 1 &&
@@ -224,7 +340,7 @@ const normalizeConfig = (value) => {
       ? source.referenceFields
       : {};
   const referenceFields = Object.fromEntries(
-    REFERENCE_FIELDS.map(({ key, label, required }) => {
+    REFERENCE_FIELDS.map(({ key, label, required, placeholder, options }) => {
       const field =
         sourceReferenceFields[key] &&
         typeof sourceReferenceFields[key] === 'object' &&
@@ -236,12 +352,29 @@ const normalizeConfig = (value) => {
         typeof field.label === 'string' && field.label.trim().length <= 100
           ? field.label.trim()
           : label;
+      const configuredPlaceholder =
+        typeof field.placeholder === 'string' && field.placeholder.length <= 200
+          ? field.placeholder
+          : placeholder;
+      const configuredOptions =
+        key === 'relationship' && Array.isArray(field.options)
+          ? [
+              ...new Set(
+                field.options
+                  .filter((option) => typeof option === 'string')
+                  .map((option) => option.trim())
+                  .filter(Boolean),
+              ),
+            ].slice(0, 50)
+          : options;
       return [
         key,
         {
           enabled,
           required: enabled && (typeof field.required === 'boolean' ? field.required : required),
           label: configuredLabel || label,
+          ...(configuredPlaceholder !== undefined ? { placeholder: configuredPlaceholder } : {}),
+          ...(configuredOptions?.length ? { options: configuredOptions } : {}),
         },
       ];
     }),
@@ -260,6 +393,164 @@ const normalizeConfig = (value) => {
       ];
     }),
   );
+  const sourceEducationFields =
+    source.educationFields &&
+    typeof source.educationFields === 'object' &&
+    !Array.isArray(source.educationFields)
+      ? source.educationFields
+      : {};
+  const educationFields = Object.fromEntries(
+    EDUCATION_FIELDS.map(({ key, label, placeholder, options }) => {
+      const field =
+        sourceEducationFields[key] &&
+        typeof sourceEducationFields[key] === 'object' &&
+        !Array.isArray(sourceEducationFields[key])
+          ? sourceEducationFields[key]
+          : {};
+      const enabled = typeof field.enabled === 'boolean' ? field.enabled : true;
+      const required = enabled && (
+        typeof field.required === 'boolean' ? field.required : fields[key]?.required ?? false
+      );
+      fields[key] = { required };
+      return [
+        key,
+        {
+          enabled,
+          required,
+          label:
+            typeof field.label === 'string' && field.label.trim() && field.label.trim().length <= 100
+              ? field.label.trim()
+              : label,
+          placeholder:
+            typeof field.placeholder === 'string' && field.placeholder.length <= 200
+              ? field.placeholder
+              : placeholder ?? '',
+          ...(options
+            ? {
+                options:
+                  Array.isArray(field.options) && field.options.length
+                    ? [
+                        ...new Set(
+                          field.options
+                            .filter((option) => typeof option === 'string')
+                            .map((option) => option.trim())
+                            .filter(Boolean),
+                        ),
+                      ].slice(0, 50)
+                    : [...options],
+              }
+            : {}),
+        },
+      ];
+    }),
+  );
+  const educationForm = dynamicForms.EDUCATION;
+  const educationSections = educationForm?.definition?.sections;
+  if (Array.isArray(educationSections) && educationSections.length > 0) {
+    const sections = educationSections.map((section) => ({
+      ...section,
+      fields: section && Array.isArray(section.fields) ? [...section.fields] : [],
+    }));
+    const descriptors = [
+      {
+        aliases: ['qualification', 'education_level', 'qualification_level'],
+        key: 'qualification',
+        label: 'Course Type (Qualification)',
+        type: 'select',
+        options: educationFields.qualification.options,
+        enabled: educationFields.qualification.enabled,
+        legacyLabels: ['Qualification', 'Education'],
+      },
+      {
+        aliases: ['courseName', 'course_name', 'degree_name'],
+        key: 'course_name',
+        label: 'Course Name',
+        type: 'select',
+        options: educationFields.courseName.options,
+        enabled: educationFields.courseName.enabled,
+        legacyLabels: ['Course or degree', 'Course name'],
+      },
+      {
+        aliases: ['institution_name', 'institutionName', 'school_name'],
+        key: 'institution_name',
+        label: 'Institute Name',
+        type: 'text',
+        enabled: true,
+        legacyLabels: ['School or institution', 'College or school', 'Institution name'],
+      },
+      {
+        aliases: ['attendance_type', 'attendanceType'],
+        key: 'attendance_type',
+        label: 'Attendance Type',
+        type: 'select',
+        options: EDUCATION_ATTENDANCE_OPTIONS,
+        enabled: true,
+        legacyLabels: [],
+      },
+      {
+        aliases: ['start_date', 'startDate'],
+        key: 'start_date',
+        label: 'Starting date',
+        type: 'date',
+        enabled: true,
+        legacyLabels: ['Start date', 'Starting Date'],
+      },
+      {
+        aliases: ['completion_date', 'completionDate', 'end_date'],
+        key: 'completion_date',
+        label: 'Completion date',
+        type: 'date',
+        enabled: true,
+        legacyLabels: ['Completion Date', 'End date'],
+      },
+    ];
+    const isCoreField = (field) =>
+      descriptors.some((descriptor) => descriptor.aliases.includes(field?.key));
+    const existingFields = sections.flatMap((section) => section.fields).filter(Boolean);
+    const orderedFields = descriptors.map((descriptor) => {
+      const current = existingFields.find((field) => descriptor.aliases.includes(field.key));
+      const enabled = current?.enabled !== false && descriptor.enabled;
+      const type = descriptor.type;
+      const options =
+        type === 'select'
+          ? current?.type === 'select' && Array.isArray(current.options) && current.options.length
+            ? current.options
+            : descriptor.options
+          : undefined;
+      const legacyLabel = descriptor.legacyLabels.includes(current?.label);
+      return {
+        ...(current ?? {}),
+        key: current?.key ?? descriptor.key,
+        label: !current?.label || legacyLabel ? descriptor.label : current.label,
+        type,
+        required: enabled && (current?.required ?? false),
+        enabled,
+        ...(options ? { options } : {}),
+      };
+    });
+    const targetSectionIndex = Math.max(
+      0,
+      sections.findIndex((section) => section && section.enabled !== false),
+    );
+    sections[targetSectionIndex].fields = [
+      ...orderedFields,
+      ...sections[targetSectionIndex].fields.filter((field) => !isCoreField(field)),
+    ];
+    for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
+      if (sectionIndex !== targetSectionIndex) {
+        sections[sectionIndex].fields = sections[sectionIndex].fields.filter(
+          (field) => !isCoreField(field),
+        );
+      }
+    }
+    dynamicForms = {
+      ...dynamicForms,
+      EDUCATION: {
+        ...educationForm,
+        definition: { ...educationForm.definition, sections },
+      },
+    };
+  }
   const sourceEmploymentRequirements =
     source.employmentFieldRequirements &&
     typeof source.employmentFieldRequirements === 'object' &&
@@ -344,12 +635,20 @@ const normalizeConfig = (value) => {
   });
   const requireEmploymentDocumentPerEmployer = source.requireEmploymentDocumentPerEmployer === true;
   const currentEmploymentEnabled = source.currentEmploymentEnabled !== false;
+  const pastEmploymentEnabled = source.pastEmploymentEnabled !== false;
+  const fresherOptionEnabled = source.fresherOptionEnabled !== false;
   const maxPastEmploymentRecords =
     Number.isInteger(source.maxPastEmploymentRecords) &&
     source.maxPastEmploymentRecords >= 1 &&
     source.maxPastEmploymentRecords <= 50
       ? source.maxPastEmploymentRecords
       : 9;
+  const minPastEmploymentRecords =
+    Number.isInteger(source.minPastEmploymentRecords) &&
+    source.minPastEmploymentRecords >= 1 &&
+    source.minPastEmploymentRecords <= maxPastEmploymentRecords
+      ? source.minPastEmploymentRecords
+      : 1;
   const requiredEmploymentEmployerCount =
     Number.isInteger(source.requiredEmploymentEmployerCount) &&
     source.requiredEmploymentEmployerCount >= 1 &&
@@ -364,7 +663,17 @@ const normalizeConfig = (value) => {
   const educationDocuments = EDUCATION_DOCUMENT_TYPES.map((type) => {
     const document = sourceEducationDocuments.find((item) => item && item.type === type);
     const enabled = document ? document.enabled === true : true;
-    return { type, enabled, required: enabled && document?.required === true };
+    return {
+      type,
+      enabled,
+      required: enabled && document?.required === true,
+      label:
+        typeof document?.label === 'string' &&
+        document.label.trim().length > 0 &&
+        document.label.trim().length <= 100
+          ? document.label.trim()
+          : EDUCATION_DOCUMENT_LABELS[type],
+    };
   });
   const sourceAddress =
     source.address && typeof source.address === 'object' && !Array.isArray(source.address)
@@ -405,17 +714,22 @@ const normalizeConfig = (value) => {
     referenceDescription,
     referenceFields,
     fields,
+    educationFields,
     employmentFieldRequirements,
     sections,
     address,
     customForms,
     employmentDocuments,
     currentEmploymentEnabled,
+    pastEmploymentEnabled,
+    fresherOptionEnabled,
+    minPastEmploymentRecords,
     maxPastEmploymentRecords,
     requireEmploymentDocumentPerEmployer,
     requiredEmploymentEmployerCount,
     includeCurrentEmployerInDocumentRequirements,
     educationDocuments,
+    dynamicForms,
   };
 };
 
@@ -429,17 +743,22 @@ const validateConfig = (value, clientId) => {
     'referenceDescription',
     'referenceFields',
     'fields',
+    'educationFields',
     'employmentFieldRequirements',
     'sections',
     'address',
     'customForms',
     'employmentDocuments',
     'currentEmploymentEnabled',
+    'pastEmploymentEnabled',
+    'fresherOptionEnabled',
+    'minPastEmploymentRecords',
     'maxPastEmploymentRecords',
     'requireEmploymentDocumentPerEmployer',
     'requiredEmploymentEmployerCount',
     'includeCurrentEmployerInDocumentRequirements',
     'educationDocuments',
+    'dynamicForms',
   ]);
   for (const [key, field] of Object.entries(value)) {
     if (key === 'invitationExpiryDays') {
@@ -464,6 +783,26 @@ const validateConfig = (value, clientId) => {
       }
       continue;
     }
+    if (key === 'pastEmploymentEnabled') {
+      if (typeof field !== 'boolean') {
+        throw new BadRequestError('Past employment visibility setting must be a boolean.');
+      }
+      continue;
+    }
+    if (key === 'fresherOptionEnabled') {
+      if (typeof field !== 'boolean') {
+        throw new BadRequestError('Fresher option setting must be a boolean.');
+      }
+      continue;
+    }
+    if (key === 'minPastEmploymentRecords') {
+      if (!Number.isInteger(field) || field < 1 || field > 50) {
+        throw new BadRequestError(
+          'The minimum number of past employer records must be a whole number from 1 to 50.',
+        );
+      }
+      continue;
+    }
     if (key === 'maxPastEmploymentRecords') {
       if (!Number.isInteger(field) || field < 1 || field > 50) {
         throw new BadRequestError(
@@ -485,6 +824,31 @@ const validateConfig = (value, clientId) => {
         throw new BadRequestError(
           'The current employer document requirement setting must be a boolean.',
         );
+      }
+      continue;
+    }
+    if (key === 'dynamicForms') {
+      if (!field || typeof field !== 'object' || Array.isArray(field)) {
+        throw new BadRequestError('Dynamic candidate forms must be an object.');
+      }
+      for (const [checkType, form] of Object.entries(field)) {
+        if (
+          !/^[A-Z][A-Z0-9_]{1,59}$/.test(checkType) ||
+          !form ||
+          typeof form !== 'object' ||
+          Array.isArray(form) ||
+          Object.keys(form).some(
+            (property) => !['enabled', 'templateId', 'definition'].includes(property),
+          ) ||
+          (form.enabled !== undefined && typeof form.enabled !== 'boolean') ||
+          (form.templateId !== undefined &&
+            form.templateId !== null &&
+            !/^[0-9a-f-]{36}$/i.test(form.templateId)) ||
+          (form.definition !== undefined && !form.templateId)
+        ) {
+          throw new BadRequestError(`Dynamic form settings for ${checkType} are invalid.`);
+        }
+        if (form.definition !== undefined) validateFormDefinition(form.definition);
       }
       continue;
     }
@@ -520,8 +884,24 @@ const validateConfig = (value, clientId) => {
           typeof setting.label !== 'string' ||
           !setting.label.trim() ||
           setting.label.trim().length > 100 ||
+          (setting.placeholder !== undefined &&
+            (typeof setting.placeholder !== 'string' || setting.placeholder.length > 200)) ||
+          (setting.options !== undefined &&
+            (fieldKey !== 'relationship' ||
+              !Array.isArray(setting.options) ||
+              setting.options.length < 1 ||
+              setting.options.length > 50 ||
+              setting.options.some(
+                (option) =>
+                  typeof option !== 'string' ||
+                  !option.trim() ||
+                  option.trim().length > 100,
+              ) ||
+              new Set(setting.options.map((option) => option.trim().toLowerCase())).size !==
+                setting.options.length)) ||
           Object.keys(setting).some(
-            (property) => !['enabled', 'required', 'label'].includes(property),
+            (property) =>
+              !['enabled', 'required', 'label', 'placeholder', 'options'].includes(property),
           ) ||
           (setting.required && !setting.enabled)
         ) {
@@ -563,6 +943,51 @@ const validateConfig = (value, clientId) => {
           Object.keys(requirement).some((property) => property !== 'required')
         ) {
           throw new BadRequestError(`Invalid required setting for candidate field: ${fieldKey}.`);
+        }
+      }
+      continue;
+    }
+    if (key === 'educationFields') {
+      if (
+        !field ||
+        typeof field !== 'object' ||
+        Array.isArray(field) ||
+        Object.keys(field).some((fieldKey) => !EDUCATION_FIELDS.some((item) => item.key === fieldKey))
+      ) {
+        throw new BadRequestError('Education field settings must contain supported fields.');
+      }
+      for (const [fieldKey, setting] of Object.entries(field)) {
+        if (
+          !setting ||
+          typeof setting !== 'object' ||
+          Array.isArray(setting) ||
+          typeof setting.enabled !== 'boolean' ||
+          typeof setting.required !== 'boolean' ||
+          typeof setting.label !== 'string' ||
+          !setting.label.trim() ||
+          setting.label.trim().length > 100 ||
+          (setting.placeholder !== undefined &&
+            (typeof setting.placeholder !== 'string' || setting.placeholder.length > 200)) ||
+          (setting.options !== undefined &&
+            (!['qualification', 'courseName'].includes(fieldKey) ||
+              !Array.isArray(setting.options) ||
+              setting.options.length < 1 ||
+              setting.options.length > 50 ||
+              setting.options.some(
+                (option) =>
+                  typeof option !== 'string' ||
+                  !option.trim() ||
+                  option.trim().length > 100,
+              ) ||
+              new Set(setting.options.map((option) => option.trim().toLowerCase())).size !==
+                setting.options.length)) ||
+          Object.keys(setting).some(
+            (property) =>
+              !['enabled', 'required', 'label', 'placeholder', 'options'].includes(property),
+          ) ||
+          (setting.required && !setting.enabled)
+        ) {
+          throw new BadRequestError(`Education field settings are invalid for ${fieldKey}.`);
         }
       }
       continue;
@@ -777,8 +1202,12 @@ const validateConfig = (value, clientId) => {
           typeof document.enabled !== 'boolean' ||
           typeof document.required !== 'boolean' ||
           (document.required && !document.enabled) ||
+          (document.label !== undefined &&
+            (typeof document.label !== 'string' ||
+              !document.label.trim() ||
+              document.label.trim().length > 100)) ||
           Object.keys(document).some(
-            (property) => !['type', 'enabled', 'required'].includes(property),
+            (property) => !['type', 'enabled', 'required', 'label'].includes(property),
           )
         ) {
           throw new BadRequestError('An education document setting is invalid.');
@@ -806,7 +1235,21 @@ const validateConfig = (value, clientId) => {
       throw new BadRequestError(`${key} must be enabled when it is required.`);
     }
   }
+  if (
+    Number.isInteger(value.minPastEmploymentRecords) &&
+    Number.isInteger(value.maxPastEmploymentRecords) &&
+    value.minPastEmploymentRecords > value.maxPastEmploymentRecords
+  ) {
+    throw new BadRequestError(
+      'The minimum number of past employer records cannot exceed the maximum.',
+    );
+  }
   const normalized = normalizeConfig(value);
+  if (normalized.minPastEmploymentRecords > normalized.maxPastEmploymentRecords) {
+    throw new BadRequestError(
+      'The minimum number of past employer records cannot exceed the maximum.',
+    );
+  }
   if (
     normalized.requireEmploymentDocumentPerEmployer &&
     !normalized.employmentDocuments.some((document) => document.enabled)

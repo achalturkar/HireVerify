@@ -176,6 +176,13 @@ router.patch(
   validateJoi(v.formUpdateValidator),
   controller.updateCandidateForm,
 );
+router.patch(
+  '/:id/form-responses',
+  requireRole({ companyAdmin: true, superAdmin: true }),
+  authorize('candidate.update'),
+  validateJoi(v.formResponsesValidator),
+  controller.updateCandidateFormResponses,
+);
 router.post(
   '/:id/documents',
   requireRole({ companyAdmin: true, superAdmin: true }),

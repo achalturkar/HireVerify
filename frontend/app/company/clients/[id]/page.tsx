@@ -99,11 +99,13 @@ import {
   CANDIDATE_REFERENCE_FIELDS,
   DEFAULT_CANDIDATE_FORM_CONFIG,
 } from '@/src/types/client';
+import DynamicClientFormConfig from '@/src/components/DynamicClientFormConfig';
 import { setClientPortalScope } from '@/src/lib/api/client-portal';
 import { getVerificationCheckLabel } from '@/src/lib/verification-check-catalog';
 import type {
   CandidateCustomForm,
   CandidateCustomFormCategory,
+  CandidateEducationFieldKey,
   CandidateEmploymentFieldKey,
   CandidateFormConfig,
   CandidateFormRequiredFieldKey,
@@ -125,6 +127,46 @@ import type {
 const PAGE_SIZE = 10;
 const CANDIDATE_STATUSES: CandidateStatus[] = candidateStatusOptions;
 const DEFAULT_CLIENT_CHECK_TYPES = ['PAN', 'UAN', 'COURT'];
+const syncEducationFieldOptionsFromDynamic = (
+  config: CandidateFormConfig,
+): CandidateFormConfig => {
+  const fields =
+    config.dynamicForms.EDUCATION?.definition?.sections.flatMap((section) => section.fields) ?? [];
+  const qualification = fields.find(
+    (field) =>
+      ['qualification', 'education_level', 'qualification_level'].includes(field.key) &&
+      field.type === 'select' &&
+      field.options?.length,
+  );
+  const courseName = fields.find(
+    (field) =>
+      ['courseName', 'course_name', 'degree_name'].includes(field.key) &&
+      field.type === 'select' &&
+      field.options?.length,
+  );
+  return {
+    ...config,
+    educationFields: {
+      ...config.educationFields,
+      ...(qualification
+        ? {
+            qualification: {
+              ...config.educationFields.qualification,
+              options: [...(qualification.options ?? [])],
+            },
+          }
+        : {}),
+      ...(courseName
+        ? {
+            courseName: {
+              ...config.educationFields.courseName,
+              options: [...(courseName.options ?? [])],
+            },
+          }
+        : {}),
+    },
+  };
+};
 const CLIENT_CHECK_CATEGORIES = [
   {
     label: 'Identity & KYC',
@@ -317,6 +359,7 @@ type TabKey =
   | 'report-branding'
   | 'daily-updates'
   | 'candidate-form'
+  | 'legacy-candidate-form'
   | 'portal-access'
   | 'client-portal';
 const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
@@ -706,6 +749,10 @@ export default function ClientDetailPage() {
   const [candidateFormConfig, setCandidateFormConfig] = useState<CandidateFormConfig>(
     DEFAULT_CANDIDATE_FORM_CONFIG,
   );
+  const hasDynamicEmploymentForm =
+    candidateFormConfig.dynamicForms?.EMPLOYMENT?.enabled !== false &&
+    (candidateFormConfig.dynamicForms?.EMPLOYMENT?.definition?.sections?.length ?? 0) > 0;
+  const [educationOptionDrafts, setEducationOptionDrafts] = useState<Record<string, string>>({});
   const [candidateFormTargetId, setCandidateFormTargetId] = useState('');
   const [candidateFormSaving, setCandidateFormSaving] = useState(false);
   const [candidateFormError, setCandidateFormError] = useState<string | null>(null);
@@ -744,7 +791,12 @@ export default function ClientDetailPage() {
           : DEFAULT_CLIENT_CHECK_TYPES,
       );
       setCheckTypes(availableTypes);
-      setCandidateFormConfig(loaded.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG);
+      setCandidateFormConfig(
+        syncEducationFieldOptionsFromDynamic(
+          loaded.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG,
+        ),
+      );
+      setEducationOptionDrafts({});
       setDailyDigestTime(loaded.dailyStatusDigestTime);
       setDailyDigestTimezone(loaded.dailyStatusDigestTimezone);
     } catch (err) {
@@ -1002,12 +1054,21 @@ export default function ClientDetailPage() {
 
   const updateReferenceField = (
     key: CandidateReferenceFieldKey,
-    property: 'enabled' | 'required' | 'label',
-    value: boolean | string,
+    property: 'enabled' | 'required' | 'label' | 'placeholder' | 'options',
+    value: boolean | string | string[],
   ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => {
       const field = current.referenceFields[key];
+      if (property === 'options') {
+        return {
+          ...current,
+          referenceFields: {
+            ...current.referenceFields,
+            [key]: { ...field, options: Array.isArray(value) ? value : [] },
+          },
+        };
+      }
       if (property === 'enabled' && value === false) {
         return {
           ...current,
@@ -1017,6 +1078,19 @@ export default function ClientDetailPage() {
           },
         };
       }
+      if (
+        (property === 'enabled' || property === 'required') &&
+        typeof value === 'boolean'
+      ) {
+        return {
+          ...current,
+          referenceFields: {
+            ...current.referenceFields,
+            [key]: { ...field, [property]: value },
+          },
+        };
+      }
+      if (typeof value !== 'string') return current;
       return {
         ...current,
         referenceFields: { ...current.referenceFields, [key]: { ...field, [property]: value } },
@@ -1033,6 +1107,66 @@ export default function ClientDetailPage() {
       ...current,
       fields: { ...current.fields, [key]: { required } },
     }));
+  };
+
+  const updateEducationField = (
+    key: CandidateEducationFieldKey,
+    property: 'enabled' | 'required' | 'label' | 'placeholder' | 'options',
+    value: boolean | string,
+  ) => {
+    setCandidateFormSaved(false);
+    setCandidateFormConfig((current) => {
+      const field = current.educationFields[key] ?? DEFAULT_CANDIDATE_FORM_CONFIG.educationFields[key];
+      let updated = field;
+      if (property === 'enabled' && value === false) {
+        updated = { ...field, enabled: false, required: false };
+      } else if (
+        (property === 'enabled' || property === 'required') &&
+        typeof value === 'boolean'
+      ) {
+        updated = { ...field, [property]: value };
+      } else if (property === 'options' && typeof value === 'string') {
+        updated = {
+          ...field,
+          options: [...new Set(value.split(/\r?\n/).map((option) => option.trim()).filter(Boolean))],
+        };
+      } else if (typeof value === 'string') {
+        updated = { ...field, [property]: value };
+      }
+      const educationForm = current.dynamicForms.EDUCATION;
+      const aliases =
+        key === 'qualification'
+          ? ['qualification', 'education_level', 'qualification_level']
+          : key === 'courseName'
+            ? ['courseName', 'course_name', 'degree_name']
+            : [];
+      const dynamicForms =
+        property === 'options' && educationForm?.definition
+          ? {
+              ...current.dynamicForms,
+              EDUCATION: {
+                ...educationForm,
+                definition: {
+                  ...educationForm.definition,
+                  sections: educationForm.definition.sections.map((section) => ({
+                    ...section,
+                    fields: section.fields.map((dynamicField) =>
+                      aliases.includes(dynamicField.key) && dynamicField.type === 'select'
+                        ? { ...dynamicField, options: updated.options ?? [] }
+                        : dynamicField,
+                    ),
+                  })),
+                },
+              },
+            }
+          : current.dynamicForms;
+      return syncEducationFieldOptionsFromDynamic({
+        ...current,
+        educationFields: { ...current.educationFields, [key]: updated },
+        fields: { ...current.fields, [key]: { required: updated.required } },
+        dynamicForms,
+      });
+    });
   };
 
   const updateEmploymentFieldRequirement = (
@@ -1198,11 +1332,36 @@ export default function ClientDetailPage() {
     }));
   };
 
+  const updatePastEmploymentVisibility = (enabled: boolean) => {
+    setCandidateFormSaved(false);
+    setCandidateFormConfig((current) => ({
+      ...current,
+      pastEmploymentEnabled: enabled,
+    }));
+  };
+
+  const updateFresherOption = (enabled: boolean) => {
+    setCandidateFormSaved(false);
+    setCandidateFormConfig((current) => ({
+      ...current,
+      fresherOptionEnabled: enabled,
+    }));
+  };
+
+  const updateMinPastEmploymentRecords = (count: number) => {
+    setCandidateFormSaved(false);
+    setCandidateFormConfig((current) => ({
+      ...current,
+      minPastEmploymentRecords: count,
+    }));
+  };
+
   const updateMaxPastEmploymentRecords = (count: number) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
       maxPastEmploymentRecords: count,
+      minPastEmploymentRecords: Math.min(current.minPastEmploymentRecords, count),
     }));
   };
 
@@ -1224,19 +1383,25 @@ export default function ClientDetailPage() {
 
   const updateEducationDocument = (
     type: string,
-    property: 'enabled' | 'required',
-    value: boolean,
+    property: 'enabled' | 'required' | 'label',
+    value: boolean | string,
   ) => {
     setCandidateFormSaved(false);
     setCandidateFormConfig((current) => ({
       ...current,
       educationDocuments: current.educationDocuments.map((document) =>
         document.type === type
-          ? {
-              ...document,
-              [property]: value,
-              ...(property === 'enabled' && !value ? { required: false } : {}),
-            }
+          ? property === 'enabled' && typeof value === 'boolean'
+            ? {
+                ...document,
+                enabled: value,
+                ...(value ? {} : { required: false }),
+              }
+            : property === 'required' && typeof value === 'boolean'
+              ? { ...document, required: value }
+              : property === 'label' && typeof value === 'string'
+                ? { ...document, label: value }
+                : document
           : document,
       ),
     }));
@@ -2963,6 +3128,179 @@ export default function ClientDetailPage() {
       )}
 
       {tab === 'candidate-form' && (
+        <section className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-3xl">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+                Candidate intake
+              </p>
+              <h2 className="mt-1 text-[16px] font-semibold">Simple, client-specific candidate form</h2>
+              <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+                Choose a published form for each check, then include only the fields and uploads this
+                client needs. Candidates complete one form and upload documents together at the end.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {candidateFormSaved && <span role="status" className="text-[11px] text-emerald-700">Saved</span>}
+              <button
+                type="button"
+                onClick={() => void saveCandidateForm()}
+                disabled={!canManageAccess || candidateFormSaving}
+                className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+              >
+                {candidateFormSaving ? 'Saving…' : 'Save form'}
+              </button>
+            </div>
+          </div>
+          {candidateFormError && (
+            <p role="alert" className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-[12px] text-rose-600">
+              {candidateFormError}
+            </p>
+          )}
+          <div className="grid gap-4 rounded-xl border border-[var(--border)] p-4 md:grid-cols-2">
+            <label htmlFor="candidate-form-target" className="text-[12px] font-semibold">
+              Settings apply to
+              <select
+                id="candidate-form-target"
+                value={candidateFormTargetId}
+                onChange={(event) => {
+                  const targetId = event.target.value;
+                  setCandidateFormTargetId(targetId);
+                  const target = targetId ? subclients.find((item) => item.id === targetId) : client;
+                  setCandidateFormConfig(
+                    syncEducationFieldOptionsFromDynamic(
+                      target?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG,
+                    ),
+                  );
+                  setEducationOptionDrafts({});
+                  setCandidateFormSaved(false);
+                  setCandidateFormError(null);
+                }}
+                disabled={!canManageAccess || candidateFormSaving || subclientsLoading}
+                className="mt-2 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+              >
+                <option value="">Parent client: {client.name}</option>
+                {subclients.map((subclient) => (
+                  <option key={subclient.id} value={subclient.id}>Subclient: {subclient.name}</option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="candidate-link-validity" className="text-[12px] font-semibold">
+              Candidate portal link validity
+              <select
+                id="candidate-link-validity"
+                value={candidateFormConfig.invitationExpiryDays}
+                onChange={(event) => {
+                  setCandidateFormSaved(false);
+                  setCandidateFormConfig((current) => ({
+                    ...current,
+                    invitationExpiryDays: Number(event.target.value),
+                  }));
+                }}
+                disabled={!canManageAccess || candidateFormSaving}
+                className="mt-2 block w-full max-w-xs rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+              >
+                {Array.from({ length: 30 }, (_, index) => index + 1).map((days) => (
+                  <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="mt-5 rounded-xl border border-[var(--border)] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[13px] font-semibold">Identity</h3>
+                <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                  Choose which ID numbers candidates provide. Each enabled ID has its own optional
+                  document upload; mark the number or its PDF/JPG copy required as needed.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={candidateFormConfig.sections.identity.enabled}
+                  onChange={(event) =>
+                    updateCandidateFormSection('identity', event.target.checked)
+                  }
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="accent-[var(--primary)]"
+                />
+                Show Identity section
+              </label>
+            </div>
+            <div className="mt-3 space-y-2">
+              {CANDIDATE_IDENTITY_FIELDS.map((field) => {
+                const config = candidateFormConfig[field.key];
+                return (
+                  <div
+                    key={field.key}
+                    className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                  >
+                    <label className="flex items-start gap-2 text-[12px]">
+                      <input
+                        type="checkbox"
+                        checked={config.enabled}
+                        onChange={(event) =>
+                          updateCandidateFormField(field.key, 'enabled', event.target.checked)
+                        }
+                        disabled={!canManageAccess || candidateFormSaving}
+                        className="mt-0.5 accent-[var(--primary)]"
+                      />
+                      <span>
+                        <span className="block font-semibold">{field.label}</span>
+                        <span className="text-[10px] text-[var(--muted)]">
+                          Candidate number and individual document upload
+                        </span>
+                      </span>
+                    </label>
+                    <label className={`flex items-center gap-2 text-[11px] ${!config.enabled ? 'opacity-50' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={config.required}
+                        onChange={(event) =>
+                          updateCandidateFormField(field.key, 'required', event.target.checked)
+                        }
+                        disabled={!canManageAccess || candidateFormSaving || !config.enabled}
+                        className="accent-[var(--primary)]"
+                      />
+                      Number required
+                    </label>
+                    <label className={`flex items-center gap-2 text-[11px] ${!config.enabled ? 'opacity-50' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={config.documentRequired}
+                        onChange={(event) =>
+                          updateCandidateFormField(
+                            field.key,
+                            'documentRequired',
+                            event.target.checked,
+                          )
+                        }
+                        disabled={!canManageAccess || candidateFormSaving || !config.enabled}
+                        className="accent-[var(--primary)]"
+                      />
+                      Document required
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <DynamicClientFormConfig
+            checkTypes={checkTypes}
+            config={candidateFormConfig}
+            token={accessToken}
+            onChange={(dynamicForms) => {
+              setCandidateFormSaved(false);
+              setCandidateFormConfig((current) =>
+                syncEducationFieldOptionsFromDynamic({ ...current, dynamicForms }),
+              );
+            }}
+          />
+        </section>
+      )}
+
+      {tab === 'legacy-candidate-form' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="max-w-3xl">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
@@ -2992,8 +3330,11 @@ export default function ClientDetailPage() {
                 setCandidateFormTargetId(targetId);
                 const target = targetId ? subclients.find((item) => item.id === targetId) : client;
                 setCandidateFormConfig(
-                  target?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG,
+                  syncEducationFieldOptionsFromDynamic(
+                    target?.candidateFormConfig ?? DEFAULT_CANDIDATE_FORM_CONFIG,
+                  ),
                 );
+                setEducationOptionDrafts({});
                 setCandidateFormSaved(false);
                 setCandidateFormError(null);
               }}
@@ -3046,10 +3387,10 @@ export default function ClientDetailPage() {
             <div className="flex items-center gap-2 overflow-x-auto">
               {[
                 ['candidate-section-settings', 'Sections'],
-                ['candidate-required-fields', 'Required fields'],
+                ['candidate-required-fields', 'Fields'],
                 ['candidate-address-settings', 'Address'],
                 ['candidate-identity-settings', 'Identity'],
-                ['candidate-education-document-settings', 'Education docs'],
+                ['candidate-education-document-settings', 'Education documents'],
                 ['candidate-employment-document-settings', 'Employment docs'],
                 ['candidate-custom-form-settings', 'Templates'],
                 ['candidate-live-preview', 'Preview'],
@@ -3118,7 +3459,11 @@ export default function ClientDetailPage() {
                 {
                   key: 'bgv',
                   label: 'BGV forms',
-                  enabled: candidateFormConfig.sections.bgv.enabled,
+                  enabled:
+                    candidateFormConfig.sections.bgv.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'BGV',
+                    ),
                 },
                 {
                   key: 'reference',
@@ -3128,22 +3473,38 @@ export default function ClientDetailPage() {
                 {
                   key: 'court',
                   label: 'Court check',
-                  enabled: candidateFormConfig.sections.court.enabled,
+                  enabled:
+                    candidateFormConfig.sections.court.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'COURT',
+                    ),
                 },
                 {
                   key: 'cibil',
                   label: 'CIBIL',
-                  enabled: candidateFormConfig.sections.cibil.enabled,
+                  enabled:
+                    candidateFormConfig.sections.cibil.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'CIBIL',
+                    ),
                 },
                 {
                   key: 'world',
                   label: 'World check',
-                  enabled: candidateFormConfig.sections.world.enabled,
+                  enabled:
+                    candidateFormConfig.sections.world.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'WORLD',
+                    ),
                 },
                 {
                   key: 'socialMedia',
                   label: 'Social media',
-                  enabled: candidateFormConfig.sections.socialMedia.enabled,
+                  enabled:
+                    candidateFormConfig.sections.socialMedia.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'SOCIAL_MEDIA',
+                    ),
                 },
                 {
                   key: 'education',
@@ -3163,7 +3524,11 @@ export default function ClientDetailPage() {
                 {
                   key: 'otherChecks',
                   label: 'Other checks',
-                  enabled: candidateFormConfig.sections.otherChecks.enabled,
+                  enabled:
+                    candidateFormConfig.sections.otherChecks.enabled &&
+                    candidateFormConfig.customForms.some(
+                      (form) => form.enabled && form.category === 'OTHER_CHECKS',
+                    ),
                 },
                 { key: 'documents', label: 'Documents', enabled: true },
                 { key: 'consent', label: 'Consent', enabled: true },
@@ -3190,6 +3555,21 @@ export default function ClientDetailPage() {
               );
               const employmentDocs = candidateFormConfig.employmentDocuments.filter(
                 (document) => document.enabled,
+              );
+              const dynamicEmploymentSections =
+                candidateFormConfig.dynamicForms?.EMPLOYMENT?.enabled !== false
+                  ? (candidateFormConfig.dynamicForms?.EMPLOYMENT?.definition?.sections ?? [])
+                      .filter((section) => section.enabled !== false)
+                  : [];
+              const dynamicEmploymentFields = dynamicEmploymentSections.flatMap((section) =>
+                section.fields
+                  .filter((field) => field.enabled !== false)
+                  .map((field) => `${field.label}${field.required ? ' *' : ''}`),
+              );
+              const dynamicEmploymentDocuments = dynamicEmploymentSections.flatMap((section) =>
+                (section.documents ?? [])
+                  .filter((document) => document.enabled !== false)
+                  .map((document) => `${document.label}${document.required ? ' *' : ''}`),
               );
               const addressDocs = candidateFormConfig.address.documents.filter(
                 (document) => document.enabled,
@@ -3297,12 +3677,10 @@ export default function ClientDetailPage() {
                         title="Identity fields"
                         fields={CANDIDATE_IDENTITY_FIELDS.filter(
                           (field) => candidateFormConfig[field.key].enabled,
-                        ).flatMap((field) => [
-                          `${field.label}${candidateFormConfig[field.key].required ? ' *' : ''}`,
-                          ...(candidateFormConfig[field.key].documentRequired
-                            ? [`${field.label} document copy *`]
-                            : []),
-                        ])}
+                        ).map(
+                          (field) =>
+                            `${field.label}${candidateFormConfig[field.key].required ? ' *' : ''}`,
+                        )}
                       />
                     )}
                     {selectedPreviewTab === 'address' && (
@@ -3343,16 +3721,23 @@ export default function ClientDetailPage() {
                       <CandidateFormPreviewFields
                         title="Education details and requested forms"
                         fields={[
-                          ...candidateRequiredFieldsFor('education').map(
-                            (field) =>
-                              `${field.label}${candidateFormConfig.fields[field.key]?.required ? ' *' : ''}`,
-                          ),
+                          ...candidateRequiredFieldsFor('education')
+                            .filter(
+                              (field) =>
+                                candidateFormConfig.educationFields[
+                                  field.key as CandidateEducationFieldKey
+                                ]?.enabled !== false,
+                            )
+                            .map((field) => {
+                              const config =
+                                candidateFormConfig.educationFields[
+                                  field.key as CandidateEducationFieldKey
+                                ];
+                              return `${config?.label || field.label}${config?.required ? ' *' : ''}`;
+                            }),
                           ...candidateFormConfig.educationDocuments
                             .filter((document) => document.enabled)
-                            .map(
-                              (document) =>
-                                `${CANDIDATE_EDUCATION_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ' *' : ''}`,
-                            ),
+                            .map((document) => `${document.label}${document.required ? ' *' : ''}`),
                           ...previewForms.map((form) => `${form.name}${form.required ? ' *' : ''}`),
                         ]}
                       />
@@ -3361,24 +3746,58 @@ export default function ClientDetailPage() {
                       <CandidateFormPreviewFields
                         title="Employment details and upload types"
                         fields={[
-                          `Maximum of ${candidateFormConfig.maxPastEmploymentRecords} past employer records`,
-                          'Current employer:',
-                          ...candidateRequiredFieldsFor('employment')
+                          ...(hasDynamicEmploymentForm
+                            ? [
+                                ...dynamicEmploymentSections.map((section) =>
+                                  section.repeatable === true
+                                    ? `${section.label}: ${section.minItems ?? 0}-${section.maxItems ?? 10} employer records`
+                                    : `${section.label}: one employer record`,
+                                ),
+                                ...(candidateFormConfig.currentEmploymentEnabled
+                                  ? ['Candidates can identify one record as current employment']
+                                  : ['Current employment is hidden']),
+                                ...(candidateFormConfig.pastEmploymentEnabled
+                                  ? ['Previous employment is available']
+                                  : ['Previous employment is hidden']),
+                                ...dynamicEmploymentFields,
+                                ...dynamicEmploymentDocuments.map((label) =>
+                                  `Employer document: ${label}`,
+                                ),
+                              ]
+                            : candidateFormConfig.pastEmploymentEnabled
+                            ? [
+                                `At least ${candidateFormConfig.minPastEmploymentRecords} past employer record${candidateFormConfig.minPastEmploymentRecords === 1 ? '' : 's'} required`,
+                                `Maximum of ${candidateFormConfig.maxPastEmploymentRecords} past employer records`,
+                              ]
+                            : ['Past employer details are hidden']),
+                          ...(candidateFormConfig.fresherOptionEnabled
+                            ? ['Candidates may select “I am a fresher” to hide all employer fields and uploads']
+                            : []),
+                          ...(!hasDynamicEmploymentForm && candidateFormConfig.currentEmploymentEnabled
+                            ? ['Current employer:']
+                            : []),
+                          ...(!hasDynamicEmploymentForm && candidateFormConfig.currentEmploymentEnabled
+                            ? candidateRequiredFieldsFor('employment')
                             .filter((field) => field.key !== 'endDate')
                             .map(
                               (field) =>
                                 `${field.label}${candidateFormConfig.employmentFieldRequirements.current[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`,
-                            ),
-                          'Past employers:',
-                          ...candidateRequiredFieldsFor('employment').map(
+                            )
+                            : []),
+                          ...(!hasDynamicEmploymentForm && candidateFormConfig.pastEmploymentEnabled
+                            ? [
+                                'Past employers:',
+                                ...candidateRequiredFieldsFor('employment').map(
                             (field) =>
                               `${field.label}${candidateFormConfig.employmentFieldRequirements.past[field.key as CandidateEmploymentFieldKey] ? ' *' : ''}`,
-                          ),
-                          ...employmentDocs.map(
+                                ),
+                              ]
+                            : []),
+                          ...(!hasDynamicEmploymentForm ? employmentDocs : []).map(
                             (document) =>
                               `${CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.find((item) => item.type === document.type)?.label ?? document.type}${document.required ? ` · required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}` : ''}`,
                           ),
-                          ...(candidateFormConfig.requireEmploymentDocumentPerEmployer
+                          ...(!hasDynamicEmploymentForm && candidateFormConfig.requireEmploymentDocumentPerEmployer
                             ? [
                                 `At least one enabled employment document required for the first ${candidateFormConfig.requiredEmploymentEmployerCount} ${candidateFormConfig.includeCurrentEmployerInDocumentRequirements ? 'employers (including current)' : 'past employers'}`,
                               ]
@@ -3544,44 +3963,83 @@ export default function ClientDetailPage() {
                     return (
                       <div
                         key={key}
-                        className="grid gap-2 rounded-lg border border-[var(--border)] p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
+                        className="rounded-lg border border-[var(--border)] p-2"
                       >
-                        <input
-                          value={field.label}
-                          maxLength={100}
-                          onChange={(event) =>
-                            updateReferenceField(key, 'label', event.target.value)
-                          }
-                          disabled={!canManageAccess || candidateFormSaving || !field.enabled}
-                          aria-label={`${label} label`}
-                          className="w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
-                        />
-                        <label className="flex items-center gap-2 text-[11px]">
+                        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
                           <input
-                            type="checkbox"
-                            checked={field.enabled}
+                            value={field.label}
+                            maxLength={100}
                             onChange={(event) =>
-                              updateReferenceField(key, 'enabled', event.target.checked)
-                            }
-                            disabled={!canManageAccess || candidateFormSaving}
-                            className="accent-[var(--primary)]"
-                          />
-                          Visible
-                        </label>
-                        <label
-                          className={`flex items-center gap-2 text-[11px] ${!field.enabled ? 'opacity-50' : ''}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={field.required}
-                            onChange={(event) =>
-                              updateReferenceField(key, 'required', event.target.checked)
+                              updateReferenceField(key, 'label', event.target.value)
                             }
                             disabled={!canManageAccess || candidateFormSaving || !field.enabled}
-                            className="accent-[var(--primary)]"
+                            aria-label={`${label} label`}
+                            className="w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
                           />
-                          Required
+                          <label className="flex items-center gap-2 text-[11px]">
+                            <input
+                              type="checkbox"
+                              checked={field.enabled}
+                              onChange={(event) =>
+                                updateReferenceField(key, 'enabled', event.target.checked)
+                              }
+                              disabled={!canManageAccess || candidateFormSaving}
+                              className="accent-[var(--primary)]"
+                            />
+                            Visible
+                          </label>
+                          <label
+                            className={`flex items-center gap-2 text-[11px] ${!field.enabled ? 'opacity-50' : ''}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={field.required}
+                              onChange={(event) =>
+                                updateReferenceField(key, 'required', event.target.checked)
+                              }
+                              disabled={!canManageAccess || candidateFormSaving || !field.enabled}
+                              className="accent-[var(--primary)]"
+                            />
+                            Required
+                          </label>
+                        </div>
+                        <label className="mt-2 block text-[10px] font-medium text-[var(--muted)]">
+                          Candidate placeholder
+                          <input
+                            value={field.placeholder ?? ''}
+                            maxLength={200}
+                            onChange={(event) =>
+                              updateReferenceField(key, 'placeholder', event.target.value)
+                            }
+                            disabled={!canManageAccess || candidateFormSaving || !field.enabled}
+                            placeholder="Optional hint shown inside the field"
+                            className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                          />
                         </label>
+                        {key === 'relationship' && (
+                          <label className="mt-2 block text-[10px] font-medium text-[var(--muted)]">
+                            Relationship choices (one per line)
+                            <textarea
+                              value={(field.options ?? []).join('\n')}
+                              maxLength={5000}
+                              rows={3}
+                              onChange={(event) =>
+                                updateReferenceField(
+                                  key,
+                                  'options',
+                                  [...new Set(
+                                    event.target.value
+                                      .split(/\r?\n/)
+                                      .map((option) => option.trim())
+                                      .filter(Boolean),
+                                  )].slice(0, 50),
+                                )
+                              }
+                              disabled={!canManageAccess || candidateFormSaving || !field.enabled}
+                              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                            />
+                          </label>
+                        )}
                       </div>
                     );
                   })}
@@ -3595,11 +4053,11 @@ export default function ClientDetailPage() {
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h3 className="text-[13px] font-semibold">Required candidate fields</h3>
+                <h3 className="text-[13px] font-semibold">Candidate fields</h3>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
-                  Choose which profile fields candidates must complete. Required fields are marked
-                  with a red asterisk and must be complete before consent. Name and email are always
-                  required and cannot be changed by candidates.
+                  Set required profile fields. Education fields also support custom labels,
+                  visibility, and candidate placeholders. Name and email are always required and
+                  cannot be changed by candidates.
                 </p>
               </div>
               <span className="shrink-0 text-[11px] font-medium text-[var(--muted)]">
@@ -3622,9 +4080,137 @@ export default function ClientDetailPage() {
                     <h4 className="text-[12px] font-semibold">{group.label}</h4>
                     <div className="mt-2 space-y-1.5">
                       {group.fields.map((field) => {
+                        const educationField =
+                          group.key === 'education'
+                            ? candidateFormConfig.educationFields[
+                                field.key as CandidateEducationFieldKey
+                              ]
+                            : undefined;
                         const required =
+                          educationField?.required ??
                           candidateFormConfig.fields?.[field.key]?.required ??
                           field.defaultRequired;
+                        if (educationField) {
+                          return (
+                            <div
+                              key={field.key}
+                              className="rounded-lg border border-[var(--border)] p-2"
+                            >
+                              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                                <input
+                                  value={educationField.label}
+                                  maxLength={100}
+                                  aria-label={`${field.label} education label`}
+                                  onChange={(event) =>
+                                    updateEducationField(
+                                      field.key as CandidateEducationFieldKey,
+                                      'label',
+                                      event.target.value,
+                                    )
+                                  }
+                                  disabled={
+                                    !canManageAccess || candidateFormSaving || !educationField.enabled
+                                  }
+                                  className="w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                                />
+                                <label className="flex items-center gap-2 text-[11px]">
+                                  <input
+                                    type="checkbox"
+                                    checked={educationField.enabled}
+                                    onChange={(event) =>
+                                      updateEducationField(
+                                        field.key as CandidateEducationFieldKey,
+                                        'enabled',
+                                        event.target.checked,
+                                      )
+                                    }
+                                    disabled={!canManageAccess || candidateFormSaving || !enabled}
+                                    className="accent-[var(--primary)]"
+                                  />
+                                  Visible
+                                </label>
+                                <label
+                                  className={`flex items-center gap-2 text-[11px] ${!educationField.enabled ? 'opacity-50' : ''}`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={required}
+                                    onChange={(event) =>
+                                      updateEducationField(
+                                        field.key as CandidateEducationFieldKey,
+                                        'required',
+                                        event.target.checked,
+                                      )
+                                    }
+                                    disabled={
+                                      !canManageAccess ||
+                                      candidateFormSaving ||
+                                      !enabled ||
+                                      !educationField.enabled
+                                    }
+                                    className="accent-[var(--primary)]"
+                                  />
+                                  Required
+                                </label>
+                              </div>
+                              <label className="mt-2 block text-[10px] font-medium text-[var(--muted)]">
+                                Candidate placeholder
+                                <input
+                                  value={educationField.placeholder ?? ''}
+                                  maxLength={200}
+                                  onChange={(event) =>
+                                    updateEducationField(
+                                      field.key as CandidateEducationFieldKey,
+                                      'placeholder',
+                                      event.target.value,
+                                    )
+                                  }
+                                  disabled={
+                                    !canManageAccess || candidateFormSaving || !educationField.enabled
+                                  }
+                                  className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                                />
+                              </label>
+                              {(field.key === 'qualification' || field.key === 'courseName') && (
+                                <label className="mt-2 block text-[10px] font-medium text-[var(--muted)]">
+                                  Dropdown choices (one per line)
+                                  <textarea
+                                    value={
+                                      educationOptionDrafts[field.key] ??
+                                      (educationField.options ?? []).join('\n')
+                                    }
+                                    rows={3}
+                                    maxLength={5000}
+                                    onChange={(event) => {
+                                      setEducationOptionDrafts((current) => ({
+                                        ...current,
+                                        [field.key]: event.target.value,
+                                      }));
+                                      updateEducationField(
+                                        field.key as CandidateEducationFieldKey,
+                                        'options',
+                                        event.target.value,
+                                      );
+                                    }}
+                                    onBlur={() =>
+                                      setEducationOptionDrafts((current) => {
+                                        const next = { ...current };
+                                        delete next[field.key];
+                                        return next;
+                                      })
+                                    }
+                                    disabled={
+                                      !canManageAccess ||
+                                      candidateFormSaving ||
+                                      !educationField.enabled
+                                    }
+                                    className="mt-1 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] disabled:opacity-60"
+                                  />
+                                </label>
+                              )}
+                            </div>
+                          );
+                        }
                         return (
                           <label
                             key={field.key}
@@ -3661,6 +4247,7 @@ export default function ClientDetailPage() {
                 );
               })}
             </div>
+            {!hasDynamicEmploymentForm && (
             <section className="mt-4 rounded-xl border border-[var(--border)] p-3">
               <h4 className="text-[12px] font-semibold">Employment field requirements</h4>
               <p className="mt-1 text-[11px] text-[var(--muted)]">
@@ -3727,6 +4314,7 @@ export default function ClientDetailPage() {
                 ))}
               </div>
             </section>
+            )}
           </section>
           <div
             id="candidate-address-settings"
@@ -4042,10 +4630,10 @@ export default function ClientDetailPage() {
             id="candidate-education-document-settings"
             className="mt-6 scroll-mt-24 rounded-xl border border-[var(--border)] p-4"
           >
-            <h3 className="text-[13px] font-semibold">Education document uploads</h3>
+            <h3 className="text-[13px] font-semibold">Education document types</h3>
             <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
-              Choose whether candidates can attach education certificates or marksheets to each
-              education record, and whether each record must include one before consent.
+              Enable or rename the education document types this client accepts, and choose which
+              ones candidates must upload for each education record.
             </p>
             <div className="mt-3 space-y-2">
               {CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type, label }) => {
@@ -4059,7 +4647,19 @@ export default function ClientDetailPage() {
                     key={type}
                     className="grid gap-3 rounded-lg border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center"
                   >
-                    <label className="flex items-center gap-2 text-[12px] font-medium">
+                    <label className="text-[10px] font-medium text-[var(--muted)]">
+                      Document type label
+                      <input
+                        value={document?.label ?? label}
+                        maxLength={100}
+                        onChange={(event) =>
+                          updateEducationDocument(type, 'label', event.target.value)
+                        }
+                        disabled={!canManageAccess || candidateFormSaving}
+                        className="mt-1 block w-full rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-2 text-[11px] text-[var(--foreground)] disabled:opacity-60"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-[11px]">
                       <input
                         type="checkbox"
                         checked={enabled}
@@ -4073,12 +4673,7 @@ export default function ClientDetailPage() {
                         }
                         className="accent-[var(--primary)]"
                       />
-                      {label}
-                      {required && (
-                        <span className="font-bold text-red-600" aria-hidden="true">
-                          *
-                        </span>
-                      )}
+                      Available
                     </label>
                     <label
                       className={`flex items-center gap-2 text-[11px] ${!enabled ? 'opacity-50' : ''}`}
@@ -4110,8 +4705,8 @@ export default function ClientDetailPage() {
           >
             <h3 className="text-[13px] font-semibold">Employment document uploads</h3>
             <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
-              Choose whether current employment appears in the candidate form, which document types
-              this client accepts, and how many employers need documents.
+              Manage current and previous employer visibility and the Fresher option. Fields,
+              repeat limits, and employer documents follow the Employment form editor above.
             </p>
             <label className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
               <input
@@ -4129,8 +4724,86 @@ export default function ClientDetailPage() {
                 <span className="block font-semibold">Show current employment to candidates</span>
                 <span className="mt-0.5 block text-[var(--muted)]">
                   When unchecked, current employer details and its document uploads are hidden. Past
-                  employment remains available.
+                  employer visibility is controlled separately.
                 </span>
+              </span>
+            </label>
+            <label className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
+              <input
+                type="checkbox"
+                checked={candidateFormConfig.pastEmploymentEnabled}
+                onChange={(event) => updatePastEmploymentVisibility(event.target.checked)}
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled
+                }
+                className="mt-0.5 accent-[var(--primary)]"
+              />
+              <span>
+                <span className="block font-semibold">Show previous employment to candidates</span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  Each previous employer has its own details and document uploads.
+                </span>
+              </span>
+            </label>
+            <label className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
+              <input
+                type="checkbox"
+                checked={candidateFormConfig.fresherOptionEnabled}
+                onChange={(event) => updateFresherOption(event.target.checked)}
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled
+                }
+                className="mt-0.5 accent-[var(--primary)]"
+              />
+              <span>
+                <span className="block font-semibold">Allow candidates to select “I am a fresher”</span>
+                <span className="mt-0.5 block text-[var(--muted)]">
+                  Freshers won’t see employer details or employer-specific document uploads.
+                </span>
+              </span>
+            </label>
+            {hasDynamicEmploymentForm && (
+              <p className="mt-3 rounded-lg bg-[var(--surface-muted)] px-3 py-2 text-[11px] leading-5 text-[var(--muted)]">
+                Employer fields, minimum and maximum records, and per-employer document uploads are
+                configured in the client-specific Employment form above.
+              </p>
+            )}
+            {!hasDynamicEmploymentForm && (
+              <>
+            <label
+              className={`mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px] ${!candidateFormConfig.pastEmploymentEnabled ? 'opacity-50' : ''}`}
+            >
+              <span className="font-medium">Minimum previous employers required</span>
+              <input
+                type="number"
+                min={1}
+                max={candidateFormConfig.maxPastEmploymentRecords}
+                step={1}
+                value={candidateFormConfig.minPastEmploymentRecords}
+                onChange={(event) => {
+                  const count = Number(event.target.value);
+                  if (
+                    Number.isInteger(count) &&
+                    count >= 1 &&
+                    count <= candidateFormConfig.maxPastEmploymentRecords
+                  )
+                    updateMinPastEmploymentRecords(count);
+                }}
+                aria-label="Minimum previous employers required"
+                disabled={
+                  !canManageAccess ||
+                  candidateFormSaving ||
+                  !candidateFormConfig.sections.employment.enabled ||
+                  !candidateFormConfig.pastEmploymentEnabled
+                }
+                className="w-20 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[11px]"
+              />
+              <span className="text-[var(--muted)]">
+                of up to {candidateFormConfig.maxPastEmploymentRecords}
               </span>
             </label>
             <label className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-[11px]">
@@ -4152,7 +4825,8 @@ export default function ClientDetailPage() {
                 disabled={
                   !canManageAccess ||
                   candidateFormSaving ||
-                  !candidateFormConfig.sections.employment.enabled
+                  !candidateFormConfig.sections.employment.enabled ||
+                  !candidateFormConfig.pastEmploymentEnabled
                 }
                 className="w-20 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-[11px]"
               />
@@ -4298,6 +4972,8 @@ export default function ClientDetailPage() {
                 );
               })}
             </div>
+              </>
+            )}
           </div>
           <div
             id="candidate-custom-form-settings"
