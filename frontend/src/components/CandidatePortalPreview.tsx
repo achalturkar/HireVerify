@@ -48,6 +48,7 @@ import {
   candidateDocumentReviewClass,
   candidateDocumentReviewLabel,
 } from '@/src/lib/candidate-document-display';
+import { createCandidateFormPreviewResponses } from '@/src/lib/candidate-form-response-mapper';
 import { formatCandidateName } from '@/src/lib/candidate-name';
 import { resolveLogoUrl } from '@/src/lib/logo';
 
@@ -728,7 +729,7 @@ export default function CandidatePortalPreview({
   const [dynamicFormResponses, setDynamicFormResponses] = useState<CandidateFormResponses>(() =>
     createPoliceFormResponses(
       policeSnapshotForms,
-      candidate.candidateDynamicForm?.responses ?? {},
+      createCandidateFormPreviewResponses(candidate),
     ),
   );
   const [legacyPoliceHistory, setLegacyPoliceHistory] = useState<Record<string, unknown>[]>(
