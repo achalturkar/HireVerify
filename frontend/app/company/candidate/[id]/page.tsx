@@ -60,7 +60,9 @@ import {
 import { formatCandidateName } from '@/src/lib/candidate-name';
 import { candidateStatusLabel } from '@/src/lib/candidate-status';
 import CandidateSubmittedDetails from '@/src/components/CandidateSubmittedDetails';
-import CandidatePortalPreview from '@/src/components/CandidatePortalPreview';
+import CandidatePortalPreview, {
+  type CandidatePortalPreviewTab,
+} from '@/src/components/CandidatePortalPreview';
 import CandidatePendingItems from '@/src/components/CandidatePendingItems';
 import { listBGVCases } from '@/src/lib/api/bgv';
 import {
@@ -73,7 +75,9 @@ import type { Candidate } from '@/src/types/candidate';
 import {
   CANDIDATE_EDUCATION_DOCUMENT_TYPES,
   CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
+  DEFAULT_CANDIDATE_FORM_CONFIG,
   DEFAULT_REFERENCE_DESCRIPTION,
+  type CandidateReferenceFieldKey,
 } from '@/src/types/client';
 
 /* ------------------------------------------------------------------ */
@@ -102,10 +106,36 @@ type Tab =
   | 'education'
   | 'employment'
   | 'reference'
+  | 'bgv'
+  | 'court'
+  | 'cibil'
+  | 'world'
+  | 'socialMedia'
+  | 'police'
+  | 'otherChecks'
   | 'addresses'
   | 'documents'
+  | 'consent'
   | 'portal'
   | 'full-form';
+
+const PREVIEW_TAB_BY_PROFILE_TAB: Partial<Record<Tab, CandidatePortalPreviewTab>> = {
+  personal: 'details',
+  family: 'family',
+  identity: 'identity',
+  education: 'education',
+  employment: 'employment',
+  reference: 'reference',
+  bgv: 'bgv',
+  court: 'court',
+  cibil: 'cibil',
+  world: 'world',
+  socialMedia: 'socialMedia',
+  police: 'police',
+  otherChecks: 'other',
+  addresses: 'address',
+  consent: 'consent',
+};
 type ProfileKey = keyof Pick<
   Candidate,
   | 'fullName'
@@ -143,6 +173,7 @@ type ProfileKey = keyof Pick<
   | 'currentEmployer'
   | 'employerHrName'
   | 'employerHrPhone'
+  | 'employerHrEmail'
   | 'currentAddress'
   | 'permanentAddress'
 >;
@@ -162,7 +193,7 @@ const IDENTITY_ITEMS = [
   { title: 'Passport', docType: 'PASSPORT', fieldKey: 'passportNumber' },
   { title: 'Driving licence', docType: 'DRIVING_LICENSE', fieldKey: 'drivingLicenseNumber' },
   { title: 'Voter ID', docType: 'VOTER_ID', fieldKey: 'voterIdNumber' },
-];
+] as const;
 
 const CATEGORY_TYPES: Record<Exclude<Category, 'other'>, string[]> = {
   identity: IDENTITY_ITEMS.map((item) => item.docType),
@@ -300,6 +331,7 @@ const editableProfileFields: ProfileKey[] = [
   'workLocation',
   'employerHrName',
   'employerHrPhone',
+  'employerHrEmail',
   'currentEmployer',
   'currentAddress',
   'permanentAddress',
@@ -1330,8 +1362,11 @@ export default function CandidateDetailPage() {
 
   const stateInfo = PORTAL_STATES[state];
   const StateIcon = stateInfo.icon;
-  const educationFormConfig =
-    candidate.subclient?.candidateFormConfig ?? candidate.client?.candidateFormConfig;
+  const candidateFormConfig =
+    candidate.subclient?.candidateFormConfig ??
+    candidate.client?.candidateFormConfig ??
+    DEFAULT_CANDIDATE_FORM_CONFIG;
+  const educationFormConfig = candidateFormConfig;
   const educationDynamicSections =
     educationFormConfig?.dynamicForms?.EDUCATION?.enabled !== false
       ? (educationFormConfig?.dynamicForms?.EDUCATION?.definition?.sections ?? []).filter(
@@ -1370,28 +1405,82 @@ export default function CandidateDetailPage() {
       count: visiblePendingItems.length + rejectedDocuments.length,
     },
     { key: 'personal', label: 'Personal', icon: UserRound },
-    { key: 'family', label: 'Family', icon: Users },
-    { key: 'identity', label: 'Identity', icon: Hash, count: docsOf('identity').length },
-    {
-      key: 'education',
-      label: 'Education',
-      icon: GraduationCap,
-      count: docsOf('education').length,
-    },
-    {
-      key: 'employment',
-      label: 'Employment',
-      icon: BriefcaseBusiness,
-      count: docsOf('employment').length,
-    },
-    {
-      key: 'reference',
-      label: 'Reference check',
-      icon: Users,
-      count: candidate.referenceChecks?.length ?? 0,
-    },
-    { key: 'addresses', label: 'Addresses', icon: Home },
+    ...(candidateFormConfig.sections.family.enabled
+      ? [{ key: 'family' as const, label: 'Family', icon: Users }]
+      : []),
+    ...(candidateFormConfig.sections.identity.enabled &&
+    IDENTITY_ITEMS.some((item) => candidateFormConfig[item.fieldKey].enabled)
+      ? [
+          {
+            key: 'identity' as const,
+            label: 'Identity',
+            icon: Hash,
+            count: docsOf('identity').length,
+          },
+        ]
+      : []),
+    ...(candidateFormConfig.sections.education.enabled
+      ? [
+          {
+            key: 'education' as const,
+            label: 'Education',
+            icon: GraduationCap,
+            count: docsOf('education').length,
+          },
+        ]
+      : []),
+    ...(candidateFormConfig.sections.employment.enabled
+      ? [
+          {
+            key: 'employment' as const,
+            label: 'Employment',
+            icon: BriefcaseBusiness,
+            count: docsOf('employment').length,
+          },
+        ]
+      : []),
+    ...(candidateFormConfig.sections.reference.enabled
+      ? [
+          {
+            key: 'reference' as const,
+            label: 'Reference check',
+            icon: Users,
+            count: candidate.referenceChecks?.length ?? 0,
+          },
+        ]
+      : []),
+    ...(candidateFormConfig.sections.bgv.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'BGV')
+      ? [{ key: 'bgv' as const, label: 'BGV forms', icon: FileText }]
+      : []),
+    ...(candidateFormConfig.sections.court.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'COURT')
+      ? [{ key: 'court' as const, label: 'Court check', icon: ShieldCheck }]
+      : []),
+    ...(candidateFormConfig.sections.cibil.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'CIBIL')
+      ? [{ key: 'cibil' as const, label: 'CIBIL', icon: Hash }]
+      : []),
+    ...(candidateFormConfig.sections.world.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'WORLD')
+      ? [{ key: 'world' as const, label: 'World check', icon: ShieldCheck }]
+      : []),
+    ...(candidateFormConfig.sections.socialMedia.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'SOCIAL_MEDIA')
+      ? [{ key: 'socialMedia' as const, label: 'Social media', icon: Users }]
+      : []),
+    ...(candidateFormConfig.sections.policeVerification.enabled
+      ? [{ key: 'police' as const, label: 'Police verification', icon: ShieldCheck }]
+      : []),
+    ...(candidateFormConfig.sections.otherChecks.enabled &&
+    candidateFormConfig.customForms.some((form) => form.enabled && form.category === 'OTHER_CHECKS')
+      ? [{ key: 'otherChecks' as const, label: 'Other checks', icon: FileText }]
+      : []),
+    ...(candidateFormConfig.sections.address.enabled
+      ? [{ key: 'addresses' as const, label: 'Addresses', icon: Home }]
+      : []),
     { key: 'documents', label: 'Documents', icon: FileText, count: documents.length },
+    { key: 'consent', label: 'Consent', icon: ShieldCheck },
     { key: 'portal', label: 'Portal access', icon: ShieldCheck },
     { key: 'full-form', label: 'Full candidate form', icon: FileText },
   ];
@@ -1437,6 +1526,7 @@ export default function CandidateDetailPage() {
     });
 
   const filteredDocuments = docFilter === 'all' ? documents : docsOf(docFilter);
+  const selectedFormTab = PREVIEW_TAB_BY_PROFILE_TAB[tab];
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -1675,7 +1765,8 @@ export default function CandidateDetailPage() {
         </div>
       </nav>
 
-      {profileValues &&
+      {!selectedFormTab &&
+        profileValues &&
         ['personal', 'family', 'identity', 'education', 'employment', 'addresses'].includes(
           tab,
         ) && (
@@ -1926,7 +2017,7 @@ export default function CandidateDetailPage() {
         </div>
       )}
 
-      {tab === 'personal' && (
+      {tab === 'personal' && !selectedFormTab && (
         <Panel
           title="Personal information"
           description="Contact and identity details submitted by the candidate."
@@ -1968,7 +2059,7 @@ export default function CandidateDetailPage() {
         </Panel>
       )}
 
-      {tab === 'family' && (
+      {tab === 'family' && !selectedFormTab && (
         <Panel title="Family details" description="Family information provided by the candidate.">
           {profileValues && (
             <EditableFields
@@ -1989,31 +2080,33 @@ export default function CandidateDetailPage() {
         </Panel>
       )}
 
-      {tab === 'identity' && (
+      {tab === 'identity' && !selectedFormTab && (
         <div className="space-y-4">
           <p className="px-1 text-sm text-[var(--muted)]">
             Numbers are hidden by default. Show a number to compare it with the uploaded copy.
           </p>
-          {IDENTITY_ITEMS.map((item) => (
-            <IdentityCard
-              key={item.docType}
-              title={item.title}
-              value={profileValues?.[item.fieldKey as ProfileKey] ?? field(item.fieldKey)}
-              documents={documents.filter((document) => document.documentType === item.docType)}
-              origin={origin}
-              candidate={candidate}
-              editing={editingProfile}
-              onChange={(value) =>
-                setProfileValues((current) =>
-                  current ? { ...current, [item.fieldKey as ProfileKey]: value } : current,
-                )
-              }
-            />
-          ))}
+          {IDENTITY_ITEMS.filter((item) => candidateFormConfig[item.fieldKey].enabled).map(
+            (item) => (
+              <IdentityCard
+                key={item.docType}
+                title={item.title}
+                value={profileValues?.[item.fieldKey] ?? field(item.fieldKey)}
+                documents={documents.filter((document) => document.documentType === item.docType)}
+                origin={origin}
+                candidate={candidate}
+                editing={editingProfile}
+                onChange={(value) =>
+                  setProfileValues((current) =>
+                    current ? { ...current, [item.fieldKey]: value } : current,
+                  )
+                }
+              />
+            ),
+          )}
         </div>
       )}
 
-      {tab === 'education' && (
+      {tab === 'education' && !selectedFormTab && (
         <div className="space-y-5">
           <Panel
             title="Education information"
@@ -2122,7 +2215,7 @@ export default function CandidateDetailPage() {
         </div>
       )}
 
-      {tab === 'employment' && (
+      {tab === 'employment' && !selectedFormTab && (
         <div className="space-y-5">
           <Panel
             title="Employment information"
@@ -2144,6 +2237,7 @@ export default function CandidateDetailPage() {
                   { key: 'workLocation', label: 'Work location' },
                   { key: 'employerHrName', label: 'Employer HR contact name' },
                   { key: 'employerHrPhone', label: 'Employer HR contact number' },
+                  { key: 'employerHrEmail', label: 'Employer HR email', type: 'email' },
                 ]}
                 editing={editingProfile}
                 values={profileValues}
@@ -2179,6 +2273,7 @@ export default function CandidateDetailPage() {
                         ['Work location', record.workLocation],
                         ['Employer HR contact name', record.employerHrName],
                         ['Employer HR contact number', record.employerHrPhone],
+                        ['Employer HR email', record.employerHrEmail],
                       ] as [string, unknown][]
                     ).filter(([, value]) => isFilled(value));
                     return rows.length ? (
@@ -2212,7 +2307,7 @@ export default function CandidateDetailPage() {
         </div>
       )}
 
-      {tab === 'reference' && (
+      {tab === 'reference' && !selectedFormTab && (
         <Panel
           title="Professional references"
           description="Professional reference details submitted by the candidate."
@@ -2224,33 +2319,39 @@ export default function CandidateDetailPage() {
           </p>
           {candidate.referenceChecks?.length ? (
             <div className="space-y-3">
-              {candidate.referenceChecks.map((reference, index) => (
-                <section
-                  key={reference.id}
-                  className="rounded-xl border border-[var(--border)] p-4"
-                >
-                  <h3 className="mb-4 text-sm font-semibold">
-                    Reference {index + 1} – Professional Reference
-                  </h3>
-                  <InfoGrid
-                    rows={[
-                      ['Full Name', reference.name],
-                      ['Relationship', reference.relationship],
-                      ['Designation', reference.designation],
-                      ['Company Name', reference.organization],
-                      ['Official Email ID', reference.email],
-                      ['Contact Number', reference.phone],
-                      [
-                        'Working Period',
-                        `${reference.workingPeriodFrom || '—'} – ${reference.workingPeriodTo || '—'}`,
-                      ],
-                      ["Candidate's Designation", reference.candidateDesignation],
-                      ["Candidate's Department", reference.candidateDepartment],
-                      ['LinkedIn Profile', reference.linkedInProfile],
-                    ]}
-                  />
-                </section>
-              ))}
+              {candidate.referenceChecks.map((reference, index) => {
+                const rows: [CandidateReferenceFieldKey, unknown][] = [
+                  ['name', reference.name],
+                  ['relationship', reference.relationship],
+                  ['designation', reference.designation],
+                  ['organization', reference.organization],
+                  ['email', reference.email],
+                  ['phone', reference.phone],
+                  ['workingPeriodFrom', reference.workingPeriodFrom],
+                  ['workingPeriodTo', reference.workingPeriodTo],
+                  ['candidateDesignation', reference.candidateDesignation],
+                  ['candidateDepartment', reference.candidateDepartment],
+                  ['linkedInProfile', reference.linkedInProfile],
+                ];
+                return (
+                  <section
+                    key={reference.id}
+                    className="rounded-xl border border-[var(--border)] p-4"
+                  >
+                    <h3 className="mb-4 text-sm font-semibold">
+                      Reference {index + 1} – Professional Reference
+                    </h3>
+                    <InfoGrid
+                      rows={rows
+                        .filter(([key]) => candidateFormConfig.referenceFields[key].enabled)
+                        .map(([key, value]): [string, unknown] => [
+                          candidateFormConfig.referenceFields[key].label,
+                          value,
+                        ])}
+                    />
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--muted)]">
@@ -2260,7 +2361,7 @@ export default function CandidateDetailPage() {
         </Panel>
       )}
 
-      {tab === 'addresses' && (
+      {tab === 'addresses' && !selectedFormTab && (
         <div className="space-y-5">
           <Panel
             title="Address information"
@@ -2281,8 +2382,11 @@ export default function CandidateDetailPage() {
                 [
                   ['Current address', field('currentAddress')],
                   ['Permanent address', field('permanentAddress')],
-                ] as [string, unknown][]
-              ).map(([label, value]) => (
+                ] as [string, unknown][]).filter(([label]) =>
+                  label === 'Current address'
+                    ? candidateFormConfig.address.currentAddressEnabled
+                    : candidateFormConfig.address.permanentAddressEnabled,
+                ).map(([label, value]) => (
                 <div
                   key={label}
                   className="min-h-32 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4"
@@ -2334,6 +2438,20 @@ export default function CandidateDetailPage() {
             />
           </Panel>
         </div>
+      )}
+      {selectedFormTab && (
+        <CandidatePortalPreview
+          key={`${candidate.id}-${selectedFormTab}`}
+          candidate={candidate}
+          initialTab={selectedFormTab}
+          hideNavigation
+          compact
+          canEdit={canEditFullCandidateForm}
+          onSave={saveFullCandidateForm}
+          onSaveDynamicResponses={saveFullCandidateFormResponses}
+          onUploadDocument={uploadFullCandidateDocument}
+          onDeleteDocument={deleteFullCandidateDocument}
+        />
       )}
 
       {tab === 'documents' && (

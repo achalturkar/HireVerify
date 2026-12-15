@@ -2,9 +2,23 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { FileText, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
+import Image from 'next/image';
+import {
+  Check,
+  FileCheck,
+  FileText,
+  LayoutDashboard,
+  Loader2,
+  Lock,
+  MapPin,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserRound,
+} from 'lucide-react';
 import api from '@/services/api';
 import CandidateFormTemplateUpload from '@/src/components/candidate-portal/CandidateFormTemplateUpload';
+import { resolveLogoUrl } from '@/src/lib/logo';
 import {
   candidatePortalFileUrl,
   getCandidateAccessibleCustomForms,
@@ -34,9 +48,9 @@ type DynamicDocument = {
   verificationStatus: string;
 };
 type DynamicPortal = {
-  company: { name: string };
-  client?: { name: string } | null;
-  candidate: { fullName?: string; email?: string | null };
+  company: { name: string; logoUrl?: string | null; primaryColor?: string | null };
+  client?: { name: string; supportEmail?: string | null; supportPhone?: string | null } | null;
+  candidate: { fullName?: string; firstName?: string | null; email?: string | null };
   case: {
     id: string;
     caseNumber: string;
@@ -239,9 +253,16 @@ export default function DynamicCandidateForm({
         ).filter((form) => form.category === 'POLICE_VERIFICATION')
       : [];
   const hasPoliceForms = policeForms.length > 0 || policeCustomForms.length > 0;
-  const [activeFormTab, setActiveFormTab] = useState<'details' | 'police'>(() =>
-    detailForms.length > 0 || !hasPoliceForms ? 'details' : 'police',
-  );
+  const initialFormTab = portal.progress.formLocked
+    ? detailForms.length > 0
+      ? 'details'
+      : hasPoliceForms
+        ? 'police'
+        : 'documents'
+    : 'overview';
+  const [activeFormTab, setActiveFormTab] = useState<
+    'overview' | 'details' | 'police' | 'documents' | 'consent'
+  >(initialFormTab);
   const visibleForms = activeFormTab === 'police' ? policeForms : detailForms;
   const initialResponses = portal.case.formSubmission?.responses ?? {};
   const [responses, setResponses] = useState<Responses>(() =>
@@ -506,58 +527,235 @@ export default function DynamicCandidateForm({
   };
 
   const pending = portal.progress.pending.filter((item) => item.type !== 'consent');
-  const groupedPending = new Map<string, typeof pending>();
-  for (const item of pending) {
-    const key = item.type === 'document' ? 'uploads' : 'details';
-    groupedPending.set(key, [...(groupedPending.get(key) || []), item]);
-  }
+  const companyLogo = resolveLogoUrl(portal.company.logoUrl);
+  const companyMonogram =
+    portal.company.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join('')
+      .toUpperCase() || 'C';
+  const firstName =
+    portal.candidate.firstName ||
+    portal.candidate.fullName?.trim().split(/\s+/)[0] ||
+    'there';
 
   return (
     <main
-      className="min-h-screen bg-slate-50 text-slate-900"
+      className="min-h-screen bg-[#f5f7f6] text-slate-900"
       style={{ '--dynamic-accent': accent } as CSSProperties}
     >
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10">
-        <header className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                Candidate verification · Case {portal.case.caseNumber}
-              </p>
-              <h1 className="mt-2 text-2xl font-semibold">{portal.company.name}</h1>
-              {portal.client?.name && <p className="mt-1 text-sm text-slate-600">For {portal.client.name}</p>}
-              <p className="mt-3 text-sm text-slate-600">
-                Hi {portal.candidate.fullName || 'there'}, complete the selected check details, attach requested files, then review and submit.
-              </p>
-            </div>
-            <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
-              Link expires {new Date(portal.invitation.expiresAt).toLocaleDateString()}
-            </div>
-          </div>
-          <div className="mt-5 grid gap-2 sm:grid-cols-3">
-            {['Your details', 'Check-specific uploads', 'Review & submit'].map((step, index) => (
-              <div key={step} className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium">
-                <span className="grid h-6 w-6 place-items-center rounded-full text-white" style={{ backgroundColor: accent }}>
-                  {index + 1}
-                </span>
-                {step}
+        <header className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="h-1.5" style={{ backgroundColor: accent }} />
+          <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-16 sm:w-16">
+                {companyLogo ? (
+                  <Image
+                    src={companyLogo}
+                    alt={`${portal.company.name} logo`}
+                    width={128}
+                    height={72}
+                    unoptimized
+                    className="h-full w-full object-contain p-1.5"
+                  />
+                ) : (
+                  <span
+                    className="grid h-full w-full place-items-center text-lg font-bold tracking-wide text-white"
+                    style={{ backgroundColor: accent }}
+                  >
+                    {companyMonogram}
+                  </span>
+                )}
               </div>
-            ))}
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                  Candidate verification portal
+                </p>
+                <p className="mt-1 truncate text-lg font-semibold text-slate-950 sm:text-xl">
+                  {portal.company.name}
+                </p>
+                {portal.client?.name && (
+                  <p className="mt-0.5 truncate text-sm text-slate-600">
+                    On behalf of {portal.client.name}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
+              <Lock size={14} style={{ color: accent }} aria-hidden="true" />
+              Private, secure link
+            </span>
           </div>
         </header>
 
-        {error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
-        {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</p>}
+        <section className="mb-6 px-1 sm:px-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em]" style={{ color: accent }}>
+            Verification request
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-3xl">
+            Hello {firstName}, let&apos;s complete your verification
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+            {portal.client?.name
+              ? `${portal.client.name} has asked ${portal.company.name} to verify your background.`
+              : `${portal.company.name} needs a few details to verify your background.`}
+          </p>
+        </section>
 
+        {(error || notice) && (
+          <div
+            role={error ? 'alert' : 'status'}
+            className={`mb-5 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm ${error ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}
+          >
+            {error || notice}
+          </div>
+        )}
+        {portal.progress.formLocked && (
+          <p className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+            Your form details are locked after submission. You can continue uploading requested
+            documents if they are still outstanding.
+          </p>
+        )}
+
+        <nav
+          className="sticky top-0 z-10 -mx-1 mb-5 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur"
+          aria-label="Portal sections"
+        >
+          <div
+            role="tablist"
+            className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+          >
+            {[
+              { key: 'overview' as const, label: 'Overview', icon: LayoutDashboard },
+              { key: 'details' as const, label: 'Details', icon: UserRound },
+              ...(hasPoliceForms
+                ? [
+                    {
+                      key: 'police' as const,
+                      label: 'Police verification',
+                      icon: ShieldCheck,
+                    },
+                  ]
+                : []),
+              { key: 'documents' as const, label: 'Documents', icon: FileCheck },
+              { key: 'consent' as const, label: 'Review & submit', icon: ShieldCheck },
+            ].map(({ key, label, icon: Icon }) => {
+              const selected = activeFormTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`dynamic-tab-${key}`}
+                  aria-selected={selected}
+                  aria-controls={`dynamic-panel-${key}`}
+                  onClick={() => setActiveFormTab(key)}
+                  className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${selected ? 'text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+                  style={selected ? { backgroundColor: accent } : undefined}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  <span className="whitespace-nowrap">{label}</span>
+                  {key !== 'overview' && (
+                    <Check
+                      size={12}
+                      className={selected ? 'text-white' : 'text-emerald-600'}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {activeFormTab === 'overview' && (
+          <div
+            role="tabpanel"
+            id="dynamic-panel-overview"
+            aria-labelledby="dynamic-tab-overview"
+            className="space-y-5"
+          >
+            <section className="rounded-xl border border-slate-200 bg-white p-4">
+              <h2 className="text-sm font-semibold text-slate-900">Questions or corrections?</h2>
+              <p className="mt-1 text-sm leading-5 text-slate-600">
+                Contact the verification team if you have questions about the requested information.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700">
+                {portal.client?.supportEmail && <span>{portal.client.supportEmail}</span>}
+                {portal.client?.supportPhone && <span>{portal.client.supportPhone}</span>}
+                {!portal.client?.supportEmail && !portal.client?.supportPhone && (
+                  <span>Contact the company that invited you for assistance.</span>
+                )}
+              </div>
+            </section>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="text-lg font-semibold">What to fill in</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Complete the sections configured for your background verification.
+              </p>
+              <ul className="mt-4 space-y-2">
+                {detailForms.length > 0 && (
+                  <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <span className="text-sm font-semibold text-slate-900">Candidate details</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveFormTab('details')}
+                      className="text-xs font-semibold hover:underline"
+                      style={{ color: accent }}
+                    >
+                      Open section
+                    </button>
+                  </li>
+                )}
+                {hasPoliceForms && (
+                  <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <span className="text-sm font-semibold text-slate-900">
+                      Police verification
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveFormTab('police')}
+                      className="text-xs font-semibold hover:underline"
+                      style={{ color: accent }}
+                    >
+                      Open section
+                    </button>
+                  </li>
+                )}
+              </ul>
+              {pending.length > 0 && (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-xs font-semibold text-amber-900">Still needed</p>
+                  <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-amber-900">
+                    {pending.map((item) => <li key={item.key}>{item.label}</li>)}
+                  </ul>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {(activeFormTab === 'details' || activeFormTab === 'police') && (
+          <div
+            role="tabpanel"
+            id={`dynamic-panel-${activeFormTab}`}
+            aria-labelledby={`dynamic-tab-${activeFormTab}`}
+            className="space-y-5"
+          >
         <div className="space-y-5">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold">
-                  {activeFormTab === 'police' ? 'Police verification' : 'Your details'}
+                  {activeFormTab === 'police' ? 'Police verification' : 'Candidate details'}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Only the sections requested for your checks are shown. Changes save automatically.
+                  {portal.progress.formLocked
+                    ? 'Your submitted answers are shown below and cannot be edited.'
+                    : 'Only the sections requested for your checks are shown. Changes save automatically.'}
                 </p>
               </div>
               <span className="text-xs text-slate-500" aria-live="polite">
@@ -570,57 +768,6 @@ export default function DynamicCandidateForm({
                     : 'Auto-saved'}
               </span>
             </div>
-            {hasPoliceForms && (
-              <div
-                role="tablist"
-                aria-label="Candidate form sections"
-                className="mb-4 flex gap-2 overflow-x-auto border-b border-slate-200"
-              >
-                {detailForms.length > 0 && (
-                  <button
-                    type="button"
-                    id="tab-candidate-details"
-                    role="tab"
-                    aria-selected={activeFormTab === 'details'}
-                    aria-controls="candidate-form-tabpanel"
-                    onClick={() => setActiveFormTab('details')}
-                    className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
-                      activeFormTab === 'details'
-                        ? 'border-slate-900 text-slate-900'
-                        : 'border-transparent text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    Your details
-                  </button>
-                )}
-                <button
-                  type="button"
-                  id="tab-police-verification"
-                  role="tab"
-                  aria-selected={activeFormTab === 'police'}
-                  aria-controls="candidate-form-tabpanel"
-                  onClick={() => setActiveFormTab('police')}
-                  className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${
-                    activeFormTab === 'police'
-                      ? 'border-slate-900 text-slate-900'
-                      : 'border-transparent text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  Police verification
-                </button>
-              </div>
-            )}
-            <div
-              role={hasPoliceForms ? 'tabpanel' : undefined}
-              id={hasPoliceForms ? 'candidate-form-tabpanel' : undefined}
-              aria-labelledby={
-                hasPoliceForms
-                  ? activeFormTab === 'police'
-                    ? 'tab-police-verification'
-                    : 'tab-candidate-details'
-                  : undefined
-              }
-            >
             {visibleForms.length === 0 &&
             !(activeFormTab === 'police' && policeCustomForms.length > 0) ? (
               <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
@@ -1057,86 +1204,169 @@ export default function DynamicCandidateForm({
                 )}
               </div>
             )}
-            </div>
           </section>
-
-          {!portal.progress.formLocked && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="text-lg font-semibold">Review and submit</h2>
-              <p className="mt-1 text-xs text-slate-500">Check your details and confirm consent to submit this candidate form.</p>
-              <>
-                {pending.length > 0 && (
-                  <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-xs font-semibold text-amber-900">Still needed before submission</p>
-                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-amber-900">
-                      {pending.map((item) => <li key={item.key}>{item.label}</li>)}
-                    </ul>
-                  </div>
-                )}
-                <details className="mt-4 rounded-xl border border-slate-200 p-4">
-                  <summary className="cursor-pointer text-xs font-semibold">Review your answers</summary>
-                  <div className="mt-3 space-y-4">
-                    {forms.map((form) => (
-                      <div key={form.formKey}>
-                        <p className="text-xs font-semibold">{form.templateName}</p>
-                        {form.definition.sections
-                          .filter((section) => section.enabled !== false)
-                          .map((section) => {
-                            const sectionValue = responses[form.formKey]?.[section.id];
-                            const records = section.repeatable
-                              ? Array.isArray(sectionValue)
-                                ? (sectionValue as RecordValues[])
-                                : []
-                              : sectionValue && typeof sectionValue === 'object'
-                                ? [sectionValue as RecordValues]
-                                : [];
-                            return (
-                              <div key={section.id} className="mt-2 grid gap-1 sm:grid-cols-2">
-                                {section.fields
-                                  .filter((field) => field.enabled !== false)
-                                  .map((field) => {
-                                    const values = records
-                                      .map((record) => record[field.key])
-                                      .filter((value) => value !== undefined && value !== null && value !== '');
-                                    if (values.length === 0) return null;
-                                    return (
-                                      <p key={field.key} className="text-[11px] text-slate-600">
-                                        <span className="font-medium text-slate-800">{field.label}:</span>{' '}
-                                        {values.map(displayValue).join(', ')}
-                                      </p>
-                                    );
-                                  })}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-                <label className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={(event) => setConsentChecked(event.target.checked)}
-                    disabled={portal.progress.formLocked}
-                    className="mt-1"
-                  />
-                  I confirm that the information provided is accurate and consent to the requested background verification.
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void submitForm()}
-                  disabled={!portal.progress.consentReady || !consentChecked || submitting || portal.progress.formLocked}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  style={{ backgroundColor: accent }}
-                >
-                  {submitting && <Loader2 size={15} className="animate-spin" />}
-                  {submitting ? 'Submitting…' : 'Submit candidate form'}
-                </button>
-              </>
-            </section>
-          )}
         </div>
+      </div>
+      )}
+
+      {activeFormTab === 'documents' && (
+        <section
+          role="tabpanel"
+          id="dynamic-panel-documents"
+          aria-labelledby="dynamic-tab-documents"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        >
+          <h2 className="text-lg font-semibold">Uploaded documents</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Files you have submitted for this verification.
+          </p>
+          {portal.documents.length ? (
+            <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200">
+              {portal.documents.map((document) => (
+                <li
+                  key={document.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{document.fileName}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {document.documentRequirementCode?.replaceAll('_', ' ') ||
+                        'Uploaded document'}{' '}
+                      ·{' '}
+                      {new Date(document.uploadedAt).toLocaleDateString()}
+                    </p>
+                  </div>
+                  {document.fileUrl && (
+                    <a
+                      href={candidatePortalFileUrl(document.fileUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-semibold hover:underline"
+                      style={{ color: accent }}
+                    >
+                      Open file
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+              No documents have been uploaded yet.
+            </p>
+          )}
+        </section>
+      )}
+
+      {activeFormTab === 'consent' && portal.progress.formLocked && (
+        <section
+          role="tabpanel"
+          id="dynamic-panel-consent"
+          aria-labelledby="dynamic-tab-consent"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm sm:p-6"
+        >
+          <h2 className="text-lg font-semibold text-emerald-900">Form submitted</h2>
+          <p className="mt-1 text-sm text-emerald-800">
+            Your information and consent have been submitted for verification.
+          </p>
+        </section>
+      )}
+
+      {activeFormTab === 'consent' && !portal.progress.formLocked && (
+        <section
+          role="tabpanel"
+          id="dynamic-panel-consent"
+          aria-labelledby="dynamic-tab-consent"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+        >
+          <h2 className="text-lg font-semibold">Review and submit</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Check your details and confirm consent to submit this candidate form.
+          </p>
+          {pending.length > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-xs font-semibold text-amber-900">
+                Still needed before submission
+              </p>
+              <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-amber-900">
+                {pending.map((item) => (
+                  <li key={item.key}>{item.label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <details className="mt-4 rounded-xl border border-slate-200 p-4">
+            <summary className="cursor-pointer text-xs font-semibold">Review your answers</summary>
+            <div className="mt-3 space-y-4">
+              {forms.map((form) => (
+                <div key={form.formKey}>
+                  <p className="text-xs font-semibold">{form.templateName}</p>
+                  {form.definition.sections
+                    .filter((section) => section.enabled !== false)
+                    .map((section) => {
+                      const sectionValue = responses[form.formKey]?.[section.id];
+                      const records = section.repeatable
+                        ? Array.isArray(sectionValue)
+                          ? (sectionValue as RecordValues[])
+                          : []
+                        : sectionValue && typeof sectionValue === 'object'
+                          ? [sectionValue as RecordValues]
+                          : [];
+                      return (
+                        <div key={section.id} className="mt-2 grid gap-1 sm:grid-cols-2">
+                          {section.fields
+                            .filter((field) => field.enabled !== false)
+                            .map((field) => {
+                              const values = records
+                                .map((record) => record[field.key])
+                                .filter(
+                                  (value) => value !== undefined && value !== null && value !== '',
+                                );
+                              if (values.length === 0) return null;
+                              return (
+                                <p key={field.key} className="text-[11px] text-slate-600">
+                                  <span className="font-medium text-slate-800">
+                                    {field.label}:
+                                  </span>{' '}
+                                  {values.map(displayValue).join(', ')}
+                                </p>
+                              );
+                            })}
+                        </div>
+                      );
+                    })}
+                </div>
+              ))}
+            </div>
+          </details>
+          <label className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-700">
+            <input
+              type="checkbox"
+              checked={consentChecked}
+              onChange={(event) => setConsentChecked(event.target.checked)}
+              disabled={portal.progress.formLocked}
+              className="mt-1"
+            />
+            I confirm that the information provided is accurate and consent to the requested
+            background verification.
+          </label>
+          <button
+            type="button"
+            onClick={() => void submitForm()}
+            disabled={
+              !portal.progress.consentReady ||
+              !consentChecked ||
+              submitting ||
+              portal.progress.formLocked
+            }
+            className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ backgroundColor: accent }}
+          >
+            {submitting && <Loader2 size={15} className="animate-spin" />}
+            {submitting ? 'Submitting…' : 'Submit candidate form'}
+          </button>
+        </section>
+      )}
       </div>
     </main>
   );

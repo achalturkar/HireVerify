@@ -116,7 +116,7 @@ const editableFieldKeys = [
 type EditableFieldKey = (typeof editableFieldKeys)[number];
 type CandidateFormDraft = Record<EditableFieldKey, string>;
 
-type PreviewTab =
+export type CandidatePortalPreviewTab =
   | 'overview'
   | 'details'
   | 'family'
@@ -134,6 +134,7 @@ type PreviewTab =
   | 'other'
   | 'documents'
   | 'consent';
+type PreviewTab = CandidatePortalPreviewTab;
 
 const IDENTITY_FIELDS = [
   { key: 'aadhaarNumber', label: 'Aadhaar number', documentType: 'AADHAAR' },
@@ -630,6 +631,9 @@ function CandidateDocumentUploader({
 export default function CandidatePortalPreview({
   candidate,
   canEdit = false,
+  initialTab = 'overview',
+  hideNavigation = false,
+  compact = false,
   onSave,
   onSaveDynamicResponses,
   onUploadDocument,
@@ -637,6 +641,9 @@ export default function CandidatePortalPreview({
 }: {
   candidate: PreviewCandidate;
   canEdit?: boolean;
+  initialTab?: CandidatePortalPreviewTab;
+  hideNavigation?: boolean;
+  compact?: boolean;
   onSave?: (
     payload: CandidateFormUpdate,
     dynamicResponses?: CandidateFormResponses,
@@ -647,7 +654,7 @@ export default function CandidatePortalPreview({
 }) {
   const candidateDynamicForms = candidate.candidateDynamicForm?.forms ?? [];
   const policeSnapshotForms = candidateDynamicForms.filter(isPoliceForm);
-  const [activeTab, setActiveTab] = useState<PreviewTab>('overview');
+  const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -843,13 +850,8 @@ export default function CandidatePortalPreview({
     config,
     selectedCheckTypes,
   );
-  const hasCustomFormFor = (category: CandidateCustomForm['category']) =>
-    customForms.some((form) => form.category === category);
-  const policeTabAvailable =
-    hasCustomFormFor('POLICE_VERIFICATION') ||
-    (hasDynamicCaseSnapshot
-      ? policeSnapshotForms.length > 0
-      : legacyPoliceSections.length > 0);
+  const hasConfiguredFormFor = (category: CandidateCustomForm['category']) =>
+    config.customForms.some((form) => form.enabled && form.category === category);
   const isCheckRequested = (checkTypes: string[]) =>
     selectedCheckTypes == null || selectedCheckTypes.some((checkType) => checkTypes.includes(checkType));
   const identityFormAvailable =
@@ -966,28 +968,29 @@ export default function CandidatePortalPreview({
   ];
   const visibleTabs = allTabs.filter(({ key }) => {
     if (key === 'family') return config.sections.family.enabled;
-    if (key === 'education') return educationFormAvailable;
-    if (key === 'employment') return employmentFormAvailable;
-    if (key === 'address') return addressFormAvailable;
-    if (key === 'identity') return identityFormAvailable;
-    if (key === 'bgv') return config.sections.bgv.enabled && hasCustomFormFor('BGV');
+    if (key === 'education') return config.sections.education.enabled;
+    if (key === 'employment') return config.sections.employment.enabled;
+    if (key === 'address') return config.sections.address.enabled;
+    if (key === 'identity') return config.sections.identity.enabled;
+    if (key === 'bgv') return config.sections.bgv.enabled && hasConfiguredFormFor('BGV');
     if (key === 'reference')
-      return (
-        config.sections.reference.enabled &&
-        isCandidateFormCategoryRequested('REFERENCE', selectedCheckTypes)
-      );
-    if (key === 'court') return config.sections.court.enabled && hasCustomFormFor('COURT');
-    if (key === 'cibil') return config.sections.cibil.enabled && hasCustomFormFor('CIBIL');
-    if (key === 'world') return config.sections.world.enabled && hasCustomFormFor('WORLD');
+      return config.sections.reference.enabled;
+    if (key === 'court') return config.sections.court.enabled && hasConfiguredFormFor('COURT');
+    if (key === 'cibil') return config.sections.cibil.enabled && hasConfiguredFormFor('CIBIL');
+    if (key === 'world') return config.sections.world.enabled && hasConfiguredFormFor('WORLD');
     if (key === 'socialMedia')
-      return config.sections.socialMedia.enabled && hasCustomFormFor('SOCIAL_MEDIA');
-    if (key === 'police') return policeTabAvailable;
+      return config.sections.socialMedia.enabled && hasConfiguredFormFor('SOCIAL_MEDIA');
+    if (key === 'police') return config.sections.policeVerification.enabled;
     if (key === 'other')
-      return config.sections.otherChecks.enabled && hasCustomFormFor('OTHER_CHECKS');
+      return config.sections.otherChecks.enabled && hasConfiguredFormFor('OTHER_CHECKS');
     return true;
   });
   const isTabVisible = (key: PreviewTab) => visibleTabs.some((tab) => tab.key === key);
-  const currentTab = isTabVisible(activeTab) ? activeTab : 'overview';
+  const currentTab = isTabVisible(initialTab)
+    ? initialTab
+    : isTabVisible(activeTab)
+      ? activeTab
+      : 'overview';
 
   const documentsFor = (types: string[], number?: string) =>
     documents.filter(
@@ -1087,7 +1090,9 @@ export default function CandidatePortalPreview({
   );
 
   const renderCustomForms = (category: string) => {
-    const forms = customForms.filter((form) => form.category === category);
+    const forms = config.customForms.filter(
+      (form) => form.enabled && form.category === category,
+    );
     if (!forms.length)
       return <p className="text-sm text-slate-500">No forms configured for this section.</p>;
     return (
@@ -2064,12 +2069,18 @@ export default function CandidatePortalPreview({
   )[0];
 
   return (
-    <main className="rounded-2xl bg-[#f5f7f6] p-3 text-slate-900 sm:p-5">
-      <div className="mx-auto max-w-4xl space-y-5">
+    <main
+      className={
+        compact
+          ? 'space-y-5 text-slate-900'
+          : 'rounded-2xl bg-[#f5f7f6] p-3 text-slate-900 sm:p-5'
+      }
+    >
+      <div className={compact ? 'space-y-5' : 'mx-auto max-w-4xl space-y-5'}>
         <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="h-1.5" style={{ backgroundColor: accent }} />
           <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
-            <div className="flex min-w-0 items-center gap-4">
+            <div className={compact ? 'hidden' : 'flex min-w-0 items-center gap-4'}>
               <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-16 sm:w-16">
                 {logo ? (
                   <Image
@@ -2164,7 +2175,7 @@ export default function CandidatePortalPreview({
           </div>
         </header>
 
-        <section className="px-1 sm:px-2">
+        <section className={compact ? 'hidden' : 'px-1 sm:px-2'}>
           <p className="text-xs font-semibold uppercase tracking-[0.1em]" style={{ color: accent }}>
             Verification request
           </p>
@@ -2186,47 +2197,49 @@ export default function CandidatePortalPreview({
           </p>
         )}
 
-        <nav
-          className="sticky top-0 z-10 -mx-1 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur"
-          aria-label="Candidate form sections"
-        >
-          <div
-            role="tablist"
-            className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+        {!hideNavigation && (
+          <nav
+            className="sticky top-0 z-10 -mx-1 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur"
+            aria-label="Candidate form sections"
           >
-            {visibleTabs.map(({ key, label, icon: Icon }) => {
-              const selected = currentTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  id={`candidate-preview-tab-${key}`}
-                  aria-selected={selected}
-                  aria-controls={`candidate-preview-panel-${key}`}
-                  onClick={() => setActiveTab(key)}
-                  className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${selected ? 'text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
-                  style={selected ? { backgroundColor: accent } : undefined}
-                >
-                  <Icon size={15} aria-hidden="true" />
-                  <span className="whitespace-nowrap">{label}</span>
-                  {key !== 'overview' && (
-                    <Check
-                      size={12}
-                      className={selected ? 'text-white' : 'text-emerald-600'}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+            <div
+              role="tablist"
+              className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
+            >
+              {visibleTabs.map(({ key, label, icon: Icon }) => {
+                const selected = currentTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    id={`candidate-preview-tab-${key}`}
+                    aria-selected={selected}
+                    aria-controls={`candidate-preview-panel-${key}`}
+                    onClick={() => setActiveTab(key)}
+                    className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${selected ? 'text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
+                    style={selected ? { backgroundColor: accent } : undefined}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    <span className="whitespace-nowrap">{label}</span>
+                    {key !== 'overview' && (
+                      <Check
+                        size={12}
+                        className={selected ? 'text-white' : 'text-emerald-600'}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
 
         <div
           role="tabpanel"
           id={`candidate-preview-panel-${currentTab}`}
-          aria-labelledby={`candidate-preview-tab-${currentTab}`}
+          aria-labelledby={hideNavigation ? undefined : `candidate-preview-tab-${currentTab}`}
           className="space-y-5"
         >
           {currentTab === 'overview' && (
@@ -2527,11 +2540,20 @@ export default function CandidatePortalPreview({
                   )}
                 </PortalCard>
               ) : null}
-              {hasCustomFormFor('POLICE_VERIFICATION') && (
+              {hasConfiguredFormFor('POLICE_VERIFICATION') && (
                 <PortalCard icon={ShieldCheck} title="Police verification documents">
                   {renderCustomForms('POLICE_VERIFICATION')}
                 </PortalCard>
               )}
+              {!hasDynamicCaseSnapshot &&
+                !legacyPoliceSections.length &&
+                !hasConfiguredFormFor('POLICE_VERIFICATION') && (
+                  <PortalCard icon={ShieldCheck} title="Police verification">
+                    <p className="text-sm text-slate-500">
+                      No police verification information has been submitted.
+                    </p>
+                  </PortalCard>
+                )}
             </div>
           )}
           {currentTab === 'other' && (
