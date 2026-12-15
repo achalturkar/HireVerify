@@ -313,7 +313,7 @@ export default function CandidateFormTemplateUpload({
       </div>
       {readOnly ? (
         <p className="mt-4 text-xs text-slate-500">
-          Uploads are locked after the verification case is completed or cancelled.
+          This form is read-only and can no longer be changed.
         </p>
       ) : !uploadAvailable ? (
         !completedDocument && (

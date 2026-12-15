@@ -5,6 +5,8 @@ const test = require('node:test');
 const {
   getCandidateProgress,
   getPortal,
+  addDocument,
+  deletePortalDocument,
   saveDynamicResponsesByCompany,
   updateProfile,
 } = require('./candidate-portal.service');
@@ -65,6 +67,46 @@ const candidateWithAddress = (addressDetails = {}, documents = []) => ({
       dynamicForms: { ADDRESS: { enabled: true, definition: addressDefinition } },
     },
   },
+});
+
+test('prevents changing client-configured form uploads after consent', async () => {
+  const originalFindUnique = prisma.candidatePortalInvitation.findUnique;
+  const originalDocumentFindFirst = prisma.candidateDocument.findFirst;
+  prisma.candidatePortalInvitation.findUnique = async () => ({
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    candidate: {
+      id: 'candidate-id',
+      isDeleted: false,
+      consents: [],
+      bgvCases: [
+        {
+          status: 'IN_PROGRESS',
+          consents: [
+            { consentType: 'BGV_CONSENT', consentGiven: true, revokedAt: null },
+          ],
+        },
+      ],
+    },
+  });
+  prisma.candidateDocument.findFirst = async () => ({
+    id: '00000000-0000-4000-8000-000000000001',
+    documentNumber: 'CUSTOM_FORM:custom-form-id',
+  });
+
+  try {
+    await assert.rejects(
+      addDocument('a'.repeat(64), {}, 'OTHER', undefined, 'custom-form-id'),
+      /Client-configured forms cannot be changed after consent/,
+    );
+    await assert.rejects(
+      deletePortalDocument('a'.repeat(64), '00000000-0000-4000-8000-000000000001'),
+      /Client-configured forms cannot be changed after consent/,
+    );
+  } finally {
+    prisma.candidatePortalInvitation.findUnique = originalFindUnique;
+    prisma.candidateDocument.findFirst = originalDocumentFindFirst;
+  }
 });
 
 test('preserves the saved ID of a dynamic current employer in the portal response', async () => {

@@ -4200,6 +4200,13 @@ const addDocument = async (
       'Document uploads are locked after the verification case is completed or cancelled.',
     );
   }
+  if (customFormId && isPortalLocked(invitation.candidate)) {
+    if (file?.path)
+      await fs.unlink(file.path).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    throw new ConflictError('Client-configured forms cannot be changed after consent.');
+  }
   const document = await persistCandidateDocument({
     invitation,
     file,
@@ -4261,10 +4268,16 @@ const deletePortalDocument = async (token, documentId) => {
 
   const document = await prisma.candidateDocument.findFirst({
     where: { id: documentId, candidateId: invitation.candidateId },
-    select: { id: true, fileUrl: true },
+    select: { id: true, fileUrl: true, documentNumber: true },
   });
   if (!document) {
     throw new NotFoundError('Uploaded form not found.');
+  }
+  if (
+    document.documentNumber?.startsWith('CUSTOM_FORM:') &&
+    isPortalLocked(invitation.candidate)
+  ) {
+    throw new ConflictError('Client-configured forms cannot be changed after consent.');
   }
 
   const portalFileMatch =

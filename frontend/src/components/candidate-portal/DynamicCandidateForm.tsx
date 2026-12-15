@@ -1188,7 +1188,7 @@ export default function DynamicCandidateForm({
                         form={form}
                         documents={portal.documents}
                         onUploaded={onRefresh}
-                        readOnly={portal.progress.uploadsLocked}
+                        readOnly={portal.progress.formLocked || portal.progress.uploadsLocked}
                         downloadAvailable
                         uploadAvailable
                       />
