@@ -253,16 +253,9 @@ export default function DynamicCandidateForm({
         ).filter((form) => form.category === 'POLICE_VERIFICATION')
       : [];
   const hasPoliceForms = policeForms.length > 0 || policeCustomForms.length > 0;
-  const initialFormTab = portal.progress.formLocked
-    ? detailForms.length > 0
-      ? 'details'
-      : hasPoliceForms
-        ? 'police'
-        : 'documents'
-    : 'overview';
   const [activeFormTab, setActiveFormTab] = useState<
     'overview' | 'details' | 'police' | 'documents' | 'consent'
-  >(initialFormTab);
+  >('overview');
   const visibleForms = activeFormTab === 'police' ? policeForms : detailForms;
   const initialResponses = portal.case.formSubmission?.responses ?? {};
   const [responses, setResponses] = useState<Responses>(() =>
