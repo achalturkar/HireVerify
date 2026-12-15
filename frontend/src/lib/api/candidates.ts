@@ -480,6 +480,7 @@ export type CandidateFormUpdate = Partial<
     | 'policeVerificationHistory'
     | 'currentAddress'
     | 'permanentAddress'
+    | 'addressDetails'
     | 'addressVerificationLocations'
   >
 > & { fullName?: string; email?: string | null };

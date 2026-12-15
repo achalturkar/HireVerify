@@ -170,6 +170,7 @@ export interface Candidate {
   candidateDynamicForm?: CandidateDynamicFormSubmission | null;
   currentAddress?: string | null;
   permanentAddress?: string | null;
+  addressDetails?: Record<string, unknown> | null;
   addressVerificationLocations?: ('current' | 'permanent')[];
   status: CandidateStatus;
   createdById: string | null;

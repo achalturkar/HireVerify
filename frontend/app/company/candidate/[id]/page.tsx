@@ -866,6 +866,7 @@ export default function CandidateDetailPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [portalLinkCopied, setPortalLinkCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -1301,10 +1302,41 @@ export default function CandidateDetailPage() {
 
   const copyActivePortalLink = async () => {
     if (!portal?.url) return;
+    setPortalLinkCopied(false);
     try {
-      await navigator.clipboard.writeText(portal.url);
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(portal.url);
+          setPortalLinkCopied(true);
+          window.setTimeout(() => setPortalLinkCopied(false), 2000);
+          setNotice('Portal link copied.');
+          return;
+        } catch {
+          // Fall back when clipboard access is unavailable or denied.
+        }
+      }
+
+      const textArea = document.createElement('textarea');
+      textArea.value = portal.url;
+      textArea.setAttribute('readonly', '');
+      textArea.style.position = 'fixed';
+      textArea.style.left = '-9999px';
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      textArea.setSelectionRange(0, textArea.value.length);
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } finally {
+        textArea.remove();
+      }
+      if (!copied) throw new Error('Clipboard copy was blocked.');
+      setPortalLinkCopied(true);
+      window.setTimeout(() => setPortalLinkCopied(false), 2000);
       setNotice('Portal link copied.');
     } catch {
+      setPortalLinkCopied(false);
       setError('Could not copy the link. Check clipboard permissions and try again.');
     }
   };
@@ -2571,10 +2603,15 @@ export default function CandidateDetailPage() {
                       <button
                         type="button"
                         onClick={() => void copyActivePortalLink()}
-                        className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold hover:bg-[var(--surface-muted)]"
+                        aria-live="polite"
                       >
-                        <Copy size={14} aria-hidden="true" />
-                        Copy link
+                        {portalLinkCopied ? (
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                        ) : (
+                          <Copy size={14} aria-hidden="true" />
+                        )}
+                        {portalLinkCopied ? 'Copied!' : 'Copy link'}
                       </button>
                       {(state === 'active' || state === 'expiring') && (
                         <a

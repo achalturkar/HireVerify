@@ -105,6 +105,10 @@ const toDto = (candidate) => ({
   referenceChecks: candidate.referenceChecks || [],
   currentAddress: candidate.currentAddress,
   permanentAddress: candidate.permanentAddress,
+  addressDetails:
+    candidate.addressDetails && typeof candidate.addressDetails === 'object'
+      ? candidate.addressDetails
+      : {},
   addressVerificationLocations: candidate.addressVerificationLocations || [],
   policeVerificationHistory: Array.isArray(candidate.policeVerificationHistory)
     ? candidate.policeVerificationHistory
