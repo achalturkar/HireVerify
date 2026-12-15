@@ -788,6 +788,34 @@ test('does not show police requirements when the case selected other checks', ()
   assert.ok(!pending.some((item) => item.key.startsWith('client-police-')));
 });
 
+test('resolves a selected police check to the configured police form alias', () => {
+  const candidate = candidateWithAddress();
+  candidate.client.candidateFormConfig.dynamicForms.POLICE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'police_verification',
+          label: 'Police verification',
+          repeatable: true,
+          minItems: 1,
+          fields: [],
+          documents: [],
+        },
+      ],
+    },
+  };
+  candidate.bgvCases = [{ checks: [{ type: 'POLICE_VERIFICATION' }] }];
+
+  const pending = getCandidateProgress(candidate).pending;
+
+  assert.ok(
+    pending.some(
+      (item) => item.key === 'client-police-section:POLICE:police_verification',
+    ),
+  );
+});
+
 test('requires dynamic police documents for each saved address record', () => {
   const candidate = candidateWithAddress();
   const caseId = 'police-case';

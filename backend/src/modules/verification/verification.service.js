@@ -730,6 +730,14 @@ const executeCheck = async ({ id, companyId, inputData, apiVersion }) => {
 const buildPdf = async ({ id, companyId }) => {
   const check = await repo.findById(id, companyId);
   if (!check) throw new NotFoundError('Verification check not found');
+  if (check.type === 'UAN' && check.provider === 'VERIFYALL') {
+    return buildStandalonePdf({
+      type: 'UAN',
+      inputData: check.inputData,
+      provider: 'VERIFYALL',
+      providerResponse: check,
+    });
+  }
   const doc = new PDFDocument({ size: 'A4', margin: 48 });
   doc
     .fillColor('#0B3B66')
@@ -839,7 +847,6 @@ const buildStandalonePdf = async ({
     size: 'A4',
     margin: 0,
     layout: 'portrait',
-    bufferPages: type === 'UAN',
   });
   const pageMargin = 24;
   const data = response?.resultData || {};
@@ -971,7 +978,7 @@ const buildStandalonePdf = async ({
         : uanData.employment_history
       : [];
     const uanValue = uanData.uan || inputData?.uan;
-    const pageTitle = verifyAllResponse ? 'UAN Verification - VerifyAll' : 'UAN Verification';
+    const pageTitle = 'UAN Verification';
     const summaryRows = [
       ['UAN Number', uanValue || '—'],
       [
@@ -1090,18 +1097,19 @@ const buildStandalonePdf = async ({
     summaryRows.forEach(([label, value]) => {
       const displayValue = toDisplay(value);
       doc.font('Helvetica').fontSize(8);
-      const rowHeight = Math.max(
-        22,
-        Math.ceil(doc.heightOfString(displayValue, { width: valueW - textInset * 2 }) + 10),
+      const rowHeight = Math.min(
+        28,
+        Math.max(22, Math.ceil(doc.heightOfString(displayValue, { width: valueW - textInset * 2 }) + 10)),
       );
       drawCell(tableX, y, labelW, rowHeight, label, { fill: labelFill, bold: true });
       drawCell(tableX + labelW, y, valueW, rowHeight, displayValue, { fill: '#FFFFFF' });
       y += rowHeight;
     });
 
-    y += 10;
+    y += 8;
     let employmentWidths = drawEmploymentHeader();
-    history.forEach((entry) => {
+    let displayedEmployerCount = 0;
+    for (const entry of history) {
       const values = employmentColumns.map((column) =>
         toDisplay(
           column.key === 'establishment_name'
@@ -1120,19 +1128,15 @@ const buildStandalonePdf = async ({
           Math.ceil(doc.heightOfString(value, { width: employmentWidths[index] - 10 }) + 9),
         ),
       );
-      if (y + rowHeight > contentBottom) {
-        doc.addPage();
-        drawTitle(`${pageTitle} - Continued`);
-        y = pageMargin + 82;
-        employmentWidths = drawEmploymentHeader();
-      }
+      const boundedRowHeight = Math.min(rowHeight, 28);
+      if (y + boundedRowHeight > contentBottom - 28) break;
       let x = tableX;
       values.forEach((value, index) => {
-        doc.fillColor('#FFFFFF').rect(x, y, employmentWidths[index], rowHeight).fill();
+        doc.fillColor('#FFFFFF').rect(x, y, employmentWidths[index], boundedRowHeight).fill();
         doc
           .strokeColor(borderColor)
           .lineWidth(0.55)
-          .rect(x, y, employmentWidths[index], rowHeight)
+          .rect(x, y, employmentWidths[index], boundedRowHeight)
           .stroke();
         doc
           .fillColor(navy)
@@ -1140,37 +1144,27 @@ const buildStandalonePdf = async ({
           .fontSize(7.5)
           .text(value, x + 5, y + 6, {
             width: employmentWidths[index] - 10,
-            height: rowHeight - 3,
+            height: boundedRowHeight - 3,
             ellipsis: true,
           });
         x += employmentWidths[index];
       });
-      y += rowHeight;
-    });
-
-    if (verifyAllResponse) {
-      const providerJson = JSON.stringify(response.rawResponse || response.resultData || {}, null, 2);
-      doc.addPage();
-      drawTitle('VerifyAll Provider Response (JSON)');
-      y = pageMargin + 75;
-      doc.font('Courier').fontSize(6.5).fillColor(navy);
-      providerJson.split('\n').forEach((line) => {
-        const lineHeight = Math.max(9, doc.heightOfString(line || ' ', { width: tableW }) + 1);
-        if (y + lineHeight > contentBottom) {
-          doc.addPage();
-          drawTitle('VerifyAll Provider Response (Continued)');
-          y = pageMargin + 75;
-          doc.font('Courier').fontSize(6.5).fillColor(navy);
-        }
-        doc.text(line || ' ', tableX, y, { width: tableW });
-        y += lineHeight;
-      });
+      y += boundedRowHeight;
+      displayedEmployerCount += 1;
     }
 
-    if (y + 28 > contentBottom) {
-      doc.addPage();
-      drawTitle(pageTitle);
-      y = pageMargin + 82;
+    if (displayedEmployerCount < history.length) {
+      doc
+        .fillColor('#667085')
+        .font('Helvetica-Oblique')
+        .fontSize(7)
+        .text(
+          `Showing ${displayedEmployerCount} of ${history.length} employer records to fit this one-page report.`,
+          tableX,
+          y + 4,
+          { width: tableW },
+        );
+      y += 16;
     }
     const disclaimer =
       'Disclaimer: The content of this report has been sourced from the Employees’ Provident Fund Organisation (EPFO) verification response and is accurate as of the verification date. The data may be changed, deleted or modified thereafter.';
@@ -1178,29 +1172,29 @@ const buildStandalonePdf = async ({
       .fillColor('#667085')
       .font('Helvetica-Oblique')
       .fontSize(7)
-      .text(disclaimer, tableX, y + 10, { width: tableW, align: 'left' });
-
-    const pageRange = doc.bufferedPageRange();
-    for (let pageIndex = 0; pageIndex < pageRange.count; pageIndex += 1) {
-      doc.switchToPage(pageRange.start + pageIndex);
-      doc
-        .strokeColor(navy)
-        .lineWidth(0.7)
-        .moveTo(tableX, footerY)
-        .lineTo(tableX + tableW, footerY)
-        .stroke();
-      doc
-        .fillColor('#667085')
-        .font('Helvetica')
-        .fontSize(7)
-        .text('Confidential . © Brainhunt Ventures Pvt Ltd', tableX, footerY + 6, {
-          width: tableW / 2,
-        });
-      doc.text(`Page ${pageIndex + 1} / ${pageRange.count}`, tableX + tableW / 2, footerY + 6, {
-        width: tableW / 2,
-        align: 'right',
+      .text(disclaimer, tableX, Math.min(y + 10, contentBottom), {
+        width: tableW,
+        height: footerY - Math.min(y + 10, contentBottom) - 8,
+        align: 'left',
+        ellipsis: true,
       });
-    }
+    doc
+      .strokeColor(navy)
+      .lineWidth(0.7)
+      .moveTo(tableX, footerY)
+      .lineTo(tableX + tableW, footerY)
+      .stroke();
+    doc
+      .fillColor('#667085')
+      .font('Helvetica')
+      .fontSize(7)
+      .text('Confidential . © Brainhunt Ventures Pvt Ltd', tableX, footerY + 6, {
+        width: tableW / 2,
+      });
+    doc.text('Page 1 / 1', tableX + tableW / 2, footerY + 6, {
+      width: tableW / 2,
+      align: 'right',
+    });
     return doc;
   }
 

@@ -247,7 +247,10 @@ const EMPLOYMENT_FIELD_KEYS = [
   'employerHrEmail',
 ];
 const DEFAULT_SECTION_CONFIG = Object.fromEntries(
-  CANDIDATE_FORM_SECTIONS.map((key) => [key, { enabled: key !== 'policeVerification' }]),
+  CANDIDATE_FORM_SECTIONS.map((key) => [
+    key,
+    { enabled: key !== 'policeVerification' && key !== 'bgv' },
+  ]),
 );
 const DEFAULT_CANDIDATE_FORM_CONFIG = Object.fromEntries(
   IDENTITY_FIELDS.map(({ key }) => [

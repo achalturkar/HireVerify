@@ -760,10 +760,14 @@ export default function ClientDetailPage() {
   const [candidateFormPreview, setCandidateFormPreview] = useState(false);
   const [candidatePreviewTab, setCandidatePreviewTab] = useState('overview');
   const [candidateTemplateName, setCandidateTemplateName] = useState('');
-  const [candidateTemplateCategory, setCandidateTemplateCategory] = useState('BGV');
+  const [candidateTemplateCategory, setCandidateTemplateCategory] = useState('CIBIL');
   const [candidateTemplateRequired, setCandidateTemplateRequired] = useState(true);
   const [candidateTemplateFile, setCandidateTemplateFile] = useState<File | null>(null);
   const candidateTemplateFileRef = useRef<HTMLInputElement>(null);
+  const [bgvTemplateName, setBgvTemplateName] = useState('');
+  const [bgvTemplateFile, setBgvTemplateFile] = useState<File | null>(null);
+  const [bgvTemplateRequired, setBgvTemplateRequired] = useState(true);
+  const bgvTemplateFileRef = useRef<HTMLInputElement>(null);
   const [candidateTemplateDownloading, setCandidateTemplateDownloading] = useState<string | null>(
     null,
   );
@@ -1461,6 +1465,55 @@ export default function ClientDetailPage() {
         uploadError instanceof ClientApiError
           ? uploadError.message
           : 'Could not upload the candidate form template.',
+      );
+    } finally {
+      setCandidateFormSaving(false);
+    }
+  };
+
+  const uploadBgvTemplate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!client || !bgvTemplateFile) return;
+    if (candidateFormConfig.customForms.some((form) => form.category === 'BGV')) {
+      setCandidateFormError('A BGV template already exists. Use Replace on that template instead.');
+      return;
+    }
+    const target = candidateFormTargetId
+      ? subclients.find((subclient) => subclient.id === candidateFormTargetId)
+      : client;
+    if (!target) return;
+    setCandidateFormSaving(true);
+    setCandidateFormError(null);
+    setCandidateFormSaved(false);
+    try {
+      const updated = await uploadCandidateFormTemplate(
+        target.id,
+        {
+          file: bgvTemplateFile,
+          name: bgvTemplateName,
+          category: 'BGV',
+          required: bgvTemplateRequired,
+        },
+        accessToken,
+      );
+      if (candidateFormTargetId) {
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
+      } else {
+        setClient(updated);
+      }
+      setCandidateFormConfig(updated.candidateFormConfig);
+      setBgvTemplateName('');
+      setBgvTemplateFile(null);
+      setBgvTemplateRequired(true);
+      if (bgvTemplateFileRef.current) bgvTemplateFileRef.current.value = '';
+      setCandidateFormSaved(true);
+    } catch (uploadError) {
+      setCandidateFormError(
+        uploadError instanceof ClientApiError
+          ? uploadError.message
+          : 'Could not upload the BGV form template.',
       );
     } finally {
       setCandidateFormSaving(false);
@@ -3206,6 +3259,164 @@ export default function ClientDetailPage() {
               </select>
             </label>
           </div>
+          <section className="mt-5 rounded-xl border border-[var(--border)] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[13px] font-semibold">BGV forms</h3>
+                <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                  Choose whether this client’s BGV forms tab is available in the candidate portal.
+                  Manage the uploaded BGV templates here.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={candidateFormConfig.sections.bgv.enabled}
+                  onChange={(event) =>
+                    updateCandidateFormSection('bgv', event.target.checked)
+                  }
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="accent-[var(--primary)]"
+                />
+                Show BGV forms tab in candidate portal
+              </label>
+            </div>
+            {candidateFormConfig.customForms.some((form) => form.category === 'BGV') ? (
+              <div className="mt-3 space-y-2">
+                {candidateFormConfig.customForms
+                  .filter((form) => form.category === 'BGV')
+                  .map((form) => (
+                    <div
+                      key={form.id}
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-semibold">
+                          {form.name}
+                          {form.required && (
+                            <span className="ml-1 text-red-600" aria-hidden="true">
+                              *
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-[10px] text-[var(--muted)]">
+                          {form.fileName} ·{' '}
+                          {!candidateFormConfig.sections.bgv.enabled
+                            ? 'Hidden by BGV tab setting'
+                            : form.enabled
+                              ? 'Available to candidates'
+                              : 'Not sent'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void viewCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateTemplateViewing === form.id}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Eye size={14} />
+                        {candidateTemplateViewing === form.id ? 'Opening…' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startCandidateTemplateEdit(form)}
+                        disabled={!canManageAccess || candidateFormSaving}
+                        aria-label={`Replace ${form.name}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Pencil size={13} />
+                        Replace
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={form.enabled}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'enabled', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving}
+                          className="accent-[var(--primary)]"
+                        />
+                        Send to candidate
+                      </label>
+                      <label
+                        className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.required}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'required', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving || !form.enabled}
+                          className="accent-[var(--primary)]"
+                        />
+                        Required
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void deleteCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateFormSaving}
+                        aria-label={`Delete ${form.name}`}
+                        className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <>
+                <p className="mt-3 rounded-lg border border-dashed border-[var(--border)] p-3 text-[11px] text-[var(--muted)]">
+                  No BGV template is saved for the selected client or subclient. If it was uploaded
+                  for a subclient, select that subclient in “Settings apply to” above.
+                </p>
+                <form onSubmit={uploadBgvTemplate} className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="text-[11px] font-medium">
+                    Form name
+                    <input
+                      required
+                      maxLength={100}
+                      value={bgvTemplateName}
+                      onChange={(event) => setBgvTemplateName(event.target.value)}
+                      placeholder="Background verification form"
+                      disabled={!canManageAccess || candidateFormSaving}
+                      className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                    />
+                  </label>
+                  <label className="text-[11px] font-medium">
+                    Template file (PDF, DOC, DOCX)
+                    <input
+                      ref={bgvTemplateFileRef}
+                      required
+                      type="file"
+                      accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={(event) => setBgvTemplateFile(event.target.files?.[0] ?? null)}
+                      disabled={!canManageAccess || candidateFormSaving}
+                      className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={bgvTemplateRequired}
+                      onChange={(event) => setBgvTemplateRequired(event.target.checked)}
+                      disabled={!canManageAccess || candidateFormSaving}
+                      className="accent-[var(--primary)]"
+                    />
+                    Candidate must upload the completed form
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={!canManageAccess || candidateFormSaving || !bgvTemplateFile}
+                    className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50 sm:col-span-2"
+                  >
+                    {candidateFormSaving ? 'Uploading…' : 'Upload BGV template'}
+                  </button>
+                </form>
+              </>
+            )}
+          </section>
           <div className="mt-5 rounded-xl border border-[var(--border)] p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -4986,95 +5197,101 @@ export default function ClientDetailPage() {
               candidate’s pending documents and prevent consent until they are uploaded. Templates
               are scoped to this client and limited to 10 MB each.
             </p>
-            {candidateFormConfig.customForms.length > 0 && (
+            {candidateFormConfig.customForms.some((form) => form.category !== 'BGV') && (
               <div className="mt-3 space-y-2">
-                {candidateFormConfig.customForms.map((form) => (
-                  <div
-                    key={form.id}
-                    className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-semibold">
-                        {form.name}
-                        {form.required && (
-                          <span className="ml-1 text-red-600" aria-hidden="true">
-                            *
-                          </span>
-                        )}
+                {candidateFormConfig.customForms
+                  .filter((form) => form.category !== 'BGV')
+                  .map((form) => (
+                    <div
+                      key={form.id}
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-semibold">
+                          {form.name}
+                          {form.required && (
+                            <span className="ml-1 text-red-600" aria-hidden="true">
+                              *
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-[10px] text-[var(--muted)]">
+                          {form.category.replaceAll('_', ' ').toLowerCase()} · {form.fileName}
+                        </span>
                       </span>
-                      <span className="block text-[10px] text-[var(--muted)]">
-                        {form.category.replaceAll('_', ' ').toLowerCase()} · {form.fileName}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void viewCandidateTemplate(form.id)}
-                      disabled={!canManageAccess || candidateTemplateViewing === form.id}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
-                    >
-                      <Eye size={14} />
-                      {candidateTemplateViewing === form.id ? 'Opening…' : 'View'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void downloadCandidateTemplate(form.id, form.fileName)}
-                      disabled={!canManageAccess || candidateTemplateDownloading === form.id}
-                      className="text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
-                    >
-                      {candidateTemplateDownloading === form.id
-                        ? 'Downloading…'
-                        : 'Download template'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startCandidateTemplateEdit(form)}
-                      disabled={!canManageAccess || candidateFormSaving}
-                      aria-label={`Edit ${form.name}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50"
-                    >
-                      <Pencil size={13} />
-                      Edit
-                    </button>
-                    <label className="flex items-center gap-1.5 text-[11px]">
-                      <input
-                        type="checkbox"
-                        checked={form.enabled}
-                        onChange={(event) =>
-                          updateCustomForm(form.id, 'enabled', event.target.checked)
-                        }
+                      <button
+                        type="button"
+                        onClick={() => void viewCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateTemplateViewing === form.id}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Eye size={14} />
+                        {candidateTemplateViewing === form.id ? 'Opening…' : 'View'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void downloadCandidateTemplate(form.id, form.fileName)}
+                        disabled={!canManageAccess || candidateTemplateDownloading === form.id}
+                        className="text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                      >
+                        {candidateTemplateDownloading === form.id
+                          ? 'Downloading…'
+                          : 'Download template'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startCandidateTemplateEdit(form)}
                         disabled={!canManageAccess || candidateFormSaving}
-                        className="accent-[var(--primary)]"
-                      />
-                      Send
-                    </label>
-                    <label
-                      className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.required}
-                        onChange={(event) =>
-                          updateCustomForm(form.id, 'required', event.target.checked)
-                        }
-                        disabled={!canManageAccess || candidateFormSaving || !form.enabled}
-                        className="accent-[var(--primary)]"
-                      />
-                      Required before consent
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => void deleteCandidateTemplate(form.id)}
-                      disabled={!canManageAccess || candidateFormSaving}
-                      aria-label={`Remove ${form.name}`}
-                      className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
+                        aria-label={`Edit ${form.name}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Pencil size={13} />
+                        Edit
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={form.enabled}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'enabled', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving}
+                          className="accent-[var(--primary)]"
+                        />
+                        Send
+                      </label>
+                      <label
+                        className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.required}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'required', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving || !form.enabled}
+                          className="accent-[var(--primary)]"
+                        />
+                        Required before consent
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void deleteCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateFormSaving}
+                        aria-label={`Remove ${form.name}`}
+                        className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
               </div>
             )}
-            <form onSubmit={uploadCandidateTemplate} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <form
+              id="candidate-template-upload"
+              onSubmit={uploadCandidateTemplate}
+              className="mt-4 grid gap-3 sm:grid-cols-2"
+            >
               <label className="text-[11px] font-medium">
                 Form name
                 <input
@@ -5095,7 +5312,6 @@ export default function ClientDetailPage() {
                   disabled={!canManageAccess || candidateFormSaving}
                   className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
                 >
-                  <option value="BGV">BGV form</option>
                   <option value="CIBIL">CIBIL</option>
                   <option value="POLICE_VERIFICATION">Police verification</option>
                   <option value="REFERENCE">Reference check</option>
@@ -5153,10 +5369,13 @@ export default function ClientDetailPage() {
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <h3 id="edit-candidate-template-title" className="text-[15px] font-semibold">
-                        Edit candidate form
+                        {candidateTemplateEditing.category === 'BGV'
+                          ? 'Replace BGV template'
+                          : 'Edit candidate form'}
                       </h3>
                       <p className="mt-1 text-[11px] text-[var(--muted)]">
-                        Change its details or replace the uploaded template file.
+                        Current file: {candidateTemplateEditing.fileName}. Choose a replacement
+                        file or leave it unchanged.
                       </p>
                     </div>
                     <button
@@ -5235,7 +5454,11 @@ export default function ClientDetailPage() {
                         disabled={candidateFormSaving}
                         className="rounded-lg bg-[var(--primary)] px-4 py-2 text-[11px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
                       >
-                        {candidateFormSaving ? 'Saving…' : 'Save changes'}
+                        {candidateFormSaving
+                          ? 'Saving…'
+                          : candidateTemplateEditFile
+                            ? 'Replace template'
+                            : 'Save changes'}
                       </button>
                     </div>
                   </form>

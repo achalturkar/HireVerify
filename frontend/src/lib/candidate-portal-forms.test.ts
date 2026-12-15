@@ -36,6 +36,24 @@ const forms = [
 ] as const;
 
 describe('displayable custom forms', () => {
+  it('hides BGV forms when the client disables the BGV portal section', () => {
+    const config = {
+      ...DEFAULT_CANDIDATE_FORM_CONFIG,
+      sections: {
+        ...DEFAULT_CANDIDATE_FORM_CONFIG.sections,
+        bgv: { enabled: false },
+      },
+    };
+
+    expect(
+      getCandidateAccessibleCustomForms(
+        [{ ...forms[1] }],
+        config,
+        null,
+      ),
+    ).toEqual([]);
+  });
+
   it('only exposes enabled forms for checks selected on the candidate case', () => {
     const configuredForms = [
       { ...forms[1], category: 'CIBIL' as const },

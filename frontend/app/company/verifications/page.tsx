@@ -110,7 +110,22 @@ const providerTypes = new Set<VerificationType>([
   'POLICE_RECORD',
 ]);
 
-function ProviderResult({ check, onPdf }: { check: VerificationCheck; onPdf: () => void }) {
+function ProviderResult({
+  check,
+  onPdf,
+  onPreviewPdf,
+  pdfPreviewUrl,
+  onClosePreview,
+  pdfLoading,
+}: {
+  check: VerificationCheck;
+  onPdf: () => void;
+  onPreviewPdf: () => void;
+  pdfPreviewUrl: string | null;
+  onClosePreview: () => void;
+  pdfLoading: boolean;
+}) {
+  const isVerifyAllUan = check.type === 'UAN' && check.provider === 'VERIFYALL';
   const resultData =
     check.resultData && typeof check.resultData === 'object' ? check.resultData : {};
   const imageUrls = Object.values(resultData).filter(
@@ -123,13 +138,26 @@ function ProviderResult({ check, onPdf }: { check: VerificationCheck; onPdf: () 
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Provider data
           </p>
-          <button
-            type="button"
-            onClick={onPdf}
-            className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[11px] font-semibold"
-          >
-            Generate PDF
-          </button>
+          <div className="flex items-center gap-2">
+            {isVerifyAllUan && (
+              <button
+                type="button"
+                onClick={onPreviewPdf}
+                disabled={pdfLoading}
+                className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+              >
+                {pdfLoading ? 'Loading…' : 'Preview PDF'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onPdf}
+              disabled={pdfLoading}
+              className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+            >
+              {pdfLoading ? 'Loading…' : isVerifyAllUan ? 'Download PDF' : 'Generate PDF'}
+            </button>
+          </div>
         </div>
         <pre className="max-h-[420px] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-3 text-[11px] leading-5">
           {JSON.stringify(resultData, null, 2)}
@@ -151,6 +179,27 @@ function ProviderResult({ check, onPdf }: { check: VerificationCheck; onPdf: () 
             ))}
           </div>
         </div>
+      )}
+      {isVerifyAllUan && pdfPreviewUrl && (
+        <section className="lg:col-span-2">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              VerifyAll UAN PDF preview
+            </p>
+            <button
+              type="button"
+              onClick={onClosePreview}
+              className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[11px] font-semibold"
+            >
+              Close preview
+            </button>
+          </div>
+          <iframe
+            title="VerifyAll UAN verification PDF"
+            src={pdfPreviewUrl}
+            className="h-[640px] w-full rounded-lg border border-[var(--border)] bg-white"
+          />
+        </section>
       )}
     </div>
   );
@@ -190,9 +239,18 @@ export default function VerificationsPage() {
   const [search, setSearch] = useState('');
   const [apiVersion, setApiVersion] = useState('v1');
   const [providerCheck, setProviderCheck] = useState<VerificationCheck | null>(null);
+  const [providerPdfPreviewUrl, setProviderPdfPreviewUrl] = useState<string | null>(null);
+  const [providerPdfLoading, setProviderPdfLoading] = useState(false);
   const [uanProvider, setUanProvider] = useState<'SUREPASS' | 'VERIFYALL'>('SUREPASS');
   const [verifyAllPurpose, setVerifyAllPurpose] = useState('Customer onboarding (KYC)');
   const [verifyAllConsent, setVerifyAllConsent] = useState(false);
+
+  useEffect(
+    () => () => {
+      if (providerPdfPreviewUrl) URL.revokeObjectURL(providerPdfPreviewUrl);
+    },
+    [providerPdfPreviewUrl],
+  );
 
   useEffect(() => {
     Promise.all([
@@ -288,6 +346,39 @@ export default function VerificationsPage() {
     URL.revokeObjectURL(url);
   };
 
+  const handleProviderPdfDownload = async (check: VerificationCheck) => {
+    setProviderPdfLoading(true);
+    setError(null);
+    try {
+      const blob = await downloadVerificationPdf(check.id, accessToken);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${check.type}-verification-${check.id}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not download verification PDF.');
+    } finally {
+      setProviderPdfLoading(false);
+    }
+  };
+
+  const handleProviderPdfPreview = async (check: VerificationCheck) => {
+    setProviderPdfLoading(true);
+    setError(null);
+    try {
+      const blob = await downloadVerificationPdf(check.id, accessToken);
+      setProviderPdfPreviewUrl(URL.createObjectURL(blob));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not preview verification PDF.');
+    } finally {
+      setProviderPdfLoading(false);
+    }
+  };
+
   const handleQueueCheck = async () => {
     if (!activeType || activeType === 'PAN') return;
     if (!caseId) return setError('Select a BGV case before creating a verification check.');
@@ -336,6 +427,7 @@ export default function VerificationsPage() {
             accessToken,
           )
         : check;
+      setProviderPdfPreviewUrl(null);
       setProviderCheck(providerTypes.has(activeType) ? result : null);
       setChecks((current) => [result, ...current]);
       setFormData({});
@@ -645,15 +737,11 @@ export default function VerificationsPage() {
           {providerCheck && providerCheck.type === activeType && (
             <ProviderResult
               check={providerCheck}
-              onPdf={async () => {
-                const blob = await downloadVerificationPdf(providerCheck.id, accessToken);
-                const url = URL.createObjectURL(blob);
-                const anchor = document.createElement('a');
-                anchor.href = url;
-                anchor.download = `${providerCheck.type}-verification-${providerCheck.id}.pdf`;
-                anchor.click();
-                URL.revokeObjectURL(url);
-              }}
+              onPdf={() => void handleProviderPdfDownload(providerCheck)}
+              onPreviewPdf={() => void handleProviderPdfPreview(providerCheck)}
+              pdfPreviewUrl={providerPdfPreviewUrl}
+              onClosePreview={() => setProviderPdfPreviewUrl(null)}
+              pdfLoading={providerPdfLoading}
             />
           )}
         </section>

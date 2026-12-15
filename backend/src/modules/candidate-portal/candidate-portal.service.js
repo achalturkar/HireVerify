@@ -463,6 +463,7 @@ const getClientFormSections = (candidateFormConfig, checkType) => {
     : [];
 };
 const getClientPoliceForms = (candidateFormConfig, selectedChecks = []) => {
+  const policeCheckTypes = [...POLICE_VERIFICATION_FORM_TYPES];
   const selectedPoliceTypes = selectedChecks.filter((type) =>
     POLICE_VERIFICATION_FORM_TYPES.has(type),
   );

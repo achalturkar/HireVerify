@@ -11,6 +11,7 @@ const {
 test('normalizes default reference placeholders and relationship choices', () => {
   const config = normalizeConfig({});
 
+  assert.equal(config.sections.bgv.enabled, false);
   assert.deepEqual(config.referenceFields.relationship.options, [
     'Reporting Manager',
     'Team Leader',
