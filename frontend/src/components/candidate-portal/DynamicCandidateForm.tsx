@@ -238,8 +238,6 @@ export default function DynamicCandidateForm({
   onRefresh: () => Promise<void>;
 }) {
   const forms = portal.case.formConfigSnapshot.forms;
-  const policeForms = forms.filter(isPoliceForm);
-  const detailForms = forms.filter((form) => !isPoliceForm(form));
   const selectedCheckTypes = portal.case.formConfigSnapshot.selectedCheckTypes ?? [];
   const policeChecksRequested =
     selectedCheckTypes.length === 0 ||
@@ -252,11 +250,17 @@ export default function DynamicCandidateForm({
           selectedCheckTypes,
         ).filter((form) => form.category === 'POLICE_VERIFICATION')
       : [];
-  const hasPoliceForms = policeForms.length > 0 || policeCustomForms.length > 0;
-  const [activeFormTab, setActiveFormTab] = useState<
-    'overview' | 'details' | 'police' | 'documents' | 'consent'
-  >('overview');
-  const visibleForms = activeFormTab === 'police' ? policeForms : detailForms;
+  const customPoliceTabKey = 'custom-police-forms';
+  const formTabs = forms.map((form) => ({
+    key: `form:${form.formKey}`,
+    label: form.templateName || form.checkType.replaceAll('_', ' '),
+    icon: isPoliceForm(form) ? ShieldCheck : UserRound,
+    form,
+  }));
+  const [activeFormTab, setActiveFormTab] = useState('overview');
+  const activeForm = formTabs.find((tab) => tab.key === activeFormTab)?.form;
+  const visibleForms = activeForm ? [activeForm] : [];
+  const showingCustomPoliceForms = activeFormTab === customPoliceTabKey;
   const initialResponses = portal.case.formSubmission?.responses ?? {};
   const [responses, setResponses] = useState<Responses>(() =>
     addPoliceRecordIds(initialResponses, forms),
@@ -622,19 +626,19 @@ export default function DynamicCandidateForm({
             className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-sm"
           >
             {[
-              { key: 'overview' as const, label: 'Overview', icon: LayoutDashboard },
-              { key: 'details' as const, label: 'Details', icon: UserRound },
-              ...(hasPoliceForms
+              { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+              ...formTabs,
+              ...(policeCustomForms.length > 0
                 ? [
                     {
-                      key: 'police' as const,
-                      label: 'Police verification',
+                      key: customPoliceTabKey,
+                      label: 'Police forms',
                       icon: ShieldCheck,
                     },
                   ]
                 : []),
-              { key: 'documents' as const, label: 'Documents', icon: FileCheck },
-              { key: 'consent' as const, label: 'Review & submit', icon: ShieldCheck },
+              { key: 'documents', label: 'Documents', icon: FileCheck },
+              { key: 'consent', label: 'Review & submit', icon: ShieldCheck },
             ].map(({ key, label, icon: Icon }) => {
               const selected = activeFormTab === key;
               return (
@@ -685,36 +689,41 @@ export default function DynamicCandidateForm({
               </div>
             </section>
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="text-lg font-semibold">What to fill in</h2>
+              <h2 className="text-lg font-semibold">
+                {portal.progress.formLocked ? 'Submitted forms' : 'What to fill in'}
+              </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Complete the sections configured for your background verification.
+                {portal.progress.formLocked
+                  ? 'Open each form to review the information you submitted. Submitted forms are read-only.'
+                  : 'Complete the forms configured for your background verification.'}
               </p>
               <ul className="mt-4 space-y-2">
-                {detailForms.length > 0 && (
-                  <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <span className="text-sm font-semibold text-slate-900">Candidate details</span>
+                {formTabs.map(({ key, label }) => (
+                  <li
+                    key={key}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+                  >
+                    <span className="text-sm font-semibold text-slate-900">{label}</span>
                     <button
                       type="button"
-                      onClick={() => setActiveFormTab('details')}
+                      onClick={() => setActiveFormTab(key)}
                       className="text-xs font-semibold hover:underline"
                       style={{ color: accent }}
                     >
-                      Open section
+                      {portal.progress.formLocked ? 'View submitted form' : 'Open section'}
                     </button>
                   </li>
-                )}
-                {hasPoliceForms && (
+                ))}
+                {policeCustomForms.length > 0 && (
                   <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <span className="text-sm font-semibold text-slate-900">
-                      Police verification
-                    </span>
+                    <span className="text-sm font-semibold text-slate-900">Police forms</span>
                     <button
                       type="button"
-                      onClick={() => setActiveFormTab('police')}
+                      onClick={() => setActiveFormTab(customPoliceTabKey)}
                       className="text-xs font-semibold hover:underline"
                       style={{ color: accent }}
                     >
-                      Open section
+                      {portal.progress.formLocked ? 'View submitted forms' : 'Open section'}
                     </button>
                   </li>
                 )}
@@ -731,7 +740,7 @@ export default function DynamicCandidateForm({
           </div>
         )}
 
-        {(activeFormTab === 'details' || activeFormTab === 'police') && (
+        {(activeForm || showingCustomPoliceForms) && (
           <div
             role="tabpanel"
             id={`dynamic-panel-${activeFormTab}`}
@@ -743,7 +752,8 @@ export default function DynamicCandidateForm({
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold">
-                  {activeFormTab === 'police' ? 'Police verification' : 'Candidate details'}
+                  {activeForm?.templateName ||
+                    (showingCustomPoliceForms ? 'Police forms' : activeForm?.checkType)}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
                   {portal.progress.formLocked
@@ -762,7 +772,7 @@ export default function DynamicCandidateForm({
               </span>
             </div>
             {visibleForms.length === 0 &&
-            !(activeFormTab === 'police' && policeCustomForms.length > 0) ? (
+            !(showingCustomPoliceForms && policeCustomForms.length > 0) ? (
               <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
                 No additional details are required for the selected checks. Continue to document uploads.
               </p>
@@ -1177,7 +1187,7 @@ export default function DynamicCandidateForm({
                     </div>
                   </div>
                 ))}
-                {activeFormTab === 'police' && policeCustomForms.length > 0 && (
+                {showingCustomPoliceForms && policeCustomForms.length > 0 && (
                   <div className="space-y-3">
                     <h3 className="text-sm font-semibold">Police verification forms</h3>
                     {policeCustomForms.map((form) => (
