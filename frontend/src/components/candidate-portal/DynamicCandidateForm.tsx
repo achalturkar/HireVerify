@@ -4,7 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { CheckCircle2, FileText, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
 import api from '@/services/api';
-import { candidatePortalFileUrl } from '@/src/lib/candidate-portal-forms';
+import CandidateFormTemplateUpload from '@/src/components/candidate-portal/CandidateFormTemplateUpload';
+import {
+  candidatePortalFileUrl,
+  getCandidateAccessibleCustomForms,
+} from '@/src/lib/candidate-portal-forms';
+import type { CandidateFormConfig } from '@/src/types/client';
 import type {
   CandidateDynamicDocument,
   CandidateDynamicField,
@@ -36,13 +41,14 @@ type DynamicPortal = {
     id: string;
     caseNumber: string;
     status: string;
-    formConfigSnapshot: { forms: DynamicForm[] };
+    formConfigSnapshot: { forms: DynamicForm[]; selectedCheckTypes?: string[] };
     formSubmission?: {
       responses?: Record<string, Record<string, unknown>>;
       status?: string;
       referenceNumber?: string | null;
     } | null;
   };
+  candidateFormConfig?: CandidateFormConfig;
   documents: DynamicDocument[];
   progress: {
     pending: { key: string; label: string; type: string; requirementCode?: string }[];
@@ -220,8 +226,21 @@ export default function DynamicCandidateForm({
   const forms = portal.case.formConfigSnapshot.forms;
   const policeForms = forms.filter(isPoliceForm);
   const detailForms = forms.filter((form) => !isPoliceForm(form));
+  const selectedCheckTypes = portal.case.formConfigSnapshot.selectedCheckTypes ?? [];
+  const policeChecksRequested =
+    selectedCheckTypes.length === 0 ||
+    selectedCheckTypes.some((type) => POLICE_FORM_TYPES.has(type) || type === 'COURT');
+  const policeCustomForms =
+    portal.candidateFormConfig && policeChecksRequested
+      ? getCandidateAccessibleCustomForms(
+          portal.candidateFormConfig.customForms,
+          portal.candidateFormConfig,
+          selectedCheckTypes,
+        ).filter((form) => form.category === 'POLICE_VERIFICATION')
+      : [];
+  const hasPoliceForms = policeForms.length > 0 || policeCustomForms.length > 0;
   const [activeFormTab, setActiveFormTab] = useState<'details' | 'police'>(() =>
-    detailForms.length > 0 || policeForms.length === 0 ? 'details' : 'police',
+    detailForms.length > 0 || !hasPoliceForms ? 'details' : 'police',
   );
   const visibleForms = activeFormTab === 'police' ? policeForms : detailForms;
   const initialResponses = portal.case.formSubmission?.responses ?? {};
@@ -550,7 +569,7 @@ export default function DynamicCandidateForm({
                     : 'Auto-saved'}
               </span>
             </div>
-            {policeForms.length > 0 && (
+            {hasPoliceForms && (
               <div
                 role="tablist"
                 aria-label="Candidate form sections"
@@ -591,17 +610,18 @@ export default function DynamicCandidateForm({
               </div>
             )}
             <div
-              role={policeForms.length > 0 ? 'tabpanel' : undefined}
-              id={policeForms.length > 0 ? 'candidate-form-tabpanel' : undefined}
+              role={hasPoliceForms ? 'tabpanel' : undefined}
+              id={hasPoliceForms ? 'candidate-form-tabpanel' : undefined}
               aria-labelledby={
-                policeForms.length > 0
+                hasPoliceForms
                   ? activeFormTab === 'police'
                     ? 'tab-police-verification'
                     : 'tab-candidate-details'
                   : undefined
               }
             >
-            {visibleForms.length === 0 ? (
+            {visibleForms.length === 0 &&
+            !(activeFormTab === 'police' && policeCustomForms.length > 0) ? (
               <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
                 No additional details are required for the selected checks. Continue to document uploads.
               </p>
@@ -1016,6 +1036,24 @@ export default function DynamicCandidateForm({
                     </div>
                   </div>
                 ))}
+                {activeFormTab === 'police' && policeCustomForms.length > 0 && (
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold">Police verification forms</h3>
+                    {policeCustomForms.map((form) => (
+                      <CandidateFormTemplateUpload
+                        key={form.id}
+                        token={token}
+                        accent={accent}
+                        form={form}
+                        documents={portal.documents}
+                        onUploaded={onRefresh}
+                        readOnly={portal.progress.uploadsLocked}
+                        downloadAvailable
+                        uploadAvailable
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             </div>

@@ -480,12 +480,13 @@ export default function DynamicClientFormConfig({
                             and uploads in each section repeat with every employer record.
                           </p>
                         )}
-                        {check.type === 'POLICE' && (
+                        {['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD'].includes(
+                          check.type,
+                        ) && (
                           <p className="mb-3 rounded-lg bg-[var(--surface-muted)] px-3 py-2 text-[10px] leading-4 text-[var(--muted)]">
-                            Configure the police verification address, police station, district, and
-                            residence dates candidates must provide. Enable Repeatable when candidates
-                            need to provide multiple address periods, and mark required fields or uploads
-                            as needed.
+                            Select a published police form and enable “Available for this client” to
+                            turn on police address fields. Configure the police station, district,
+                            residence dates, and any required uploads here.
                           </p>
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-2">

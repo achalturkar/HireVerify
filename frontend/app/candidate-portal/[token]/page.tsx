@@ -1944,8 +1944,13 @@ export default function CandidatePortalPage() {
         const requestedPoliceTypes =
           data.case?.checks?.filter((type) => configuredPoliceTypes.includes(type)) ?? [];
         const policeFormTypes = requestedPoliceTypes.length
-          ? requestedPoliceTypes
-          : configuredPoliceTypes;
+          ? [
+              ...requestedPoliceTypes,
+              ...configuredPoliceTypes.filter((type) => !requestedPoliceTypes.includes(type)),
+            ]
+          : data.case
+            ? []
+            : configuredPoliceTypes;
         const policeFormType = policeFormTypes.find(
           (type) =>
             data.candidateFormConfig?.dynamicForms?.[type]?.enabled !== false &&
@@ -2089,7 +2094,9 @@ export default function CandidatePortalPage() {
     portal?.case?.checks?.filter((type) => configuredPoliceCheckTypes.includes(type)) ?? [];
   const policeCheckTypeOrder = requestedPoliceCheckTypes.length
     ? requestedPoliceCheckTypes
-    : configuredPoliceCheckTypes;
+    : portal?.case
+      ? []
+      : configuredPoliceCheckTypes;
   const hasConfiguredPoliceForm = (type: string) =>
     candidateFormConfig.dynamicForms?.[type]?.enabled !== false &&
     candidateFormConfig.dynamicForms?.[type]?.definition?.sections?.some(
@@ -2101,6 +2108,7 @@ export default function CandidatePortalPage() {
     policeCheckTypeOrder[0] ??
     'POLICE';
   const dynamicPoliceSections =
+    (!portal?.case || requestedPoliceCheckTypes.length > 0) &&
     candidateFormConfig.dynamicForms?.[dynamicPoliceCheckType]?.enabled !== false
       ? (candidateFormConfig.dynamicForms?.[dynamicPoliceCheckType]?.definition?.sections ?? [])
           .filter((section) => section.enabled !== false)

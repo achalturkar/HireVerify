@@ -462,12 +462,20 @@ const getClientFormSections = (candidateFormConfig, checkType) => {
     ? form.definition.sections.filter((section) => section && section.enabled !== false)
     : [];
 };
-const getClientPoliceForms = (candidateFormConfig, selectedChecks = []) => {
+const getClientPoliceForms = (
+  candidateFormConfig,
+  selectedChecks = [],
+  includeUnselected = false,
+) => {
   const policeCheckTypes = [...POLICE_VERIFICATION_FORM_TYPES];
   const selectedPoliceTypes = selectedChecks.filter((type) =>
     POLICE_VERIFICATION_FORM_TYPES.has(type),
   );
-  const requestedTypes = selectedPoliceTypes;
+  const requestedTypes = selectedPoliceTypes.length
+    ? selectedPoliceTypes
+    : includeUnselected
+      ? policeCheckTypes
+      : [];
   const usedFormTypes = new Set();
   return requestedTypes.flatMap((requestedType) => {
     const formType =
@@ -1375,7 +1383,16 @@ const pendingFor = (candidate) => {
   }
 
   const activePoliceChecks = activeCase?.checks?.map((check) => check.type) || [];
-  const policeForms = getClientPoliceForms(candidateFormConfig, activePoliceChecks);
+  const snapshotPoliceFormTypes = new Set(
+    (formSnapshot?.forms || [])
+      .filter((form) => POLICE_VERIFICATION_FORM_TYPES.has(form.checkType))
+      .map((form) => form.checkType),
+  );
+  const policeForms = getClientPoliceForms(
+    candidateFormConfig,
+    activePoliceChecks,
+    !activeCase,
+  ).filter(({ checkType }) => !snapshotPoliceFormTypes.has(checkType));
   if (policeForms.length > 0) {
     const storedPoliceRecords = Array.isArray(candidate.policeVerificationHistory)
       ? candidate.policeVerificationHistory
@@ -2368,12 +2385,16 @@ const updateProfileData = async (
   const candidateFormConfig = getCandidateFormConfig(invitation.candidate);
   const addressConfig = candidateFormConfig.address;
   if (data.policeVerificationHistory !== undefined) {
-    const activePoliceChecks =
-      invitation.candidate.bgvCases?.[0]?.checks?.map((check) => check.type) || [];
-    const policeForms = getClientPoliceForms(candidateFormConfig, activePoliceChecks);
+    const activeCase = invitation.candidate.bgvCases?.[0];
+    const activePoliceChecks = activeCase?.checks?.map((check) => check.type) || [];
+    const policeForms = getClientPoliceForms(
+      candidateFormConfig,
+      activePoliceChecks,
+      !activeCase,
+    );
     if (policeForms.length === 0) {
       throw new BadRequestError(
-        'Police verification details are not enabled for this client’s candidate form.',
+        'Police verification fields are not enabled. In the client editor, open Candidate form settings, select a published Police form under “Choose what candidates need to provide,” then enable “Available for this client.”',
       );
     }
     if (
@@ -3815,7 +3836,11 @@ const persistCandidateDocument = async ({
               })),
             ),
           ),
-          ...getClientPoliceForms(candidateFormConfig, activePoliceCheckTypes).flatMap(
+          ...getClientPoliceForms(
+            candidateFormConfig,
+            activePoliceCheckTypes,
+            !activeCase,
+          ).flatMap(
             ({ checkType, section: clientSection }) =>
               (clientSection.documents || []).map((document) => ({
                 checkType,

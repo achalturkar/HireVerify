@@ -166,6 +166,53 @@ test('persists dynamic education details and preserves uploaded candidate docume
   }
 });
 
+test('saves configured police details before a verification case exists', async () => {
+  const originalFindUnique = prisma.candidatePortalInvitation.findUnique;
+  const originalCandidateFindUnique = prisma.candidate.findUnique;
+  const originalCandidateUpdate = prisma.candidate.update;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.isDeleted = false;
+  candidate.client.candidateFormConfig.dynamicForms.POLICE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'police_verification',
+          repeatable: true,
+          minItems: 1,
+          maxItems: 10,
+          fields: [
+            { key: 'police_address', label: 'Address', type: 'text', required: true },
+          ],
+          documents: [],
+        },
+      ],
+    },
+  };
+  const policeHistory = [{ id: 'police-address-1', police_address: '10 Main Street' }];
+  prisma.candidatePortalInvitation.findUnique = async () => ({
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    candidateId: candidate.id,
+    candidate,
+  });
+  prisma.candidate.findUnique = async () => candidate;
+  prisma.candidate.update = async ({ data }) => Object.assign(candidate, data);
+
+  try {
+    const portal = await updateProfile('b'.repeat(64), {
+      policeVerificationHistory: policeHistory,
+    });
+
+    assert.deepEqual(portal.candidate.policeVerificationHistory, policeHistory);
+  } finally {
+    prisma.candidatePortalInvitation.findUnique = originalFindUnique;
+    prisma.candidate.findUnique = originalCandidateFindUnique;
+    prisma.candidate.update = originalCandidateUpdate;
+  }
+});
+
 test('allows company-side form editing to save validated dynamic police responses', async () => {
   const originalFindFirst = prisma.candidate.findFirst;
   const originalUpsert = prisma.candidateFormSubmission.upsert;
@@ -900,8 +947,56 @@ test('requires dynamic police documents for each saved address record', () => {
         item.documentNumber === 'police-address-2',
     ),
   );
+});
+
+test('uses snapshot police fields and documents without adding duplicate client-form requirements', () => {
+  const candidate = candidateWithAddress();
+  const section = {
+    id: 'police_verification',
+    label: 'Police verification address',
+    repeatable: true,
+    minItems: 1,
+    maxItems: 3,
+    fields: [{ key: 'police_address', label: 'Address', type: 'text', required: true }],
+    documents: [{ code: 'ADDRESS_PROOF', label: 'Address proof', required: true }],
+  };
+  candidate.client.candidateFormConfig.dynamicForms.POLICE = {
+    enabled: true,
+    templateId: 'police-template',
+    definition: { sections: [section] },
+  };
+  candidate.bgvCases = [
+    {
+      id: 'police-case',
+      status: 'IN_PROGRESS',
+      checks: [{ type: 'POLICE', documents: [] }],
+      formConfigSnapshot: {
+        forms: [
+          {
+            checkType: 'POLICE',
+            templateCode: 'POLICE_STARTER',
+            formKey: 'POLICE:POLICE_STARTER',
+            definition: { sections: [section] },
+          },
+        ],
+      },
+      formSubmission: {
+        responses: {
+          'POLICE:POLICE_STARTER': {
+            police_verification: [{ __recordId: 'police-address-1', police_address: '' }],
+          },
+        },
+      },
+    },
+  ];
+
+  const pending = getCandidateProgress(candidate).pending;
+
+  assert.ok(pending.some((item) => item.key.startsWith('dynamic-field:POLICE:POLICE_STARTER:')));
   assert.ok(
-    pending.some((item) => item.key === 'dynamic-police-duration:POLICE_POLICE_STARTER:police_verification:1'),
+    pending.some((item) => item.key ===
+      'dynamic-document:POLICE:POLICE_STARTER:police_verification:ADDRESS_PROOF:police-address-1'),
   );
+  assert.ok(!pending.some((item) => item.key.startsWith('client-police-')));
 });
 

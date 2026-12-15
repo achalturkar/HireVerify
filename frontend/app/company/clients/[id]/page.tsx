@@ -3474,6 +3474,10 @@ export default function ClientDetailPage() {
                   Choose whether uploaded police verification forms are available in the candidate
                   portal. Mark each form required or optional.
                 </p>
+                <p className="mt-1 text-[10px] leading-4 text-[var(--muted)]">
+                  Police address fields are configured separately below under “Choose what
+                  candidates need to provide.”
+                </p>
               </div>
               <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium">
                 <input
