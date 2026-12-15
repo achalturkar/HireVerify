@@ -2,7 +2,7 @@
 
 const { randomUUID } = require('crypto');
 const config = require('../../../config');
-const { BadRequestError, UnprocessableEntityError } = require('../../../utils/errors');
+const { AppError, BadRequestError, UnprocessableEntityError } = require('../../../utils/errors');
 
 const nullableString = (value) => (typeof value === 'string' ? value : null);
 const nullableInteger = (value) =>
@@ -122,7 +122,10 @@ const verifyUan = async ({ uan, name, consent }) => {
       (typeof payload?.message === 'string' && payload.message) ||
       (typeof payload?.detail === 'string' && payload.detail) ||
       'VerifyAll UAN verification request failed';
-    throw new UnprocessableEntityError(`VerifyAll UAN verification failed: ${message}`);
+    const errorMessage = `VerifyAll UAN verification failed (HTTP ${response.status}): ${message}`;
+    if (response.status >= 500)
+      throw new AppError(errorMessage, 502);
+    throw new UnprocessableEntityError(errorMessage);
   }
   if (!isObject(payload))
     throw new UnprocessableEntityError('VerifyAll UAN verification returned an invalid response.');

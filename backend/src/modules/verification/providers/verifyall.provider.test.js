@@ -119,3 +119,35 @@ test('VerifyAll UAN request rejects missing consent before contacting the provid
     /Affirmative consent and its purpose are required/,
   );
 });
+
+test('VerifyAll upstream server errors are reported as gateway failures', async (t) => {
+  const previousFetch = global.fetch;
+  const previousApiKey = config.verifyAll.apiKey;
+  t.after(() => {
+    global.fetch = previousFetch;
+    config.verifyAll.apiKey = previousApiKey;
+  });
+  config.verifyAll.apiKey = 'test-api-key';
+  global.fetch = async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({
+      message:
+        'The EPFO records are temporarily unavailable. Please try again in a few minutes. You have not been charged for this check.',
+    }),
+  });
+
+  await assert.rejects(
+    verifyUan({
+      uan: '100512345678',
+      name: 'Rajesh Kumar',
+      consent: { obtained: true, purpose: 'Customer onboarding (KYC)' },
+    }),
+    (error) => {
+      assert.equal(error.statusCode, 502);
+      assert.match(error.message, /HTTP 503/);
+      assert.match(error.message, /EPFO records are temporarily unavailable/);
+      return true;
+    },
+  );
+});
