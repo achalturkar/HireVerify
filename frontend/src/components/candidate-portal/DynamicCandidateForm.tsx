@@ -498,7 +498,6 @@ export default function DynamicCandidateForm({
       if (!(await saveResponses(responses))) return;
       await api.post(`/candidate-portal/${token}/consent`, { consentGiven: true });
       await onRefresh();
-      setNotice('Your form has been submitted successfully.');
     } catch (cause: unknown) {
       setError(responseMessage(cause, 'Could not submit your form. Please review required fields.'));
     } finally {
@@ -562,7 +561,9 @@ export default function DynamicCandidateForm({
                 </p>
               </div>
               <span className="text-xs text-slate-500" aria-live="polite">
-                {saving
+                {portal.progress.formLocked
+                  ? 'Submitted'
+                  : saving
                   ? 'Saving…'
                   : JSON.stringify(responses) !== lastSaved
                     ? 'Saving automatically…'
