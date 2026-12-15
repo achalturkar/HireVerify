@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { CheckCircle2, FileText, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
+import { FileText, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
 import api from '@/services/api';
 import CandidateFormTemplateUpload from '@/src/components/candidate-portal/CandidateFormTemplateUpload';
 import {
@@ -1060,19 +1060,10 @@ export default function DynamicCandidateForm({
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-lg font-semibold">Review and submit</h2>
-            <p className="mt-1 text-xs text-slate-500">Check your details and confirm consent to submit this candidate form.</p>
-            {portal.progress.consentComplete ? (
-              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <p className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
-                  <CheckCircle2 size={17} /> Form submitted
-                </p>
-                {portal.case.formSubmission?.referenceNumber && (
-                  <p className="mt-2 text-xs text-emerald-800">Reference: {portal.case.formSubmission.referenceNumber}</p>
-                )}
-              </div>
-            ) : (
+          {!portal.progress.formLocked && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <h2 className="text-lg font-semibold">Review and submit</h2>
+              <p className="mt-1 text-xs text-slate-500">Check your details and confirm consent to submit this candidate form.</p>
               <>
                 {pending.length > 0 && (
                   <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -1143,8 +1134,8 @@ export default function DynamicCandidateForm({
                   {submitting ? 'Submitting…' : 'Submit candidate form'}
                 </button>
               </>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       </div>
     </main>

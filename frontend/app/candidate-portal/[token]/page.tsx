@@ -4632,6 +4632,7 @@ export default function CandidatePortalPage() {
   if (portal.case?.formConfigSnapshot && Array.isArray(portal.case.formConfigSnapshot.forms)) {
     return (
       <DynamicCandidateForm
+        key={`${portal.case.id}-${portal.progress.formLocked ? 'locked' : 'editable'}`}
         token={token}
         portal={portal as Parameters<typeof DynamicCandidateForm>[0]['portal']}
         accent={accent}
