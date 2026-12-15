@@ -43,9 +43,10 @@ export default function CandidateFormTemplateUpload({
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
-  const completedDocument = documents.find(
+  const completedDocuments = documents.filter(
     (document) => document.documentNumber === `CUSTOM_FORM:${form.id}`,
-  );
+  ).sort((first, second) => Date.parse(second.uploadedAt) - Date.parse(first.uploadedAt));
+  const completedDocument = completedDocuments[0];
 
   const download = async () => {
     setDownloading(true);
@@ -113,15 +114,32 @@ export default function CandidateFormTemplateUpload({
     setSaving(true);
     setMessage('');
     try {
+      const previousDocuments = completedDocuments;
       const body = new FormData();
       body.append('file', file);
       body.append('documentType', 'OTHER');
       body.append('customFormId', form.id);
       await api.post(`/candidate-portal/${token}/documents`, body);
+      let previousFilesDeleted = true;
+      for (const previousDocument of previousDocuments) {
+        try {
+          await api.delete(
+            `/candidate-portal/${token}/documents/${encodeURIComponent(previousDocument.id)}`,
+          );
+        } catch {
+          previousFilesDeleted = false;
+        }
+      }
       setFile(null);
       if (fileInput.current) fileInput.current.value = '';
       await onUploaded();
-      setMessage('Completed form uploaded for review.');
+      setMessage(
+        previousFilesDeleted
+          ? previousDocuments.length
+            ? 'Completed form replaced and uploaded for review.'
+            : 'Completed form uploaded for review.'
+          : 'Replacement uploaded for review, but an earlier copy could not be deleted. Remove it from the uploaded documents list.',
+      );
     } catch (error: unknown) {
       let responseMessage = '';
       if (typeof error === 'object' && error !== null && 'response' in error) {
@@ -297,7 +315,7 @@ export default function CandidateFormTemplateUpload({
         <p className="mt-4 text-xs text-slate-500">
           Uploads are locked after the verification case is completed or cancelled.
         </p>
-      ) : completedDocument || !uploadAvailable ? (
+      ) : !uploadAvailable ? (
         !completedDocument && (
           <p className="mt-4 text-xs text-slate-500">
             This form is not currently enabled for upload.
@@ -321,7 +339,7 @@ export default function CandidateFormTemplateUpload({
           <button
             type="button"
             onClick={() => void upload()}
-            disabled={!file || saving}
+            disabled={!file || saving || deleting}
             className="inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
             style={{ backgroundColor: accent }}
           >
@@ -330,7 +348,7 @@ export default function CandidateFormTemplateUpload({
             ) : (
               <FileUp size={15} aria-hidden="true" />
             )}
-            Upload completed form
+            {completedDocument ? 'Replace uploaded form' : 'Upload completed form'}
           </button>
         </div>
       )}

@@ -84,7 +84,7 @@ export function getCandidateAccessibleCustomForms(
     }
 
     const section = FORM_CATEGORY_SECTIONS[form.category];
-    if (section && form.category !== 'POLICE_VERIFICATION' && !config.sections[section].enabled) {
+    if (section && !config.sections[section].enabled) {
       return false;
     }
     if (

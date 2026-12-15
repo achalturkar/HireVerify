@@ -54,6 +54,42 @@ describe('displayable custom forms', () => {
     ).toEqual([]);
   });
 
+  it('hides police verification forms when the client disables the police portal section', () => {
+    const config = {
+      ...DEFAULT_CANDIDATE_FORM_CONFIG,
+      sections: {
+        ...DEFAULT_CANDIDATE_FORM_CONFIG.sections,
+        policeVerification: { enabled: false },
+      },
+    };
+
+    expect(
+      getCandidateAccessibleCustomForms(
+        [{ ...forms[1], id: 'police-form', category: 'POLICE_VERIFICATION' as const }],
+        config,
+        null,
+      ),
+    ).toEqual([]);
+  });
+
+  it('shows police verification forms when enabled for the portal', () => {
+    const config = {
+      ...DEFAULT_CANDIDATE_FORM_CONFIG,
+      sections: {
+        ...DEFAULT_CANDIDATE_FORM_CONFIG.sections,
+        policeVerification: { enabled: true },
+      },
+    };
+
+    expect(
+      getCandidateAccessibleCustomForms(
+        [{ ...forms[1], id: 'police-form', category: 'POLICE_VERIFICATION' as const }],
+        config,
+        null,
+      ).map((form) => form.id),
+    ).toEqual(['police-form']);
+  });
+
   it('only exposes enabled forms for checks selected on the candidate case', () => {
     const configuredForms = [
       { ...forms[1], category: 'CIBIL' as const },

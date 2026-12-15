@@ -768,6 +768,10 @@ export default function ClientDetailPage() {
   const [bgvTemplateFile, setBgvTemplateFile] = useState<File | null>(null);
   const [bgvTemplateRequired, setBgvTemplateRequired] = useState(true);
   const bgvTemplateFileRef = useRef<HTMLInputElement>(null);
+  const [policeTemplateName, setPoliceTemplateName] = useState('');
+  const [policeTemplateFile, setPoliceTemplateFile] = useState<File | null>(null);
+  const [policeTemplateRequired, setPoliceTemplateRequired] = useState(true);
+  const policeTemplateFileRef = useRef<HTMLInputElement>(null);
   const [candidateTemplateDownloading, setCandidateTemplateDownloading] = useState<string | null>(
     null,
   );
@@ -1514,6 +1518,51 @@ export default function ClientDetailPage() {
         uploadError instanceof ClientApiError
           ? uploadError.message
           : 'Could not upload the BGV form template.',
+      );
+    } finally {
+      setCandidateFormSaving(false);
+    }
+  };
+
+  const uploadPoliceTemplate = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!client || !policeTemplateFile) return;
+    const target = candidateFormTargetId
+      ? subclients.find((subclient) => subclient.id === candidateFormTargetId)
+      : client;
+    if (!target) return;
+    setCandidateFormSaving(true);
+    setCandidateFormError(null);
+    setCandidateFormSaved(false);
+    try {
+      const updated = await uploadCandidateFormTemplate(
+        target.id,
+        {
+          file: policeTemplateFile,
+          name: policeTemplateName,
+          category: 'POLICE_VERIFICATION',
+          required: policeTemplateRequired,
+        },
+        accessToken,
+      );
+      if (candidateFormTargetId) {
+        setSubclients((current) =>
+          current.map((subclient) => (subclient.id === updated.id ? updated : subclient)),
+        );
+      } else {
+        setClient(updated);
+      }
+      setCandidateFormConfig(updated.candidateFormConfig);
+      setPoliceTemplateName('');
+      setPoliceTemplateFile(null);
+      setPoliceTemplateRequired(true);
+      if (policeTemplateFileRef.current) policeTemplateFileRef.current.value = '';
+      setCandidateFormSaved(true);
+    } catch (uploadError) {
+      setCandidateFormError(
+        uploadError instanceof ClientApiError
+          ? uploadError.message
+          : 'Could not upload the police verification form template.',
       );
     } finally {
       setCandidateFormSaving(false);
@@ -3417,6 +3466,163 @@ export default function ClientDetailPage() {
               </>
             )}
           </section>
+          <section className="mt-5 rounded-xl border border-[var(--border)] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[13px] font-semibold">Police verification forms</h3>
+                <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
+                  Choose whether uploaded police verification forms are available in the candidate
+                  portal. Mark each form required or optional.
+                </p>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium">
+                <input
+                  type="checkbox"
+                  checked={candidateFormConfig.sections.policeVerification.enabled}
+                  onChange={(event) =>
+                    updateCandidateFormSection('policeVerification', event.target.checked)
+                  }
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="accent-[var(--primary)]"
+                />
+                Show police verification forms in candidate portal
+              </label>
+            </div>
+            {candidateFormConfig.customForms.some(
+              (form) => form.category === 'POLICE_VERIFICATION',
+            ) ? (
+              <div className="mt-3 space-y-2">
+                {candidateFormConfig.customForms
+                  .filter((form) => form.category === 'POLICE_VERIFICATION')
+                  .map((form) => (
+                    <div
+                      key={form.id}
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] p-3"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-semibold">
+                          {form.name}
+                          {form.required && (
+                            <span className="ml-1 text-red-600" aria-hidden="true">
+                              *
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-[10px] text-[var(--muted)]">
+                          {form.fileName} ·{' '}
+                          {!candidateFormConfig.sections.policeVerification.enabled
+                            ? 'Hidden by police verification tab setting'
+                            : form.enabled
+                              ? 'Available to candidates'
+                              : 'Not sent'}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void viewCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateTemplateViewing === form.id}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Eye size={14} />
+                        {candidateTemplateViewing === form.id ? 'Opening…' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startCandidateTemplateEdit(form)}
+                        disabled={!canManageAccess || candidateFormSaving}
+                        aria-label={`Replace ${form.name}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-1 text-[11px] font-medium text-[var(--foreground)] hover:border-[var(--primary)] disabled:opacity-50"
+                      >
+                        <Pencil size={13} />
+                        Replace
+                      </button>
+                      <label className="flex items-center gap-1.5 text-[11px]">
+                        <input
+                          type="checkbox"
+                          checked={form.enabled}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'enabled', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving}
+                          className="accent-[var(--primary)]"
+                        />
+                        Send to candidate
+                      </label>
+                      <label
+                        className={`flex items-center gap-1.5 text-[11px] ${!form.enabled ? 'opacity-50' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.required}
+                          onChange={(event) =>
+                            updateCustomForm(form.id, 'required', event.target.checked)
+                          }
+                          disabled={!canManageAccess || candidateFormSaving || !form.enabled}
+                          className="accent-[var(--primary)]"
+                        />
+                        Required
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void deleteCandidateTemplate(form.id)}
+                        disabled={!canManageAccess || candidateFormSaving}
+                        aria-label={`Delete ${form.name}`}
+                        className="rounded-md p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <p className="mt-3 rounded-lg border border-dashed border-[var(--border)] p-3 text-[11px] text-[var(--muted)]">
+                No police verification form is saved for the selected client or subclient.
+              </p>
+            )}
+            <form onSubmit={uploadPoliceTemplate} className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-[11px] font-medium">
+                Form name
+                <input
+                  required
+                  maxLength={100}
+                  value={policeTemplateName}
+                  onChange={(event) => setPoliceTemplateName(event.target.value)}
+                  placeholder="Police verification form"
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                />
+              </label>
+              <label className="text-[11px] font-medium">
+                Template file (PDF, DOC, DOCX)
+                <input
+                  ref={policeTemplateFileRef}
+                  required
+                  type="file"
+                  accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.ms-word,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={(event) => setPoliceTemplateFile(event.target.files?.[0] ?? null)}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-[11px] sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={policeTemplateRequired}
+                  onChange={(event) => setPoliceTemplateRequired(event.target.checked)}
+                  disabled={!canManageAccess || candidateFormSaving}
+                  className="accent-[var(--primary)]"
+                />
+                Candidate must upload the completed form
+              </label>
+              <button
+                type="submit"
+                disabled={!canManageAccess || candidateFormSaving || !policeTemplateFile}
+                className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50 sm:col-span-2"
+              >
+                {candidateFormSaving ? 'Uploading…' : 'Upload police verification form'}
+              </button>
+            </form>
+          </section>
           <div className="mt-5 rounded-xl border border-[var(--border)] p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -5193,14 +5399,20 @@ export default function ClientDetailPage() {
             <h3 className="text-[13px] font-semibold">Client-specific candidate forms</h3>
             <p className="mt-1 text-[11px] leading-5 text-[var(--muted)]">
               Upload a PDF or Microsoft Word (DOC/DOCX) template for candidates to download,
-              complete and upload back. Mark BGV or PCC forms required to show them in the
-              candidate’s pending documents and prevent consent until they are uploaded. Templates
-              are scoped to this client and limited to 10 MB each.
+              complete and upload back. Mark forms required to show them in the candidate’s pending
+              documents and prevent consent until they are uploaded. Templates are scoped to this
+              client and limited to 10 MB each.
             </p>
-            {candidateFormConfig.customForms.some((form) => form.category !== 'BGV') && (
+            {candidateFormConfig.customForms.some(
+              (form) =>
+                form.category !== 'BGV' && form.category !== 'POLICE_VERIFICATION',
+            ) && (
               <div className="mt-3 space-y-2">
                 {candidateFormConfig.customForms
-                  .filter((form) => form.category !== 'BGV')
+                  .filter(
+                    (form) =>
+                      form.category !== 'BGV' && form.category !== 'POLICE_VERIFICATION',
+                  )
                   .map((form) => (
                     <div
                       key={form.id}
@@ -5313,7 +5525,6 @@ export default function ClientDetailPage() {
                   className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px]"
                 >
                   <option value="CIBIL">CIBIL</option>
-                  <option value="POLICE_VERIFICATION">Police verification</option>
                   <option value="REFERENCE">Reference check</option>
                   <option value="COURT">Court check</option>
                   <option value="WORLD">World check</option>
