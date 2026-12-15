@@ -35,7 +35,6 @@ import api from '@/services/api';
 import DateInput from '@/src/components/DateInput';
 import CandidateDocumentUpload from '@/src/components/candidate-portal/CandidateDocumentUpload';
 import CandidateFormTemplateUpload from '@/src/components/candidate-portal/CandidateFormTemplateUpload';
-import DynamicCandidateForm from '@/src/components/candidate-portal/DynamicCandidateForm';
 import { formatCandidateName, splitCandidateName } from '@/src/lib/candidate-name';
 import { resolveLogoUrl } from '@/src/lib/logo';
 import { candidateDocumentStatusLabel } from '@/src/lib/candidate-document-status';
@@ -4628,17 +4627,6 @@ export default function CandidatePortalPage() {
       </div>
     );
   };
-
-  if (portal.case?.formConfigSnapshot && Array.isArray(portal.case.formConfigSnapshot.forms)) {
-    return (
-      <DynamicCandidateForm
-        token={token}
-        portal={portal as Parameters<typeof DynamicCandidateForm>[0]['portal']}
-        accent={accent}
-        onRefresh={() => fetchPortal(false)}
-      />
-    );
-  }
 
   return (
     <main className="min-h-screen bg-[#f5f7f6] text-slate-900" style={theme}>
