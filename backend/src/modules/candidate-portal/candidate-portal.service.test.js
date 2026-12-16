@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const {
   getCandidateProgress,
@@ -444,7 +447,7 @@ test('requires client-configured reference fields and uploads before consent', (
     ],
   };
   candidate.referenceChecks = [{ id: 'reference-1', reference_name: '' }];
-  candidate.client.candidateFormConfig.sections.reference = { enabled: true };
+  candidate.client.candidateFormConfig.sections.reference = { enabled: false };
   candidate.client.candidateFormConfig.dynamicForms.REFERENCE = {
     enabled: true,
     definition: { sections: [section] },
@@ -479,6 +482,142 @@ test('requires client-configured reference fields and uploads before consent', (
       'client-reference-document:CLIENT_REFERENCE:professional_reference:REFERENCE_ID',
     ),
   );
+});
+
+test('saves client-configured reference fields when the legacy reference section is disabled', async () => {
+  const originalFindUnique = prisma.candidatePortalInvitation.findUnique;
+  const originalCandidateFindUnique = prisma.candidate.findUnique;
+  const originalCandidateUpdate = prisma.candidate.update;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.isDeleted = false;
+  candidate.client.candidateFormConfig.sections.reference = { enabled: false };
+  candidate.client.candidateFormConfig.dynamicForms.REFERENCE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'professional_reference',
+          fields: [
+            {
+              key: 'reference_name',
+              label: 'Reference name',
+              type: 'text',
+              required: true,
+            },
+          ],
+          documents: [],
+        },
+      ],
+    },
+  };
+  prisma.candidatePortalInvitation.findUnique = async () => ({
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    candidateId: candidate.id,
+    candidate,
+  });
+  prisma.candidate.findUnique = async () => candidate;
+  prisma.candidate.update = async ({ data }) => Object.assign(candidate, data);
+
+  try {
+    const portal = await updateProfile('b'.repeat(64), {
+      referenceChecks: [{ id: 'reference-1', reference_name: 'Jamie Manager' }],
+    });
+
+    assert.deepEqual(portal.candidate.referenceChecks, [
+      { id: 'reference-1', reference_name: 'Jamie Manager' },
+    ]);
+  } finally {
+    prisma.candidatePortalInvitation.findUnique = originalFindUnique;
+    prisma.candidate.findUnique = originalCandidateFindUnique;
+    prisma.candidate.update = originalCandidateUpdate;
+  }
+});
+
+test('accepts client reference document uploads when an active case has a snapshot', async () => {
+  const originalFindUnique = prisma.candidatePortalInvitation.findUnique;
+  const originalDocumentCreate = prisma.candidateDocument.create;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.status = 'ON_HOLD';
+  candidate.client.candidateFormConfig.sections.reference = { enabled: false };
+  candidate.client.candidateFormConfig.dynamicForms.REFERENCE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'professional_reference',
+          fields: [],
+          documents: [
+            {
+              code: 'REFERENCE_ID',
+              label: 'Reference ID',
+              enabled: true,
+              required: true,
+              acceptedTypes: ['PDF'],
+            },
+          ],
+        },
+      ],
+    },
+  };
+  candidate.bgvCases = [
+    {
+      id: 'case-id',
+      caseNumber: 'BGV-1',
+      status: 'IN_PROGRESS',
+      checks: [{ type: 'PAN', documents: [] }],
+      documents: [],
+      candidateDocuments: [],
+      formConfigSnapshot: {
+        candidateFormConfig: candidate.client.candidateFormConfig,
+        selectedCheckTypes: ['PAN'],
+        forms: [],
+      },
+      formSubmission: { status: 'SUBMITTED', responses: {} },
+    },
+  ];
+  const filePath = path.join(os.tmpdir(), `candidate-reference-${process.pid}.pdf`);
+  let createdDocument;
+  await fs.writeFile(filePath, '%PDF-1.4\n%%EOF');
+  prisma.candidatePortalInvitation.findUnique = async () => ({
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    candidateId: candidate.id,
+    candidate,
+  });
+  prisma.candidateDocument.create = async ({ data }) => {
+    createdDocument = data;
+    return { id: 'reference-document', ...data };
+  };
+
+  try {
+    await addDocument(
+      'b'.repeat(64),
+      {
+        path: filePath,
+        originalname: 'reference-id.pdf',
+        filename: 'reference-id.pdf',
+        mimetype: 'application/pdf',
+        size: 15,
+      },
+      'OTHER',
+      undefined,
+      undefined,
+      undefined,
+      'CLIENT_REFERENCE:professional_reference:REFERENCE_ID',
+    );
+
+    assert.equal(
+      createdDocument.documentRequirementCode,
+      'CLIENT_REFERENCE:professional_reference:REFERENCE_ID',
+    );
+  } finally {
+    prisma.candidatePortalInvitation.findUnique = originalFindUnique;
+    prisma.candidateDocument.create = originalDocumentCreate;
+    await fs.rm(filePath, { force: true });
+  }
 });
 
 test('requires client-configured education fields and a matching upload for each record', () => {

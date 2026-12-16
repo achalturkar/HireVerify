@@ -827,7 +827,10 @@ const pendingFor = (candidate) => {
     }
   }
 
-  if (candidateFormConfig.sections.reference.enabled) {
+  if (
+    candidateFormConfig.sections.reference.enabled ||
+    getClientFormSections(candidateFormConfig, 'REFERENCE').length > 0
+  ) {
     const referenceSections = getClientFormSections(candidateFormConfig, 'REFERENCE');
     if (referenceSections.length > 0) {
       const references = Array.isArray(candidate.referenceChecks) ? candidate.referenceChecks : [];
@@ -2513,7 +2516,10 @@ const updateProfileData = async (
     }
   }
   if (data.referenceChecks !== undefined) {
-    if (!candidateFormConfig.sections.reference.enabled) {
+    if (
+      !candidateFormConfig.sections.reference.enabled &&
+      getClientFormSections(candidateFormConfig, 'REFERENCE').length === 0
+    ) {
       throw new BadRequestError(
         'Reference checks are not enabled for this client’s candidate form.',
       );
@@ -3825,42 +3831,50 @@ const persistCandidateDocument = async ({
       (document) => getDynamicRequirementCode(form, section, document) === documentRequirementCode,
     );
     const activePoliceCheckTypes = activeCase?.checks?.map((check) => check.type) || [];
-    const clientFormRequirement = !activeCase?.formConfigSnapshot
-      ? [
-          ...['REFERENCE', 'EDUCATION', 'EMPLOYMENT'].flatMap((checkType) =>
-            getClientFormSections(candidateFormConfig, checkType).flatMap((clientSection) =>
-              (clientSection.documents || []).map((document) => ({
-                checkType,
-                section: clientSection,
-                document,
-              })),
-            ),
+    const clientFormRequirements = [
+      ...getClientFormSections(candidateFormConfig, 'REFERENCE').flatMap((clientSection) =>
+        (clientSection.documents || []).map((document) => ({
+          checkType: 'REFERENCE',
+          section: clientSection,
+          document,
+        })),
+      ),
+    ];
+    if (!activeCase?.formConfigSnapshot) {
+      clientFormRequirements.push(
+        ...['EDUCATION', 'EMPLOYMENT'].flatMap((checkType) =>
+          getClientFormSections(candidateFormConfig, checkType).flatMap((clientSection) =>
+            (clientSection.documents || []).map((document) => ({
+              checkType,
+              section: clientSection,
+              document,
+            })),
           ),
-          ...getClientPoliceForms(
-            candidateFormConfig,
-            activePoliceCheckTypes,
-            !activeCase,
-          ).flatMap(
-            ({ checkType, section: clientSection }) =>
-              (clientSection.documents || []).map((document) => ({
-                checkType,
-                section: clientSection,
-                document,
-              })),
-          ),
-        ].find(
-          ({ checkType, section: clientSection, document }) =>
-            (checkType === 'REFERENCE'
-              ? getClientReferenceRequirementCode(clientSection, document)
-              : checkType === 'EDUCATION'
-                ? getClientEducationRequirementCode(clientSection, document)
-                : POLICE_VERIFICATION_FORM_TYPES.has(checkType)
-                  ? getClientPoliceRequirementCode(checkType, clientSection, document)
-                  : getClientEmploymentRequirementCode(clientSection, document)) ===
-              documentRequirementCode &&
-            document.enabled !== false,
-        )
-      : null;
+        ),
+        ...getClientPoliceForms(
+          candidateFormConfig,
+          activePoliceCheckTypes,
+          !activeCase,
+        ).flatMap(({ checkType, section: clientSection }) =>
+          (clientSection.documents || []).map((document) => ({
+            checkType,
+            section: clientSection,
+            document,
+          })),
+        ),
+      );
+    }
+    const clientFormRequirement = clientFormRequirements.find(
+      ({ checkType, section: clientSection, document }) =>
+        (checkType === 'REFERENCE'
+          ? getClientReferenceRequirementCode(clientSection, document)
+          : checkType === 'EDUCATION'
+            ? getClientEducationRequirementCode(clientSection, document)
+            : POLICE_VERIFICATION_FORM_TYPES.has(checkType)
+              ? getClientPoliceRequirementCode(checkType, clientSection, document)
+              : getClientEmploymentRequirementCode(clientSection, document)) ===
+          documentRequirementCode && document.enabled !== false,
+    );
     const requestedRequirement = requirement || clientFormRequirement?.document;
     const extension = path.extname(file.originalname).toLowerCase();
     const extensionType = extension === '.jpeg' ? 'JPG' : extension.slice(1).toUpperCase();

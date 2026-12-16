@@ -2362,10 +2362,15 @@ export default function CandidatePortalPage() {
       );
     }
     if (key === 'family') return candidateFormConfig.sections.family.enabled;
+    if (key === 'reference') {
+      return (
+        dynamicReferenceSections.length > 0 ||
+        (candidateFormConfig.sections.reference.enabled && isCategoryRequested('REFERENCE'))
+      );
+    }
     if (
       key === 'identity' ||
       key === 'bgv' ||
-      key === 'reference' ||
       key === 'court' ||
       key === 'cibil' ||
       key === 'world' ||

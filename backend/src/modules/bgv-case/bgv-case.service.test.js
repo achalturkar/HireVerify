@@ -326,13 +326,37 @@ test('builds and refreshes the configured reference form for the REFERENCE_CHECK
   assert.equal(activeCase.formConfigSnapshot, persistedSnapshot);
 });
 
-test('adds an enabled client reference form to the candidate portal without a reference check', async () => {
+test('does not add an unrequested reference form to the active case snapshot', async () => {
   const candidateFormConfig = normalizeConfig({
     dynamicForms: {
       REFERENCE: {
         enabled: true,
         templateId: 'reference-template',
-        definition: { sections: [{ id: 'professional_references', fields: [], documents: [] }] },
+        definition: {
+          sections: [
+            {
+              id: 'professional_references',
+              label: 'Professional references',
+              repeatable: true,
+              fields: [
+                {
+                  key: 'reference_name',
+                  label: 'Reference name',
+                  type: 'text',
+                  required: true,
+                },
+              ],
+              documents: [
+                {
+                  code: 'REFERENCE_ID',
+                  label: 'Reference ID',
+                  required: true,
+                  acceptedTypes: ['PDF'],
+                },
+              ],
+            },
+          ],
+        },
       },
     },
   });
@@ -345,43 +369,31 @@ test('adds an enabled client reference form to the candidate portal without a re
       selectedCheckTypes: ['PAN'],
       forms: [],
     },
-    formSubmission: { status: 'DRAFT' },
   };
-  let persistedSnapshot;
-  let requestedTypes;
+  const existingSnapshot = activeCase.formConfigSnapshot;
+  let templateLookupCalled = false;
   const database = {
     bGVCase: {
-      update: async ({ data }) => {
-        persistedSnapshot = data.formConfigSnapshot;
-      },
+      update: async () => assert.fail('An unrequested form must not refresh the case snapshot.'),
     },
     verificationFormTemplate: {
-      findMany: async ({ where }) => {
-        requestedTypes = where.checkType.in;
-        return [
-          {
-            id: 'reference-template',
-            checkType: 'REFERENCE',
-            code: 'REFERENCE_STARTER',
-            name: 'Professional references',
-            versions: [{ version: 1, definition: { sections: [] } }],
-          },
-        ];
+      findMany: async () => {
+        templateLookupCalled = true;
+        return [];
       },
     },
   };
 
-  await ensureCaseFormSnapshot({
+  const result = await ensureCaseFormSnapshot({
     database,
     activeCase,
     candidate: { subclient: null },
     client: { candidateFormConfig },
   });
 
-  assert.deepEqual(requestedTypes, ['PAN', 'REFERENCE']);
-  assert.equal(persistedSnapshot.selectedCheckTypes.includes('REFERENCE'), false);
-  assert.equal(persistedSnapshot.forms[0].checkType, 'REFERENCE');
-  assert.equal(persistedSnapshot.forms[0].templateId, 'reference-template');
+  assert.equal(result, existingSnapshot);
+  assert.equal(templateLookupCalled, false);
+  assert.equal(activeCase.formConfigSnapshot, existingSnapshot);
 });
 
 test('does not include client-enabled police forms when the case has no police check', async () => {
