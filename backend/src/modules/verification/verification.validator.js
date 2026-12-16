@@ -80,6 +80,9 @@ const providerValidator = {
     providerResponse: Joi.object().unknown(true),
   }).required(),
 };
+const providerHistoryIdValidator = {
+  params: Joi.object({ id: Joi.string().uuid().required() }),
+};
 const lockValidator = {
   params: Joi.object({ id: Joi.string().uuid().required() }),
   body: Joi.object({ locked: Joi.boolean().required() }).required(),
@@ -117,6 +120,7 @@ module.exports = {
   executePanValidator,
   executeCheckValidator,
   providerValidator,
+  providerHistoryIdValidator,
   lockValidator,
   documentValidator,
 };

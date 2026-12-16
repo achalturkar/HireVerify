@@ -118,9 +118,39 @@ const downloadPdf = asyncHandler(async (req, res) => {
 const providerVerify = asyncHandler(async (req, res) =>
   success(res, {
     message: `${req.body.type} provider verification completed.`,
-    data: await service.executeStandalone(req.body),
+    data: await service.executeStandaloneAndSave({
+      payload: req.body,
+      companyId: req.user.companyId,
+      userId: req.user.id,
+    }),
   }),
 );
+const providerHistory = asyncHandler(async (req, res) =>
+  success(res, {
+    message: 'UAN provider search history.',
+    data: await service.listStandaloneUanSearches({
+      companyId: req.user.companyId,
+      userId: req.user.id,
+      page: Number(req.query.page) || 1,
+      limit: Number(req.query.limit) || 20,
+      search: req.query.search,
+    }),
+  }),
+);
+const providerHistoryPdf = asyncHandler(async (req, res) => {
+  const doc = await service.buildStandaloneUanSearchPdf({
+    id: req.params.id,
+    companyId: req.user.companyId,
+    userId: req.user.id,
+  });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="uan-verification-${req.params.id}.pdf"`,
+  );
+  doc.pipe(res);
+  doc.end();
+});
 const providerPdf = asyncHandler(async (req, res) => {
   const doc = await service.buildStandalonePdf(req.body);
   res.setHeader('Content-Type', 'application/pdf');
@@ -218,6 +248,8 @@ module.exports = {
   executePan,
   executeCheck,
   providerVerify,
+  providerHistory,
+  providerHistoryPdf,
   providerPdf,
   downloadPdf,
   lock,

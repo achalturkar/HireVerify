@@ -539,6 +539,20 @@ export interface StandaloneVerificationResponse {
   providerRequestId: string | null;
   providerReferenceId: string | null;
   rawResponse: unknown;
+  historyId?: string;
+}
+export interface StandaloneUanSearchHistoryItem extends StandaloneVerificationResponse {
+  id: string;
+  uanNumber: string;
+  candidateName: string | null;
+  provider: StandaloneVerificationProvider;
+  apiVersion: 'v1' | 'v2';
+  inputData: Record<string, unknown>;
+  createdAt: string;
+}
+export interface StandaloneUanSearchHistory {
+  items: StandaloneUanSearchHistoryItem[];
+  meta: PaginationMeta;
 }
 export async function verifyStandalone(
   type: StandaloneVerificationType,
@@ -553,6 +567,25 @@ export async function verifyStandalone(
     { method: 'POST', body: JSON.stringify({ type, inputData, apiVersion, provider }) },
   );
   return data.data;
+}
+export async function listStandaloneUanSearches(
+  params: { page: number; limit?: number; search?: string },
+  token: string | null,
+): Promise<StandaloneUanSearchHistory> {
+  return request<StandaloneUanSearchHistory>(
+    `/bgv/verifications/provider/history${query(params)}`,
+    token,
+  );
+}
+export async function downloadStandaloneUanSearchPdf(
+  id: string,
+  token: string | null,
+): Promise<Blob> {
+  const response = await fetch(`${API_BASE}/bgv/verifications/provider/history/${id}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) throw new ApiError('Could not download UAN verification report', response.status);
+  return response.blob();
 }
 export async function downloadStandaloneVerificationPdf(
   type: StandaloneVerificationType,

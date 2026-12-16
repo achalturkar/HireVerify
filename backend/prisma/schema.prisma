@@ -77,6 +77,7 @@ model Company {
   marketingLeads        MarketingLead[]
   marketingCampaigns    MarketingCampaign[]
   clientRequests        ClientRequest[]
+  standaloneUanSearches StandaloneUanSearch[]
 
   @@index([status])
   @@index([isDeleted])
@@ -199,6 +200,7 @@ model User {
   respondedClientRequests       ClientRequest[]        @relation("ClientRequestResponder")
   startedImpersonationSessions  ImpersonationSession[] @relation("ImpersonationActor")
   targetedImpersonationSessions ImpersonationSession[] @relation("ImpersonationTarget")
+  standaloneUanSearches         StandaloneUanSearch[]
 
   @@index([companyId])
   @@index([clientId])
@@ -655,6 +657,36 @@ model VerificationCheck {
   @@index([provider])
   @@index([providerReferenceId])
   @@map("verification_checks")
+}
+
+model StandaloneUanSearch {
+  id String @id @default(uuid()) @db.Uuid
+
+  companyId   String? @map("company_id") @db.Uuid
+  createdById String? @map("created_by_id") @db.Uuid
+
+  uanNumber   String              @map("uan_number") @db.VarChar(12)
+  candidateName String?            @map("candidate_name") @db.VarChar(255)
+  provider    VerificationProvider
+  result      VerificationResult
+  apiVersion  String              @default("v1") @map("api_version") @db.VarChar(8)
+
+  providerRequestId   String? @map("provider_request_id") @db.VarChar(150)
+  providerReferenceId String? @map("provider_reference_id") @db.VarChar(150)
+
+  inputData   Json  @map("input_data") @db.JsonB
+  resultData  Json  @map("result_data") @db.JsonB
+  rawResponse Json? @map("raw_response") @db.JsonB
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([createdById, createdAt])
+  @@index([uanNumber])
+  @@map("standalone_uan_searches")
 }
 
 model VerificationCheckType {

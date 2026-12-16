@@ -10,6 +10,7 @@ const {
   getPortal,
   addDocument,
   deletePortalDocument,
+  markCandidateInvitedIfPending,
   saveDynamicResponsesByCompany,
   updateProfile,
 } = require('./candidate-portal.service');
@@ -70,6 +71,29 @@ const candidateWithAddress = (addressDetails = {}, documents = []) => ({
       dynamicForms: { ADDRESS: { enabled: true, definition: addressDefinition } },
     },
   },
+});
+
+test('transitions only pending candidates to invited', async () => {
+  const originalUpdateMany = prisma.candidate.updateMany;
+  const updates = [];
+  prisma.candidate.updateMany = async (args) => {
+    updates.push(args);
+    return { count: 1 };
+  };
+
+  try {
+    await markCandidateInvitedIfPending('candidate-id', 'PENDING');
+    await markCandidateInvitedIfPending('candidate-id', 'IN_PROGRESS');
+
+    assert.deepEqual(updates, [
+      {
+        where: { id: 'candidate-id', status: 'PENDING' },
+        data: { status: 'INVITED' },
+      },
+    ]);
+  } finally {
+    prisma.candidate.updateMany = originalUpdateMany;
+  }
 });
 
 test('prevents changing client-configured form uploads after consent', async () => {

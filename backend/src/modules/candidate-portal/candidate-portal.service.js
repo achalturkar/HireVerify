@@ -1817,6 +1817,14 @@ const sendInvitationEmail = async ({ candidate, token, reminder, pendingCount })
   }
 };
 
+const markCandidateInvitedIfPending = async (candidateId, currentStatus) => {
+  if (currentStatus !== 'PENDING') return;
+  await prisma.candidate.updateMany({
+    where: { id: candidateId, status: 'PENDING' },
+    data: { status: 'INVITED' },
+  });
+};
+
 const issue = async ({ candidateId, companyId, expiresInDays }) => {
   const candidate = await prisma.candidate.findFirst({
     where: { id: candidateId, ...(companyId ? { companyId } : {}), isDeleted: false },
@@ -1877,9 +1885,8 @@ const issue = async ({ candidateId, companyId, expiresInDays }) => {
   const lastSentAt = emailSent ? new Date() : invitation.lastSentAt;
   if (emailSent)
     await prisma.candidatePortalInvitation.update({ where: { candidateId }, data: { lastSentAt } });
-  if (emailSent && invitation.candidate.status === 'PENDING') {
-    await prisma.candidate.update({ where: { id: candidateId }, data: { status: 'INVITED' } });
-  }
+  if (emailSent)
+    await markCandidateInvitedIfPending(candidateId, invitation.candidate.status);
   return { ...toStaffStatus({ ...invitation, lastSentAt }), emailSent, status: toDto(invitation) };
 };
 
@@ -1953,6 +1960,7 @@ const extend = async ({ candidateId, companyId, expiresInDays, sendEmail = false
           reminderCount: { increment: 1 },
         },
       });
+      await markCandidateInvitedIfPending(candidateId, candidate.status);
     }
   }
   return { ...toStaffStatus(finalInvitation), emailSent };
@@ -2037,6 +2045,7 @@ const unlockForCorrections = async ({ candidateId, companyId, clientId, expiresI
   const lastSentAt = emailSent ? new Date() : invitation.lastSentAt;
   if (emailSent) {
     await prisma.candidatePortalInvitation.update({ where: { candidateId }, data: { lastSentAt } });
+    await markCandidateInvitedIfPending(candidateId, candidate.status);
   }
   return { ...toStaffStatus({ ...invitation, lastSentAt }), emailSent };
 };
@@ -2095,6 +2104,7 @@ const remind = async ({ candidateId, companyId, clientId }) => {
       where: { candidateId },
       data: { lastSentAt: new Date(), lastRemindedAt: new Date(), reminderCount: { increment: 1 } },
     });
+    await markCandidateInvitedIfPending(candidateId, candidate.status);
   }
   return { ...toStaffStatus(updatedInvitation), emailSent };
 };
@@ -4406,6 +4416,7 @@ module.exports = {
   extend,
   unlockForCorrections,
   remind,
+  markCandidateInvitedIfPending,
   getPortal,
   getCandidateFormTemplate,
   getStaffStatus,

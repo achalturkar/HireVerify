@@ -830,6 +830,125 @@ const executeStandalone = async ({ type, inputData, apiVersion, provider = 'SURE
   });
 };
 
+const uanSearchRetentionCutoff = () => {
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 1);
+  return cutoff;
+};
+
+const uanSearchOwner = ({ companyId, userId }) => {
+  if (companyId) return { companyId };
+  if (!userId) throw new BadRequestError('A user is required to access UAN search history.');
+  return { companyId: null, createdById: userId };
+};
+
+const deleteExpiredUanSearches = async (owner) =>
+  prisma.standaloneUanSearch.deleteMany({
+    where: { ...owner, createdAt: { lt: uanSearchRetentionCutoff() } },
+  });
+
+const executeStandaloneAndSave = async ({ payload, companyId, userId }) => {
+  const response = await executeStandalone(payload);
+  if (payload.type !== 'UAN') return response;
+
+  const uanNumber = String(payload.inputData?.uan || '').trim();
+  const providedName =
+    payload.inputData?.name || payload.inputData?.candidateName || null;
+  const responseData =
+    response.resultData?.data && typeof response.resultData.data === 'object'
+      ? response.resultData.data
+      : response.resultData;
+  const candidateName =
+    (typeof providedName === 'string' && providedName.trim()) ||
+    responseData?.name ||
+    responseData?.full_name ||
+    responseData?.employment_history?.[0]?.name ||
+    responseData?.employers?.[0]?.name ||
+    null;
+  const owner = uanSearchOwner({ companyId, userId });
+  await deleteExpiredUanSearches(owner);
+  const search = await prisma.standaloneUanSearch.create({
+    data: {
+      ...owner,
+      createdById: userId || null,
+      uanNumber,
+      candidateName: typeof candidateName === 'string' ? candidateName.slice(0, 255) : null,
+      provider: payload.provider || 'SUREPASS',
+      result: response.result,
+      apiVersion: payload.apiVersion || 'v1',
+      providerRequestId: response.providerRequestId || null,
+      providerReferenceId: response.providerReferenceId || null,
+      inputData: {
+        uan: uanNumber,
+        ...(typeof providedName === 'string' && providedName.trim()
+          ? { name: providedName.trim() }
+          : {}),
+        ...(payload.inputData?.consent
+          ? {
+              consent: {
+                obtained: payload.inputData.consent.obtained === true,
+                purpose: String(payload.inputData.consent.purpose || '').trim(),
+              },
+            }
+          : {}),
+      },
+      resultData: response.resultData,
+      rawResponse: response.rawResponse ?? undefined,
+    },
+  });
+  return { ...response, historyId: search.id };
+};
+
+const listStandaloneUanSearches = async ({ companyId, userId, page = 1, limit = 20, search }) => {
+  const owner = uanSearchOwner({ companyId, userId });
+  const cutoff = uanSearchRetentionCutoff();
+  await deleteExpiredUanSearches(owner);
+  const where = {
+    ...owner,
+    createdAt: { gte: cutoff },
+    ...(search
+      ? {
+          OR: [
+            { uanNumber: { contains: search.trim() } },
+            { candidateName: { contains: search.trim(), mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.standaloneUanSearch.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true,
+        uanNumber: true,
+        candidateName: true,
+        provider: true,
+        result: true,
+        apiVersion: true,
+        providerRequestId: true,
+        providerReferenceId: true,
+        inputData: true,
+        resultData: true,
+        rawResponse: true,
+        createdAt: true,
+      },
+    }),
+    prisma.standaloneUanSearch.count({ where }),
+  ]);
+  return {
+    items,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
 const buildStandalonePdf = async ({
   type,
   inputData,
@@ -1272,6 +1391,32 @@ const buildStandalonePdf = async ({
   return doc;
 };
 
+const buildStandaloneUanSearchPdf = async ({ id, companyId, userId }) => {
+  const owner = uanSearchOwner({ companyId, userId });
+  const cutoff = uanSearchRetentionCutoff();
+  await deleteExpiredUanSearches(owner);
+  const search = await prisma.standaloneUanSearch.findFirst({
+    where: { id, ...owner, createdAt: { gte: cutoff } },
+  });
+  if (!search) throw new NotFoundError('UAN search report not found.');
+  return buildStandalonePdf({
+    type: 'UAN',
+    inputData: {
+      ...search.inputData,
+      initiatedAt: search.createdAt.toISOString(),
+    },
+    apiVersion: search.apiVersion,
+    provider: search.provider,
+    providerResponse: {
+      result: search.result,
+      resultData: search.resultData,
+      rawResponse: search.rawResponse,
+      providerRequestId: search.providerRequestId,
+      providerReferenceId: search.providerReferenceId,
+    },
+  });
+};
+
 module.exports = {
   get,
   list,
@@ -1282,6 +1427,9 @@ module.exports = {
   executePan,
   executeCheck,
   executeStandalone,
+  executeStandaloneAndSave,
+  listStandaloneUanSearches,
+  buildStandaloneUanSearchPdf,
   buildStandalonePdf,
   lock,
   addDocument,

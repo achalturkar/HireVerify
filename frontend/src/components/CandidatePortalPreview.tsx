@@ -1113,10 +1113,10 @@ export default function CandidatePortalPreview({
     return true;
   });
   const isTabVisible = (key: PreviewTab) => visibleTabs.some((tab) => tab.key === key);
-  const currentTab = isTabVisible(initialTab)
-    ? initialTab
-    : isTabVisible(activeTab)
-      ? activeTab
+   const currentTab = isTabVisible(activeTab)
+    ? activeTab
+    : isTabVisible(initialTab)
+      ? initialTab
       : 'overview';
 
   const documentsFor = (types: string[], number?: string) =>

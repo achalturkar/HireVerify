@@ -1,12 +1,16 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Download, FileCheck2, FileJson, Loader2, Search, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
 import {
   ApiError,
   downloadStandaloneVerificationPdf,
+  downloadStandaloneUanSearchPdf,
+  listStandaloneUanSearches,
   verifyStandalone,
+  type StandaloneUanSearchHistory,
+  type StandaloneUanSearchHistoryItem,
   type StandaloneVerificationResponse,
   type StandaloneVerificationProvider,
   type StandaloneVerificationType,
@@ -105,6 +109,25 @@ function getRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+function getUanSearchData(item: StandaloneUanSearchHistoryItem) {
+  const resultData = getRecord(item.resultData) ?? {};
+  const data = getRecord(resultData.data) ?? resultData;
+  const employersSource = Array.isArray(data.employers)
+    ? data.employers
+    : data.employment_history;
+  const employers = Array.isArray(employersSource)
+    ? employersSource.map(getRecord).filter((entry): entry is Record<string, unknown> => entry !== null)
+    : [];
+  return {
+    data,
+    employers,
+    candidateName:
+      item.candidateName ||
+      (typeof data.name === 'string' ? data.name : null) ||
+      (typeof employers[0]?.name === 'string' ? employers[0].name : null),
+  };
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -126,15 +149,35 @@ export default function DocumentVerificationPage() {
   const [loading, setLoading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [uanHistory, setUanHistory] = useState<StandaloneUanSearchHistory | null>(null);
+  const [uanHistoryLoading, setUanHistoryLoading] = useState(false);
+  const [uanHistoryError, setUanHistoryError] = useState<string | null>(null);
+  const [uanHistoryPdfLoadingId, setUanHistoryPdfLoadingId] = useState<string | null>(null);
+  const [uanHistoryPage, setUanHistoryPage] = useState(1);
+  const [uanHistorySearchDraft, setUanHistorySearchDraft] = useState('');
+  const [uanHistorySearch, setUanHistorySearch] = useState('');
+  const [uanHistoryRefresh, setUanHistoryRefresh] = useState(0);
+  const [expandedUanHistoryId, setExpandedUanHistoryId] = useState<string | null>(null);
   const config = useMemo(
     () => checks.find((item) => item.type === activeType) || checks[0],
     [activeType],
   );
   const fields =
-    activeType === 'UAN' && uanProvider === 'VERIFYALL'
+    activeType === 'UAN'
       ? [
           ...config.fields,
-          { key: 'name', label: 'Name on EPF record', placeholder: 'Full name as registered' },
+          uanProvider === 'VERIFYALL'
+            ? {
+                key: 'name',
+                label: 'Name on EPF record',
+                placeholder: 'Full name as registered',
+              }
+            : {
+                key: 'candidateName',
+                label: 'Candidate name (optional)',
+                placeholder: 'Name for search history',
+                maxLength: 255,
+              },
         ]
       : config.fields;
   const imageUrls = response ? collectImageUrls(response.resultData) : [];
@@ -152,7 +195,7 @@ export default function DocumentVerificationPage() {
   const uanHistorySource = Array.isArray(uanData?.employers)
     ? uanData.employers
     : uanData?.employment_history;
-  const uanHistory: Record<string, unknown>[] = Array.isArray(uanHistorySource)
+  const uanEmployerHistory: Record<string, unknown>[] = Array.isArray(uanHistorySource)
     ? uanHistorySource
         .map(getRecord)
         .filter((entry): entry is Record<string, unknown> => entry !== null)
@@ -212,6 +255,43 @@ export default function DocumentVerificationPage() {
       : null;
   const canAccessPage = user?.role.isSuperAdmin || permissions.includes('bgv.provider.view');
 
+  useEffect(() => {
+    if (activeType !== 'UAN' || authLoading || !accessToken) return;
+    let cancelled = false;
+    const loadHistory = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setUanHistoryLoading(true);
+      setUanHistoryError(null);
+      try {
+        const history = await listStandaloneUanSearches(
+          { page: uanHistoryPage, limit: 10, search: uanHistorySearch },
+          accessToken,
+        );
+        if (!cancelled) setUanHistory(history);
+      } catch (err) {
+        if (!cancelled) {
+          setUanHistoryError(
+            err instanceof ApiError ? err.message : 'Could not load UAN search history.',
+          );
+        }
+      } finally {
+        if (!cancelled) setUanHistoryLoading(false);
+      }
+    };
+    void loadHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeType,
+    accessToken,
+    authLoading,
+    uanHistoryPage,
+    uanHistorySearch,
+    uanHistoryRefresh,
+  ]);
+
   const updateType = (type: StandaloneVerificationType) => {
     setActiveType(type);
     setValues({});
@@ -245,19 +325,43 @@ export default function DocumentVerificationPage() {
     setLoading(true);
     setError(null);
     try {
-      setResponse(
-        await verifyStandalone(
-          activeType,
-          requestInputData(),
-          apiVersion,
-          accessToken,
-          activeType === 'UAN' ? uanProvider : 'SUREPASS',
-        ),
+      const verified = await verifyStandalone(
+        activeType,
+        requestInputData(),
+        apiVersion,
+        accessToken,
+        activeType === 'UAN' ? uanProvider : 'SUREPASS',
       );
+      setResponse(verified);
+      if (activeType === 'UAN') {
+        setUanHistoryPage(1);
+        setUanHistoryRefresh((current) => current + 1);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Provider verification failed.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const searchUanHistory = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setUanHistoryPage(1);
+    setUanHistorySearch(uanHistorySearchDraft.trim());
+  };
+
+  const downloadUanHistoryReport = async (id: string) => {
+    setUanHistoryPdfLoadingId(id);
+    setUanHistoryError(null);
+    try {
+      const blob = await downloadStandaloneUanSearchPdf(id, accessToken);
+      downloadBlob(blob, `uan-verification-${id}.pdf`);
+    } catch (err) {
+      setUanHistoryError(
+        err instanceof ApiError ? err.message : 'Could not download the UAN report.',
+      );
+    } finally {
+      setUanHistoryPdfLoadingId(null);
     }
   };
 
@@ -342,7 +446,7 @@ export default function DocumentVerificationPage() {
           </div>
         </div>
         <div
-          className={`grid gap-4 md:items-end ${activeType === 'UAN' && uanProvider === 'VERIFYALL' ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(220px,0.8fr)_auto]' : 'md:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)_auto]'}`}
+          className={`grid gap-4 md:items-end ${activeType === 'UAN' ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(220px,0.8fr)_auto]' : 'md:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)_auto]'}`}
         >
           {fields.map((field) => (
             <label key={field.key} className="text-[12px] font-medium text-[var(--muted)]">
@@ -539,8 +643,8 @@ export default function DocumentVerificationPage() {
                     <p className="mt-1 text-sm font-semibold">
                       {formatHumanValue(uanData.uan || values.uan)}{' '}
                       <span className="font-normal text-[var(--muted)]">
-                        · {formatHumanValue(uanData.name || uanHistory[0]?.name)} · {uanHistory.length} record
-                        {uanHistory.length === 1 ? '' : 's'}
+                        · {formatHumanValue(uanData.name || uanEmployerHistory[0]?.name)} · {uanEmployerHistory.length} record
+                        {uanEmployerHistory.length === 1 ? '' : 's'}
                       </span>
                     </p>
                   </div>
@@ -550,7 +654,7 @@ export default function DocumentVerificationPage() {
                     {response.result.replaceAll('_', ' ')}
                   </span>
                 </div>
-                {uanHistory.length ? (
+                {uanEmployerHistory.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[700px] border-collapse text-left text-xs">
                       <thead className="bg-[#4E73A6] text-white">
@@ -566,7 +670,7 @@ export default function DocumentVerificationPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {uanHistory.map((entry, index) => (
+                        {uanEmployerHistory.map((entry, index) => (
                           <tr
                             key={`${String(entry.member_id || 'member')}-${index}`}
                             className={
@@ -691,6 +795,239 @@ export default function DocumentVerificationPage() {
               </div>
             </div>
           )}
+        </section>
+      )}
+      {activeType === 'UAN' && (
+        <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] p-5">
+            <div>
+              <h2 className="text-[16px] font-semibold">UAN search history</h2>
+              <p className="mt-1 text-[12px] text-[var(--muted)]">
+                Company-wide searches from the last year. Open a row to review the candidate data
+                and employment records.
+              </p>
+            </div>
+            <form onSubmit={searchUanHistory} className="flex w-full gap-2 sm:w-auto">
+              <input
+                value={uanHistorySearchDraft}
+                onChange={(event) => setUanHistorySearchDraft(event.target.value)}
+                placeholder="Search candidate or UAN"
+                aria-label="Search UAN history by candidate or UAN"
+                className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-[12px] sm:w-64"
+              />
+              <button
+                type="submit"
+                disabled={uanHistoryLoading}
+                className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+              >
+                Search
+              </button>
+            </form>
+          </div>
+          {uanHistoryError && (
+            <p
+              role="alert"
+              className="m-4 rounded-lg border border-[#FF6B6B]/25 bg-[#FF6B6B]/10 px-3 py-2.5 text-[12px] text-[#FF6B6B]"
+            >
+              {uanHistoryError}
+            </p>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] border-collapse text-left text-xs">
+              <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
+                <tr>
+                  {['Search date', 'Candidate', 'UAN', 'Provider', 'Result', 'Employers', 'Actions'].map(
+                    (heading) => (
+                      <th key={heading} className="border-b border-[var(--border)] px-4 py-3 font-semibold">
+                        {heading}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {uanHistory?.items.map((item) => {
+                  const { data, employers, candidateName } = getUanSearchData(item);
+                  const summary = getRecord(data.summary);
+                  const expanded = expandedUanHistoryId === item.id;
+                  const detailFields: [string, unknown][] = [
+                    ['EPF record name', data.name],
+                    ['Name match', getRecord(data.name_match)?.result],
+                    ['Match score', getRecord(data.name_match)?.score],
+                    ['Relation name', data.relation_name],
+                    ['Masked contact', data.contact_number_masked],
+                    ['Total experience (months)', summary?.total_experience_months],
+                    ['Provider request ID', item.providerRequestId],
+                    ['Provider reference ID', item.providerReferenceId],
+                  ];
+                  return (
+                    <Fragment key={item.id}>
+                      <tr className="border-b border-[var(--border)]">
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {new Date(item.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 font-medium">
+                          {candidateName || 'Name not returned'}
+                        </td>
+                        <td className="px-4 py-3 font-mono">{item.uanNumber}</td>
+                        <td className="px-4 py-3">{item.provider}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2 py-1 text-[10px] font-semibold ${item.result === 'VERIFIED' ? 'bg-emerald-500/15 text-emerald-600' : item.result === 'NOT_VERIFIED' ? 'bg-rose-500/15 text-rose-600' : 'bg-amber-500/15 text-amber-600'}`}
+                          >
+                            {item.result.replaceAll('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {formatHumanValue(summary?.employer_count ?? employers.length)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedUanHistoryId(expanded ? null : item.id)
+                              }
+                              className="font-semibold text-[var(--primary)] hover:underline"
+                            >
+                              {expanded ? 'Hide details' : 'View details'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void downloadUanHistoryReport(item.id)}
+                              disabled={uanHistoryPdfLoadingId === item.id}
+                              className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline disabled:opacity-50"
+                            >
+                              {uanHistoryPdfLoadingId === item.id ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Download size={13} />
+                              )}
+                              Report
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)]">
+                          <td colSpan={7} className="p-4">
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              {detailFields.map(([label, value]) => (
+                                <div
+                                  key={label}
+                                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3"
+                                >
+                                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
+                                    {label}
+                                  </p>
+                                  <p className="mt-1 break-words text-[12px] font-medium">
+                                    {formatHumanValue(value)}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                            <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+                              <table className="w-full min-w-[650px] border-collapse text-left text-[11px]">
+                                <thead className="bg-[var(--surface-muted)]">
+                                  <tr>
+                                    {['Member ID', 'Employer', 'Joining date', 'Exit date', 'Status'].map(
+                                      (heading) => (
+                                        <th
+                                          key={heading}
+                                          className="border-b border-[var(--border)] px-3 py-2 font-semibold"
+                                        >
+                                          {heading}
+                                        </th>
+                                      ),
+                                    )}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {employers.map((employer, index) => (
+                                    <tr key={`${String(employer.member_id || employer.establishment_id || 'member')}-${index}`}>
+                                      <td className="border-b border-[var(--border)] px-3 py-2 font-mono">
+                                        {formatHumanValue(employer.member_id || employer.establishment_id)}
+                                      </td>
+                                      <td className="border-b border-[var(--border)] px-3 py-2">
+                                        {formatHumanValue(employer.establishment_name || employer.name)}
+                                      </td>
+                                      <td className="border-b border-[var(--border)] px-3 py-2">
+                                        {formatHumanValue(employer.date_of_joining || employer.from)}
+                                      </td>
+                                      <td className="border-b border-[var(--border)] px-3 py-2">
+                                        {formatHumanValue(employer.date_of_exit || employer.to)}
+                                      </td>
+                                      <td className="border-b border-[var(--border)] px-3 py-2">
+                                        {formatHumanValue(employer.status)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                  {!employers.length && (
+                                    <tr>
+                                      <td
+                                        colSpan={5}
+                                        className="px-3 py-4 text-center text-[var(--muted)]"
+                                      >
+                                        No employer records were returned.
+                                      </td>
+                                    </tr>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+                            <details className="mt-4 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+                              <summary className="cursor-pointer px-3 py-2.5 text-[11px] font-semibold">
+                                View complete provider response
+                              </summary>
+                              <pre className="max-h-[420px] overflow-auto border-t border-[var(--border)] p-3 text-[10px] leading-5">
+                                {JSON.stringify(item.rawResponse ?? item.resultData, null, 2)}
+                              </pre>
+                            </details>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+                {!uanHistoryLoading && !uanHistory?.items.length && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-[var(--muted)]">
+                      No UAN searches found in the last year.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-3 text-[11px] text-[var(--muted)]">
+            <p>
+              {uanHistoryLoading
+                ? 'Loading UAN search history…'
+                : `${uanHistory?.meta.total ?? 0} searches · Page ${uanHistory?.meta.page ?? 1} of ${Math.max(uanHistory?.meta.totalPages ?? 0, 1)}`}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={uanHistoryLoading || !uanHistory || uanHistory.meta.page <= 1}
+                onClick={() => setUanHistoryPage((page) => Math.max(1, page - 1))}
+                className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={
+                  uanHistoryLoading ||
+                  !uanHistory ||
+                  uanHistory.meta.page >= uanHistory.meta.totalPages
+                }
+                onClick={() => setUanHistoryPage((page) => page + 1)}
+                className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </section>
       )}
     </div>

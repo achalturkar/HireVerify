@@ -49,6 +49,11 @@ const listInsufficienciesValidation = [
   query('caseId').optional().isUUID(),
   query('status').optional().isIn(['OPEN', 'RESOLVED', 'ALL']),
 ];
+const providerHistoryValidation = [
+  query('page').optional().isInt({ min: 1 }),
+  query('limit').optional().isInt({ min: 1, max: 100 }),
+  query('search').optional().isString().trim().isLength({ max: 100 }),
+];
 
 const router = express.Router();
 router.use(authenticate);
@@ -100,6 +105,18 @@ router.post(
   authorize('bgv.provider.view'),
   validate(v.providerValidator),
   controller.providerVerify,
+);
+router.get(
+  '/provider/history',
+  authorize('bgv.provider.view'),
+  validate(providerHistoryValidation),
+  controller.providerHistory,
+);
+router.get(
+  '/provider/history/:id/pdf',
+  authorize('bgv.provider.view'),
+  validate(v.providerHistoryIdValidator),
+  controller.providerHistoryPdf,
 );
 router.post(
   '/provider/pdf',
