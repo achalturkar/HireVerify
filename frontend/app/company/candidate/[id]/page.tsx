@@ -1398,6 +1398,19 @@ export default function CandidateDetailPage() {
     candidate.subclient?.candidateFormConfig ??
     candidate.client?.candidateFormConfig ??
     DEFAULT_CANDIDATE_FORM_CONFIG;
+  const configuredReferenceSections =
+    candidateFormConfig.dynamicForms?.REFERENCE?.enabled !== false &&
+    (candidateFormConfig.dynamicForms?.REFERENCE?.definition?.sections ?? []).some(
+      (section) => section.enabled !== false,
+    );
+  const hasReferenceSnapshotForm =
+    candidate.candidateDynamicForm?.forms.some((form) =>
+      form.checkType.toUpperCase().includes('REFERENCE'),
+    ) ?? false;
+  const referenceTabEnabled =
+    candidateFormConfig.sections.reference.enabled ||
+    configuredReferenceSections ||
+    hasReferenceSnapshotForm;
   const educationFormConfig = candidateFormConfig;
   const educationDynamicSections =
     educationFormConfig?.dynamicForms?.EDUCATION?.enabled !== false
@@ -1471,7 +1484,7 @@ export default function CandidateDetailPage() {
           },
         ]
       : []),
-    ...(candidateFormConfig.sections.reference.enabled
+    ...(referenceTabEnabled
       ? [
           {
             key: 'reference' as const,

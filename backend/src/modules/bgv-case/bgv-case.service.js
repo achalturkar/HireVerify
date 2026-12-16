@@ -8,6 +8,7 @@ const { IDENTITY_FIELDS, normalizeConfig } = require('../client/candidate-intake
 
 const DEFAULT_CHECK_TYPES = ['PAN', 'UAN', 'COURT'];
 const POLICE_FORM_TYPES = new Set(['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD']);
+const canonicalFormCheckType = (type) => (type === 'REFERENCE_CHECK' ? 'REFERENCE' : type);
 const getPoliceFormTypes = (candidateFormConfig, selectedChecks = []) => {
   const selectedTypes = selectedChecks
     .map((check) => check.type)
@@ -23,27 +24,35 @@ const getPoliceFormTypes = (candidateFormConfig, selectedChecks = []) => {
   if (exactMatches.length) return exactMatches;
   return configuredTypes.length ? [configuredTypes[0]] : selectedTypes;
 };
-const snapshotHasConfiguredPoliceTemplate = (snapshot, candidateFormConfig, selectedChecks) => {
-  const expectedTypes = getPoliceFormTypes(candidateFormConfig, selectedChecks).filter(
-    (type) => candidateFormConfig.dynamicForms[type]?.templateId,
-  );
-  return (
-    expectedTypes.length > 0 &&
-    expectedTypes.every((type) =>
-      snapshot?.forms?.some(
-        (form) =>
-          form.checkType === type &&
-          form.templateId === candidateFormConfig.dynamicForms[type].templateId,
-      ),
-    )
-  );
-};
 const hasUnrequestedPoliceForm = (snapshot, candidateFormConfig, selectedChecks) => {
   const expectedTypes = new Set(getPoliceFormTypes(candidateFormConfig, selectedChecks));
   return (
     snapshot?.forms?.some(
       (form) => POLICE_FORM_TYPES.has(form.checkType) && !expectedTypes.has(form.checkType),
     ) === true
+  );
+};
+const getSelectedFormTypes = (candidateFormConfig, selectedChecks) => [
+  ...new Set([
+    ...selectedChecks
+      .map((check) => canonicalFormCheckType(check.type))
+      .filter((type) => !POLICE_FORM_TYPES.has(type)),
+    ...getPoliceFormTypes(candidateFormConfig, selectedChecks),
+  ]),
+];
+const snapshotHasConfiguredForms = (snapshot, candidateFormConfig, selectedChecks) => {
+  const expectedTypes = getSelectedFormTypes(candidateFormConfig, selectedChecks).filter(
+    (type) =>
+      candidateFormConfig.dynamicForms[type]?.enabled !== false &&
+      candidateFormConfig.dynamicForms[type]?.templateId &&
+      (type !== 'IDENTITY' || candidateFormConfig.sections.identity.enabled !== false),
+  );
+  return expectedTypes.every((type) =>
+    snapshot?.forms?.some(
+      (form) =>
+        form.checkType === type &&
+        form.templateId === candidateFormConfig.dynamicForms[type].templateId,
+    ),
   );
 };
 const CASE_STATUSES = [
@@ -173,15 +182,9 @@ const createFormConfigSnapshot = async ({
   const candidateFormConfig =
     candidateFormConfigOverride ??
     normalizeConfig(candidate.subclient?.candidateFormConfig ?? client.candidateFormConfig);
-  const policeFormTypes = getPoliceFormTypes(candidateFormConfig, selectedChecks);
-  const formTypes = [
-    ...new Set([
-      ...checkTypes.filter((type) => !POLICE_FORM_TYPES.has(type)),
-      ...policeFormTypes,
-    ]),
-  ];
+  const formTypes = getSelectedFormTypes(candidateFormConfig, selectedChecks);
   const disabledTypes = checkTypes.filter(
-    (type) => candidateFormConfig.dynamicForms[type]?.enabled === false,
+    (type) => candidateFormConfig.dynamicForms[canonicalFormCheckType(type)]?.enabled === false,
   );
   if (disabledTypes.length && !allowDisabledTypes) {
     throw new BadRequestError(
@@ -278,15 +281,11 @@ const ensureCaseFormSnapshot = async ({
   const candidateFormConfig = normalizeConfig(
     candidate.subclient?.candidateFormConfig ?? client.candidateFormConfig,
   );
-  const missingConfiguredPoliceForm =
-    getPoliceFormTypes(candidateFormConfig, activeCase.checks).some(
-      (type) => candidateFormConfig.dynamicForms[type]?.templateId,
-    ) &&
-    !snapshotHasConfiguredPoliceTemplate(
-      activeCase.formConfigSnapshot,
-      candidateFormConfig,
-      activeCase.checks,
-    );
+  const missingConfiguredForm = !snapshotHasConfiguredForms(
+    activeCase.formConfigSnapshot,
+    candidateFormConfig,
+    activeCase.checks,
+  );
   const unrequestedPoliceForm = hasUnrequestedPoliceForm(
     activeCase.formConfigSnapshot,
     candidateFormConfig,
@@ -296,7 +295,7 @@ const ensureCaseFormSnapshot = async ({
     activeCase.formConfigSnapshot &&
     JSON.stringify(activeCase.formConfigSnapshot.candidateFormConfig) ===
       JSON.stringify(candidateFormConfig) &&
-    !missingConfiguredPoliceForm &&
+    !missingConfiguredForm &&
     !unrequestedPoliceForm
   ) {
     return activeCase.formConfigSnapshot;
@@ -359,10 +358,12 @@ const refreshCandidateFormSnapshots = async ({
     }
 
     const effectiveConfig = candidateFormConfig;
-    const selectedPoliceForms = getPoliceFormTypes(effectiveConfig, item.checks);
-    const missingConfiguredPoliceForm =
-      selectedPoliceForms.some((type) => effectiveConfig.dynamicForms[type]?.templateId) &&
-      !snapshotHasConfiguredPoliceTemplate(item.formConfigSnapshot, effectiveConfig, item.checks);
+    const selectedFormTypes = getSelectedFormTypes(effectiveConfig, item.checks);
+    const missingConfiguredForm = !snapshotHasConfiguredForms(
+      item.formConfigSnapshot,
+      effectiveConfig,
+      item.checks,
+    );
     const unrequestedPoliceForm = hasUnrequestedPoliceForm(
       item.formConfigSnapshot,
       effectiveConfig,
@@ -370,8 +371,11 @@ const refreshCandidateFormSnapshots = async ({
     );
     if (
       !item.formConfigSnapshot &&
-      !item.checks.some((check) => effectiveConfig.dynamicForms[check.type]?.definition) &&
-      selectedPoliceForms.length === 0
+      !selectedFormTypes.some(
+        (type) =>
+          effectiveConfig.dynamicForms[type]?.templateId ||
+          effectiveConfig.dynamicForms[type]?.definition,
+      )
     ) {
       continue;
     }
@@ -379,7 +383,7 @@ const refreshCandidateFormSnapshots = async ({
     if (
       item.formConfigSnapshot &&
       JSON.stringify(currentConfig) === JSON.stringify(effectiveConfig) &&
-      !missingConfiguredPoliceForm &&
+      !missingConfiguredForm &&
       !unrequestedPoliceForm
     ) {
       continue;

@@ -268,6 +268,64 @@ test('builds a candidate portal snapshot from client-specific fields for existin
   assert.equal(activeCase.formConfigSnapshot, persistedSnapshot);
 });
 
+test('builds and refreshes the configured reference form for the REFERENCE_CHECK alias', async () => {
+  const candidateFormConfig = normalizeConfig({
+    dynamicForms: {
+      REFERENCE: {
+        enabled: true,
+        templateId: 'reference-template',
+        definition: { sections: [{ id: 'professional_references', fields: [], documents: [] }] },
+      },
+    },
+  });
+  const activeCase = {
+    id: 'reference-alias-case',
+    status: 'IN_PROGRESS',
+    checks: [{ type: 'REFERENCE_CHECK' }],
+    formConfigSnapshot: {
+      candidateFormConfig,
+      selectedCheckTypes: ['REFERENCE_CHECK'],
+      forms: [],
+    },
+    formSubmission: { status: 'DRAFT' },
+  };
+  let persistedSnapshot;
+  let requestedTypes;
+  const database = {
+    bGVCase: {
+      update: async ({ data }) => {
+        persistedSnapshot = data.formConfigSnapshot;
+      },
+    },
+    verificationFormTemplate: {
+      findMany: async ({ where }) => {
+        requestedTypes = where.checkType.in;
+        return [
+          {
+            id: 'reference-template',
+            checkType: 'REFERENCE',
+            code: 'REFERENCE_STARTER',
+            name: 'Professional references',
+            versions: [{ version: 1, definition: { sections: [] } }],
+          },
+        ];
+      },
+    },
+  };
+
+  await ensureCaseFormSnapshot({
+    database,
+    activeCase,
+    candidate: { subclient: null },
+    client: { candidateFormConfig },
+  });
+
+  assert.deepEqual(requestedTypes, ['REFERENCE']);
+  assert.equal(persistedSnapshot.forms[0].checkType, 'REFERENCE');
+  assert.equal(persistedSnapshot.forms[0].templateId, 'reference-template');
+  assert.equal(activeCase.formConfigSnapshot, persistedSnapshot);
+});
+
 test('does not include client-enabled police forms when the case has no police check', async () => {
   const definition = {
     sections: [

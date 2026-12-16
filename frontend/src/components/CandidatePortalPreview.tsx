@@ -808,7 +808,9 @@ export default function CandidatePortalPreview({
         ...payload,
         ...(config.sections.education.enabled ? { educationHistory } : {}),
         ...(config.sections.employment.enabled ? { employmentHistory } : {}),
-        ...(config.sections.reference.enabled ? { referenceChecks } : {}),
+        ...(config.sections.reference.enabled || usesConfiguredReference
+          ? { referenceChecks }
+          : {}),
         ...(usesConfiguredAddress ? { addressDetails } : {}),
         ...(legacyPoliceFormType && !candidate.candidateDynamicForm
           ? { policeVerificationHistory: legacyPoliceHistory }
@@ -1079,7 +1081,7 @@ export default function CandidatePortalPreview({
         (hasConfiguredFormFor('BGV') || hasSnapshotFormForTab('bgv'))
       );
     if (key === 'reference')
-      return config.sections.reference.enabled;
+      return config.sections.reference.enabled || usesConfiguredReference;
     if (key === 'court')
       return (
         config.sections.court.enabled &&
@@ -1651,6 +1653,8 @@ export default function CandidatePortalPreview({
         ? 'Additional candidate details'
         : tab === 'family'
           ? 'Additional family details'
+          : tab === 'reference'
+            ? 'Client-configured reference fields'
           : `Additional ${allTabs.find((item) => item.key === tab)?.label.toLowerCase() ?? 'candidate'} details`;
     return (
       <PortalCard icon={FileText} title={title}>
