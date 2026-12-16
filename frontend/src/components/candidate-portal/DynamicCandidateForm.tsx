@@ -253,7 +253,9 @@ export default function DynamicCandidateForm({
   const customPoliceTabKey = 'custom-police-forms';
   const formTabs = forms.map((form) => ({
     key: `form:${form.formKey}`,
-    label: form.templateName || form.checkType.replaceAll('_', ' '),
+    label: form.checkType.toUpperCase().includes('REFERENCE')
+      ? 'Reference'
+      : form.templateName || form.checkType.replaceAll('_', ' '),
     icon: isPoliceForm(form) ? ShieldCheck : UserRound,
     form,
   }));

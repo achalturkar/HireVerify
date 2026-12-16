@@ -37,6 +37,10 @@ const getSelectedFormTypes = (candidateFormConfig, selectedChecks) => [
     ...selectedChecks
       .map((check) => canonicalFormCheckType(check.type))
       .filter((type) => !POLICE_FORM_TYPES.has(type)),
+    ...(candidateFormConfig.dynamicForms.REFERENCE?.enabled !== false &&
+    candidateFormConfig.dynamicForms.REFERENCE?.templateId
+      ? ['REFERENCE']
+      : []),
     ...getPoliceFormTypes(candidateFormConfig, selectedChecks),
   ]),
 ];

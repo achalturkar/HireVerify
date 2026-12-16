@@ -326,6 +326,64 @@ test('builds and refreshes the configured reference form for the REFERENCE_CHECK
   assert.equal(activeCase.formConfigSnapshot, persistedSnapshot);
 });
 
+test('adds an enabled client reference form to the candidate portal without a reference check', async () => {
+  const candidateFormConfig = normalizeConfig({
+    dynamicForms: {
+      REFERENCE: {
+        enabled: true,
+        templateId: 'reference-template',
+        definition: { sections: [{ id: 'professional_references', fields: [], documents: [] }] },
+      },
+    },
+  });
+  const activeCase = {
+    id: 'reference-enabled-case',
+    status: 'IN_PROGRESS',
+    checks: [{ type: 'PAN' }],
+    formConfigSnapshot: {
+      candidateFormConfig,
+      selectedCheckTypes: ['PAN'],
+      forms: [],
+    },
+    formSubmission: { status: 'DRAFT' },
+  };
+  let persistedSnapshot;
+  let requestedTypes;
+  const database = {
+    bGVCase: {
+      update: async ({ data }) => {
+        persistedSnapshot = data.formConfigSnapshot;
+      },
+    },
+    verificationFormTemplate: {
+      findMany: async ({ where }) => {
+        requestedTypes = where.checkType.in;
+        return [
+          {
+            id: 'reference-template',
+            checkType: 'REFERENCE',
+            code: 'REFERENCE_STARTER',
+            name: 'Professional references',
+            versions: [{ version: 1, definition: { sections: [] } }],
+          },
+        ];
+      },
+    },
+  };
+
+  await ensureCaseFormSnapshot({
+    database,
+    activeCase,
+    candidate: { subclient: null },
+    client: { candidateFormConfig },
+  });
+
+  assert.deepEqual(requestedTypes, ['PAN', 'REFERENCE']);
+  assert.equal(persistedSnapshot.selectedCheckTypes.includes('REFERENCE'), false);
+  assert.equal(persistedSnapshot.forms[0].checkType, 'REFERENCE');
+  assert.equal(persistedSnapshot.forms[0].templateId, 'reference-template');
+});
+
 test('does not include client-enabled police forms when the case has no police check', async () => {
   const definition = {
     sections: [
