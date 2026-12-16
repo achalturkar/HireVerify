@@ -517,114 +517,118 @@ export default function BGVCaseListPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <label className="relative flex-1">
-          <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
-          <input
-            value={search}
-            onChange={(event) => {
-              setPage(1);
-              setSearch(event.target.value);
-            }}
-            placeholder="Search case number or candidate"
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-9 pr-3 text-[13px]"
-          />
-        </label>
-        <select
-          value={status}
-          onChange={(event) => {
-            setPage(1);
-            setStatus(event.target.value as BGVCaseStatus | '');
-          }}
-          className={`rounded-lg border px-3 py-2.5 text-[13px] font-medium ${status ? bgvCaseStatusClass(status) : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]'}`}
-        >
-          <option value="">All statuses</option>
-          {statuses.map((value) => (
-            <option key={value} value={value}>
-              {bgvCaseStatusLabel(value)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={clientId}
-          onChange={(event) => {
-            setPage(1);
-            setClientId(event.target.value);
-            setSubclientId('');
-            setSubclients([]);
-            setSubclientLoadError(null);
-          }}
-          className="min-w-48 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px]"
-          aria-label="Filter cases by client"
-          disabled={clientsLoading}
-        >
-          <option value="">{clientsLoading ? 'Loading clients...' : 'All clients'}</option>
-          {clients
-            .filter((client) => !client.parentClientId)
-            .map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.name}
-              </option>
-            ))}
-        </select>
-        {clientId && (
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="relative min-w-0 sm:col-span-2 xl:col-span-2">
+            <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
+            <input
+              value={search}
+              onChange={(event) => {
+                setPage(1);
+                setSearch(event.target.value);
+              }}
+              placeholder="Search candidate name or case number"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-9 pr-3 text-[13px]"
+            />
+          </label>
           <select
-            value={subclientId}
+            value={status}
             onChange={(event) => {
               setPage(1);
-              setSubclientId(event.target.value);
+              setStatus(event.target.value as BGVCaseStatus | '');
             }}
-            className="min-w-48 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px]"
-            aria-label="Filter cases by subclient"
+            className={`rounded-lg border px-3 py-2.5 text-[13px] font-medium xl:col-span-1 ${status ? bgvCaseStatusClass(status) : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]'}`}
           >
-            <option value="">All subclients</option>
-            <option value="none">Direct client cases</option>
-            {subclients.map((subclient) => (
-              <option key={subclient.id} value={subclient.id}>
-                {subclient.name}
+            <option value="">All statuses</option>
+            {statuses.map((value) => (
+              <option key={value} value={value}>
+                {bgvCaseStatusLabel(value)}
               </option>
             ))}
           </select>
-        )}
-        <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-          Initiated from
-          <input
-            type="date"
-            value={initiatedFrom}
-            onChange={(event) => {
-              setPage(1);
-              setInitiatedFrom(event.target.value);
-            }}
-            className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-          />
-        </label>
-        <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-          Initiated to
-          <input
-            type="date"
-            value={initiatedTo}
-            onChange={(event) => {
-              setPage(1);
-              setInitiatedTo(event.target.value);
-            }}
-            className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-          />
-        </label>
-        <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-          Added order
           <select
-            value={sortOrder}
+            value={clientId}
             onChange={(event) => {
               setPage(1);
-              setSortOrder(event.target.value as 'asc' | 'desc');
+              setClientId(event.target.value);
+              setSubclientId('');
+              setSubclients([]);
+              setSubclientLoadError(null);
             }}
-            className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-            aria-label="Sort BGV cases by added date"
+            className={`min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] ${clientId ? 'xl:col-span-1' : 'xl:col-span-2'}`}
+            aria-label="Filter cases by client"
+            disabled={clientsLoading}
           >
-            <option value="desc">Newest first</option>
-            <option value="asc">Oldest first</option>
+            <option value="">{clientsLoading ? 'Loading clients...' : 'All clients'}</option>
+            {clients
+              .filter((client) => !client.parentClientId)
+              .map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.name}
+                </option>
+              ))}
           </select>
-        </label>
+          {clientId && (
+            <select
+              value={subclientId}
+              onChange={(event) => {
+                setPage(1);
+                setSubclientId(event.target.value);
+              }}
+              className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] xl:col-span-1"
+              aria-label="Filter cases by subclient"
+            >
+              <option value="">All subclients</option>
+              <option value="none">Direct client cases</option>
+              {subclients.map((subclient) => (
+                <option key={subclient.id} value={subclient.id}>
+                  {subclient.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
+            Initiated from
+            <input
+              type="date"
+              value={initiatedFrom}
+              onChange={(event) => {
+                setPage(1);
+                setInitiatedFrom(event.target.value);
+              }}
+              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
+            />
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
+            Initiated to
+            <input
+              type="date"
+              value={initiatedTo}
+              onChange={(event) => {
+                setPage(1);
+                setInitiatedTo(event.target.value);
+              }}
+              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
+            />
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
+            Added order
+            <select
+              value={sortOrder}
+              onChange={(event) => {
+                setPage(1);
+                setSortOrder(event.target.value as 'asc' | 'desc');
+              }}
+              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
+              aria-label="Sort BGV cases by added date"
+            >
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+          </label>
+        </div>
       </div>
       {clientLoadError && (
         <p role="alert" className="text-[12px] text-[#FF6B6B]">

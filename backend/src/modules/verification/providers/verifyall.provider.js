@@ -5,6 +5,12 @@ const config = require('../../../config');
 const { AppError, BadRequestError, UnprocessableEntityError } = require('../../../utils/errors');
 
 const nullableString = (value) => (typeof value === 'string' ? value : null);
+const nullableIdentifier = (value) =>
+  typeof value === 'string'
+    ? value || null
+    : typeof value === 'number' && Number.isFinite(value)
+      ? String(value)
+      : null;
 const nullableInteger = (value) =>
   Number.isInteger(Number(value)) && value !== null && value !== '' ? Number(value) : null;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,12 +86,13 @@ const normalizeResponse = (payload) => {
       : normalized.uan
         ? 'VERIFIED'
         : 'REQUIRES_REVIEW';
+  const providerId = nullableIdentifier(payload?.checkResultId);
 
   return {
     result,
     resultData: normalized,
-    providerRequestId: payload?.checkResultId || null,
-    providerReferenceId: payload?.checkResultId || null,
+    providerRequestId: providerId,
+    providerReferenceId: providerId,
     rawResponse: payload,
   };
 };

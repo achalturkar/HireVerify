@@ -866,6 +866,10 @@ const executeStandaloneAndSave = async ({ payload, companyId, userId }) => {
     responseData?.employers?.[0]?.name ||
     null;
   const owner = uanSearchOwner({ companyId, userId });
+  const providerRequestId =
+    response.providerRequestId == null ? null : String(response.providerRequestId);
+  const providerReferenceId =
+    response.providerReferenceId == null ? null : String(response.providerReferenceId);
   await deleteExpiredUanSearches(owner);
   const search = await prisma.standaloneUanSearch.create({
     data: {
@@ -876,8 +880,8 @@ const executeStandaloneAndSave = async ({ payload, companyId, userId }) => {
       provider: payload.provider || 'SUREPASS',
       result: response.result,
       apiVersion: payload.apiVersion || 'v1',
-      providerRequestId: response.providerRequestId || null,
-      providerReferenceId: response.providerReferenceId || null,
+      providerRequestId,
+      providerReferenceId,
       inputData: {
         uan: uanNumber,
         ...(typeof providedName === 'string' && providedName.trim()
@@ -896,7 +900,7 @@ const executeStandaloneAndSave = async ({ payload, companyId, userId }) => {
       rawResponse: response.rawResponse ?? undefined,
     },
   });
-  return { ...response, historyId: search.id };
+  return { ...response, providerRequestId, providerReferenceId, historyId: search.id };
 };
 
 const listStandaloneUanSearches = async ({ companyId, userId, page = 1, limit = 20, search }) => {

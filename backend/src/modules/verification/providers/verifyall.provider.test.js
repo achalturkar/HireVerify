@@ -66,6 +66,17 @@ test('VerifyAll UAN response uses a stable, complete result schema', () => {
   });
 });
 
+test('normalizes numeric provider identifiers to strings', () => {
+  const result = normalizeResponse({
+    success: true,
+    checkResultId: 886,
+    data: { uan: '100512345678' },
+  });
+
+  assert.equal(result.providerRequestId, '886');
+  assert.equal(result.providerReferenceId, '886');
+});
+
 test('VerifyAll request sends consent and an idempotency key with the configured API key', async (t) => {
   const previousFetch = global.fetch;
   const previousApiKey = config.verifyAll.apiKey;
