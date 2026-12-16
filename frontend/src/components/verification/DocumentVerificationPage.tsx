@@ -846,7 +846,7 @@ export default function DocumentVerificationPage() {
                 </tr>
               </thead>
               <tbody>
-                {uanHistory?.items.map((item) => {
+                {uanHistory?.items?.map((item) => {
                   const { data, employers, candidateName } = getUanSearchData(item);
                   const summary = getRecord(data.summary);
                   const expanded = expandedUanHistoryId === item.id;
@@ -989,7 +989,7 @@ export default function DocumentVerificationPage() {
                     </Fragment>
                   );
                 })}
-                {!uanHistoryLoading && !uanHistory?.items.length && (
+                {!uanHistoryLoading && !uanHistory?.items?.length && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-[var(--muted)]">
                       No UAN searches found in the last year.

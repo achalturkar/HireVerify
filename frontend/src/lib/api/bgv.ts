@@ -572,10 +572,11 @@ export async function listStandaloneUanSearches(
   params: { page: number; limit?: number; search?: string },
   token: string | null,
 ): Promise<StandaloneUanSearchHistory> {
-  return request<StandaloneUanSearchHistory>(
+  const response = await request<{ data: StandaloneUanSearchHistory }>(
     `/bgv/verifications/provider/history${query(params)}`,
     token,
   );
+  return response.data;
 }
 export async function downloadStandaloneUanSearchPdf(
   id: string,
