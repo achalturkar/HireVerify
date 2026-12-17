@@ -1341,6 +1341,34 @@ export default function CandidateDetailPage() {
     }
   };
 
+  const sharePortalViaWhatsApp = () => {
+    if (
+      !candidate ||
+      !portal?.url ||
+      !whatsappNumber ||
+      !['active', 'expiring'].includes(state)
+    )
+      return;
+    const companyName = candidate.company?.name || 'Candidate Verification Team';
+    const clientName = candidate.client?.name;
+    const message = [
+      `Hello ${formatCandidateName(candidate)},`,
+      '',
+      `${companyName}${clientName ? `, on behalf of ${clientName},` : ''} has invited you to complete your background verification.`,
+      'Please use the secure candidate portal link below to submit your details and required documents:',
+      portal.url,
+      '',
+      `Please complete the form before the link expires on ${formatDateTime(portal.expiresAt)}.`,
+      '',
+      'Regards,',
+      companyName,
+      ...(clientName ? [`On behalf of ${clientName}`] : []),
+    ].join('\n');
+    const url = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setNotice('WhatsApp opened with the candidate message ready. Review it and tap Send.');
+  };
+
   const downloadForm = async () => {
     if (!candidate) return;
     setDownloadingForm(true);
@@ -2626,6 +2654,17 @@ export default function CandidateDetailPage() {
                         )}
                         {portalLinkCopied ? 'Copied!' : 'Copy link'}
                       </button>
+                      {(state === 'active' || state === 'expiring') && whatsappNumber && (
+                        <button
+                          type="button"
+                          onClick={sharePortalViaWhatsApp}
+                          className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+                          title="Open WhatsApp with the candidate name, portal link, and expiry prefilled"
+                        >
+                          <MessageCircle size={14} aria-hidden="true" />
+                          Share via WhatsApp
+                        </button>
+                      )}
                       {(state === 'active' || state === 'expiring') && (
                         <a
                           href={portal.url}
