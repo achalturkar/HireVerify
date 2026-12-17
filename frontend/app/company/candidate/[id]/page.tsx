@@ -368,6 +368,34 @@ const formatDateTime = (value: unknown) =>
     minute: '2-digit',
   }) ?? null;
 
+const copyTextToClipboard = async (text: string) => {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall back when clipboard access is unavailable or denied.
+    }
+  }
+
+  const textArea = document.createElement('textarea');
+  textArea.value = text;
+  textArea.setAttribute('readonly', '');
+  textArea.style.position = 'fixed';
+  textArea.style.left = '-9999px';
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+  textArea.setSelectionRange(0, textArea.value.length);
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } finally {
+    textArea.remove();
+  }
+  if (!copied) throw new Error('Clipboard copy was blocked.');
+};
+
 const formatDuration = (ms: number) => {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / 60000));
   const days = Math.floor(minutes / 1440);
@@ -867,6 +895,7 @@ export default function CandidateDetailPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [portalLinkCopied, setPortalLinkCopied] = useState(false);
+  const [whatsappMessageCopied, setWhatsappMessageCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -1304,34 +1333,7 @@ export default function CandidateDetailPage() {
     if (!portal?.url) return;
     setPortalLinkCopied(false);
     try {
-      if (navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(portal.url);
-          setPortalLinkCopied(true);
-          window.setTimeout(() => setPortalLinkCopied(false), 2000);
-          setNotice('Portal link copied.');
-          return;
-        } catch {
-          // Fall back when clipboard access is unavailable or denied.
-        }
-      }
-
-      const textArea = document.createElement('textarea');
-      textArea.value = portal.url;
-      textArea.setAttribute('readonly', '');
-      textArea.style.position = 'fixed';
-      textArea.style.left = '-9999px';
-      document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
-      textArea.setSelectionRange(0, textArea.value.length);
-      let copied = false;
-      try {
-        copied = document.execCommand('copy');
-      } finally {
-        textArea.remove();
-      }
-      if (!copied) throw new Error('Clipboard copy was blocked.');
+      await copyTextToClipboard(portal.url);
       setPortalLinkCopied(true);
       window.setTimeout(() => setPortalLinkCopied(false), 2000);
       setNotice('Portal link copied.');
@@ -1341,17 +1343,11 @@ export default function CandidateDetailPage() {
     }
   };
 
-  const sharePortalViaWhatsApp = () => {
-    if (
-      !candidate ||
-      !portal?.url ||
-      !whatsappNumber ||
-      !['active', 'expiring'].includes(state)
-    )
-      return;
+  const getPortalWhatsAppMessage = () => {
+    if (!candidate || !portal?.url) return null;
     const companyName = candidate.company?.name || 'Candidate Verification Team';
     const clientName = candidate.client?.name;
-    const message = [
+    return [
       `Hello ${formatCandidateName(candidate)},`,
       '',
       `${companyName}${clientName ? `, on behalf of ${clientName},` : ''} has invited you to complete your background verification.`,
@@ -1364,6 +1360,33 @@ export default function CandidateDetailPage() {
       companyName,
       ...(clientName ? [`On behalf of ${clientName}`] : []),
     ].join('\n');
+  };
+
+  const copyPortalWhatsAppMessage = async () => {
+    const message = getPortalWhatsAppMessage();
+    if (!message) return;
+    setWhatsappMessageCopied(false);
+    setError('');
+    try {
+      await copyTextToClipboard(message);
+      setWhatsappMessageCopied(true);
+      window.setTimeout(() => setWhatsappMessageCopied(false), 2000);
+      setNotice('Full WhatsApp message copied, including the portal link and expiry.');
+    } catch {
+      setError('Could not copy the WhatsApp message. Check clipboard permissions and try again.');
+    }
+  };
+
+  const sharePortalViaWhatsApp = () => {
+    if (
+      !candidate ||
+      !portal?.url ||
+      !whatsappNumber ||
+      !['active', 'expiring'].includes(state)
+    )
+      return;
+    const message = getPortalWhatsAppMessage();
+    if (!message) return;
     const url = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
     setNotice('WhatsApp opened with the candidate message ready. Review it and tap Send.');
@@ -2663,6 +2686,21 @@ export default function CandidateDetailPage() {
                         >
                           <MessageCircle size={14} aria-hidden="true" />
                           Share via WhatsApp
+                        </button>
+                      )}
+                      {(state === 'active' || state === 'expiring') && (
+                        <button
+                          type="button"
+                          onClick={() => void copyPortalWhatsAppMessage()}
+                          className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold hover:bg-[var(--surface-muted)]"
+                          aria-live="polite"
+                        >
+                          {whatsappMessageCopied ? (
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                          ) : (
+                            <Copy size={14} aria-hidden="true" />
+                          )}
+                          {whatsappMessageCopied ? 'Message copied!' : 'Copy WhatsApp message'}
                         </button>
                       )}
                       {(state === 'active' || state === 'expiring') && (
