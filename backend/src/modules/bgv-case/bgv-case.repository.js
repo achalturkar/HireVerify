@@ -171,6 +171,7 @@ const list = async ({
             middleName: true,
             lastName: true,
             email: true,
+            phone: true,
           },
         },
         client: { select: { id: true, name: true, clientCode: true, contactEmail: true } },

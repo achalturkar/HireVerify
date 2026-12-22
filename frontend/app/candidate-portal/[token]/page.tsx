@@ -1141,39 +1141,38 @@ function RequiredMark() {
 function ClientContactCard({ client }: { client?: PortalData['client'] }) {
   if (!client?.supportEmail && !client?.supportPhone) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <h3 className="text-sm font-semibold text-slate-900">Questions or corrections?</h3>
-        <p className="mt-1 text-sm leading-5 text-slate-600">
-          Support contact details are not available.
-        </p>
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-slate-200 bg-white px-3 py-2">
+        <h3 className="text-xs font-semibold text-slate-900">Questions or corrections?</h3>
+        <p className="text-xs text-slate-600">Support contact details are not available.</p>
       </div>
     );
   }
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <h3 className="text-sm font-semibold text-slate-900">Questions or corrections?</h3>
-      <p className="mt-1 text-sm leading-5 text-slate-600">
-        Please check that the information and documents in your preview are correct. Contact the
-        support team if you have a query or need to correct anything.
-      </p>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="text-xs font-semibold text-slate-900">Questions or corrections?</h3>
+        <p className="text-xs text-slate-600">
+          Review your information; contact support for corrections.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {client.supportEmail && (
           <a
             href={`mailto:${client.supportEmail}`}
-            className="inline-flex items-center gap-2 break-all text-sm font-medium hover:underline"
+            className="inline-flex items-center gap-1.5 break-all text-xs font-medium hover:underline"
             style={{ color: 'var(--accent)' }}
           >
-            <Mail size={15} aria-hidden="true" />
+            <Mail size={13} aria-hidden="true" />
             {client.supportEmail}
           </a>
         )}
         {client.supportPhone && (
           <a
             href={`tel:${client.supportPhone.replace(/[^\d+]/g, '')}`}
-            className="inline-flex items-center gap-2 text-sm font-medium hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
             style={{ color: 'var(--accent)' }}
           >
-            <Phone size={15} aria-hidden="true" />
+            <Phone size={13} aria-hidden="true" />
             {client.supportPhone}
           </a>
         )}
@@ -3551,9 +3550,7 @@ export default function CandidatePortalPage() {
   const giveConsent = async () => {
     if (!progress.consentReady) {
       const firstRequiredItem = progress.pending.find(
-        (item) =>
-          (item.type === 'profile' && item.key !== 'profile') ||
-          (item.type === 'document' && Boolean(item.customFormId)),
+        (item) => item.type === 'profile' || item.type === 'document',
       );
       setConsent(false);
       setError(
@@ -4182,7 +4179,7 @@ export default function CandidatePortalPage() {
   } as CSSProperties;
   const { progress } = portal;
   const requiredConsentItems = progress.pending.filter(
-    (item) => (item.type === 'profile' && item.key !== 'profile') || item.type === 'document',
+    (item) => item.type === 'profile' || item.type === 'document',
   );
   const nameParts = splitFullName(form.fullName || '');
   const firstName =
@@ -4765,6 +4762,8 @@ export default function CandidatePortalPage() {
           )}
         </div>
 
+        <ClientContactCard client={portal.client} />
+
         <nav
           className="sticky top-0 z-10 -mx-1 mb-5 bg-[#f5f7f6]/95 px-1 py-2 backdrop-blur"
           aria-label="Portal sections"
@@ -4819,7 +4818,6 @@ export default function CandidatePortalPage() {
             aria-labelledby="tab-overview"
             className="space-y-5"
           >
-            <ClientContactCard client={portal.client} />
             <SectionCard
               icon={FileCheck}
               title="What to fill in"
@@ -7001,8 +6999,6 @@ export default function CandidatePortalPage() {
                     </p>
                   </div>
                 </div>
-
-                <ClientContactCard client={portal.client} />
 
                 <div className="space-y-5">
                   <section>

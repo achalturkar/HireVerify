@@ -424,6 +424,46 @@ test('same-as-current skips permanent address fields and proof requirements', ()
   assert.ok(!pendingKeys.includes('address-form-document-PERMANENT_ADDRESS_PROOF'));
 });
 
+test('treats a populated full name as complete when name parts are unavailable', () => {
+  const candidate = candidateWithAddress(
+    {
+      current_address_line: '1 Main Street',
+      current_city: 'Pune',
+      permanent_same_as_current: 'Yes',
+    },
+    [
+      {
+        documentType: 'ADDRESS_PROOF',
+        documentNumber: 'ADDRESS_VERIFICATION:current',
+      },
+    ],
+  );
+  candidate.fullName = 'Alex Candidate';
+  candidate.firstName = '';
+  candidate.lastName = '';
+  for (const section of [
+    'family',
+    'education',
+    'employment',
+    'policeVerification',
+    'identity',
+    'bgv',
+    'reference',
+    'court',
+    'cibil',
+    'world',
+    'socialMedia',
+    'otherChecks',
+  ]) {
+    candidate.client.candidateFormConfig.sections[section] = { enabled: false };
+  }
+
+  const progress = getCandidateProgress(candidate);
+
+  assert.equal(progress.profileComplete, true);
+  assert.ok(!progress.pending.some((item) => item.key === 'profile'));
+});
+
 test('same-as-current excludes permanent address pending items but keeps other requirements', () => {
   const candidate = candidateWithAddress(
     {

@@ -1597,11 +1597,20 @@ const pendingFor = (candidate) => {
     }
   }
 
+  const hasCandidateName =
+    Boolean(
+      typeof candidate.firstName === 'string' &&
+        candidate.firstName.trim() &&
+        typeof candidate.lastName === 'string' &&
+        candidate.lastName.trim(),
+    ) || Boolean(typeof candidate.fullName === 'string' && candidate.fullName.trim());
   const profileComplete =
-    Boolean(candidate.firstName && candidate.lastName && candidate.email) &&
+    hasCandidateName &&
+    typeof candidate.email === 'string' &&
+    Boolean(candidate.email.trim()) &&
     !pending.some((item) => item.type === 'profile');
   const requiredDocumentsComplete = !pending.some((item) => item.type === 'document');
-  if (!profileComplete)
+  if (!profileComplete && !pending.some((item) => item.type === 'profile'))
     pending.push({ key: 'profile', label: 'Review and complete your details', type: 'profile' });
   const consentReady =
     !consentComplete &&

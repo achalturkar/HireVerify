@@ -726,10 +726,18 @@ export default function BGVCaseListPage() {
                     <td className="py-2.5 pl-4 pr-2">
                       <span
                         title={item.candidate ? formatCandidateName(item.candidate) : item.candidateId}
-                        className="block max-w-full truncate text-sm font-semibold text-sky-700 dark:text-sky-300"
+                        className="block max-w-full truncate text-xs font-semibold text-sky-700 dark:text-sky-300"
                       >
                         {item.candidate ? formatCandidateName(item.candidate) : item.candidateId}
                       </span>
+                      {item.candidate?.phone && (
+                        <span
+                          className="mt-0.5 block truncate text-[10px] text-[var(--muted)]"
+                          title={item.candidate.phone}
+                        >
+                          {item.candidate.phone}
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5 text-[var(--muted)]">
                       <p
