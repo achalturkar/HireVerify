@@ -8,6 +8,7 @@ import { useAuth } from '@/src/auth/AuthProvider';
 import { ThemeToggle } from '@/src/components/layout/theme-toggle';
 import { listRecentAuditLogs } from '@/src/lib/api/audit';
 import type { AuditLog } from '@/src/lib/api/audit';
+import AchuHelpAssistant from './AchuHelpAssistant';
 
 function titleFromPath(pathname: string): string {
   const segments = pathname.split('/').filter(Boolean);
@@ -83,6 +84,7 @@ export default function CompanyNavbar({ onOpenMobileMenu }: { onOpenMobileMenu: 
 
       <div className="ml-auto flex items-center gap-3">
         <ThemeToggle />
+        <AchuHelpAssistant />
 
         <div className="relative" ref={notificationsRef}>
           <button

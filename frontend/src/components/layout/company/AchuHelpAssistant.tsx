@@ -171,11 +171,11 @@ export default function AchuHelpAssistant() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-[100]">
+    <div className="relative">
       {open && (
         <section
           aria-label="ACHU HireVerify help assistant"
-          className="mb-3 flex h-[min(620px,calc(100vh-7rem))] w-[min(390px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
+          className="fixed right-4 top-[4.5rem] z-[100] flex h-[min(620px,calc(100vh-5rem))] w-[min(390px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
         >
           <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--primary)]/10 px-4 py-3">
             <div className="flex items-center gap-3">
@@ -314,10 +314,10 @@ export default function AchuHelpAssistant() {
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-label={open ? 'Close ACHU help assistant' : 'Open ACHU help assistant'}
-        className="ml-auto flex h-12 items-center gap-2 rounded-full bg-[var(--primary)] px-4 text-[var(--primary-foreground)] shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
+        title="Ask Achu"
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
       >
-        {open ? <X size={20} /> : <MessageCircle size={19} />}
-        <span className="text-[13px] font-semibold">{open ? '' : 'Ask Achu'}</span>
+        {open ? <X size={18} /> : <MessageCircle size={18} />}
       </button>
     </div>
   );

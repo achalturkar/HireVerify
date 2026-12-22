@@ -5,7 +5,6 @@ import { useAuth } from '@/src/auth/AuthProvider';
 import AuthStorage from '@/src/auth/auth-storage';
 import CompanyNavbar from './CompanyNavbar';
 import CompanySidebar from './CompanySidebar';
-import AchuHelpAssistant from './AchuHelpAssistant';
 import { ShieldAlert } from 'lucide-react';
 
 interface Props {
@@ -110,7 +109,6 @@ export default function CompanyDashboardShell({ children }: Props) {
           {children}
         </main>
       </div>
-      <AchuHelpAssistant />
     </div>
   );
 }

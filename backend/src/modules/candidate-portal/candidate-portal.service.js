@@ -406,7 +406,42 @@ const addressDefinitionSections = (candidateFormConfig) =>
     (section) => section && section.enabled !== false,
   );
 
-const addressConditionMatches = (condition, values, candidateFormConfig) => {
+const isSameAddressSelection = (value) => {
+  if (value === true) return true;
+  const normalized = String(value ?? '').trim().toLowerCase();
+  return (
+    normalized === 'true' ||
+    normalized === 'same' ||
+    normalized.includes('same as current') ||
+    normalized.startsWith('yes')
+  );
+};
+
+const isDifferentAddressSelection = (value) => {
+  if (value === false) return true;
+  const normalized = String(value ?? '').trim().toLowerCase();
+  return normalized === 'false' || normalized.startsWith('no') || normalized.startsWith('different');
+};
+
+const addressSameAsCurrent = (candidate, values) => {
+  const selection = values?.permanent_same_as_current;
+  if (selection !== undefined && selection !== null && String(selection).trim() !== '') {
+    return isSameAddressSelection(selection);
+  }
+  const currentAddress = String(
+    values?.current_address_line ?? candidate.currentAddress ?? '',
+  ).trim().replace(/\s+/g, ' ');
+  const permanentAddress = String(
+    values?.permanent_address_line ?? candidate.permanentAddress ?? '',
+  ).trim().replace(/\s+/g, ' ');
+  return Boolean(
+    currentAddress &&
+      permanentAddress &&
+      currentAddress.toLowerCase() === permanentAddress.toLowerCase(),
+  );
+};
+
+const addressConditionMatches = (condition, values, candidateFormConfig, candidate) => {
   if (!condition) return true;
   if (
     condition.field === 'permanent_same_as_current' &&
@@ -418,10 +453,26 @@ const addressConditionMatches = (condition, values, candidateFormConfig) => {
   ) {
     return true;
   }
+  if (condition.field === 'permanent_same_as_current') {
+    const sameAsCurrent = addressSameAsCurrent(candidate, values);
+    if (isSameAddressSelection(condition.equals)) {
+      return sameAsCurrent;
+    }
+    if (isDifferentAddressSelection(condition.equals)) {
+      return !sameAsCurrent;
+    }
+  }
   return values?.[condition.field] === condition.equals;
 };
 
-const isAddressItemEnabled = (key, addressConfig) => {
+const isAddressItemEnabled = (key, addressConfig, sameAsCurrent = false) => {
+  if (
+    sameAsCurrent &&
+    key !== 'permanent_same_as_current' &&
+    (key.startsWith('permanent_') || key === 'PERMANENT_ADDRESS_PROOF')
+  ) {
+    return false;
+  }
   if (
     key === 'residence_type' ||
     key === 'CURRENT_ADDRESS_PROOF' ||
@@ -535,6 +586,11 @@ const conditionMatches = (condition, record, formResponse) => {
 const pendingFor = (candidate) => {
   const activeCase = candidate.bgvCases[0];
   const candidateFormConfig = getCandidateFormConfig(candidate);
+  const isFresher =
+    candidateFormConfig.fresherOptionEnabled &&
+    (Array.isArray(candidate.employmentHistory) ? candidate.employmentHistory : []).some(
+      (record) => record?.isCurrent === true && record.isFresher === true,
+    );
   const existingDocuments = [
     ...(candidate.documents || []),
     ...(activeCase?.checks || []).flatMap((check) => check.documents || []),
@@ -735,15 +791,33 @@ const pendingFor = (candidate) => {
       .map((document) => document.type);
     const addressDetails =
       candidate.addressDetails && typeof candidate.addressDetails === 'object'
-        ? candidate.addressDetails
+        ? { ...candidate.addressDetails }
         : {};
+    if (
+      !addressValueIsPresent(addressDetails.current_address_line, 'text') &&
+      candidate.currentAddress
+    ) {
+      addressDetails.current_address_line = candidate.currentAddress;
+    }
+    if (
+      !addressValueIsPresent(addressDetails.permanent_address_line, 'text') &&
+      candidate.permanentAddress
+    ) {
+      addressDetails.permanent_address_line = candidate.permanentAddress;
+    }
+    const sameAsCurrent = addressSameAsCurrent(candidate, addressDetails);
     for (const section of addressDefinitionSections(candidateFormConfig)) {
       for (const field of section.fields || []) {
         if (
           field.enabled === false ||
-          !isAddressItemEnabled(field.key, addressConfig) ||
+          !isAddressItemEnabled(field.key, addressConfig, sameAsCurrent) ||
           !field.required ||
-          !addressConditionMatches(field.visibleWhen, addressDetails, candidateFormConfig) ||
+          !addressConditionMatches(
+            field.visibleWhen,
+            addressDetails,
+            candidateFormConfig,
+            candidate,
+          ) ||
           addressValueIsPresent(addressDetails[field.key], field.type)
         )
           continue;
@@ -759,9 +833,14 @@ const pendingFor = (candidate) => {
       for (const document of section.documents || []) {
         if (
           document.enabled === false ||
-          !isAddressItemEnabled(document.code, addressConfig) ||
+          !isAddressItemEnabled(document.code, addressConfig, sameAsCurrent) ||
           !document.required ||
-          !addressConditionMatches(document.visibleWhen, addressDetails, candidateFormConfig)
+          !addressConditionMatches(
+            document.visibleWhen,
+            addressDetails,
+            candidateFormConfig,
+            candidate,
+          )
         )
           continue;
         const documentNumber = addressFormDocumentNumber(document.code);
@@ -783,6 +862,7 @@ const pendingFor = (candidate) => {
       }
     }
     for (const location of addressConfig.verificationLocations || []) {
+      if (location === 'permanent' && sameAsCurrent) continue;
       const documentNumber = `${ADDRESS_VERIFICATION_DOCUMENT_PREFIX}${location}`;
       if (
         !existingDocuments.some(
@@ -828,8 +908,9 @@ const pendingFor = (candidate) => {
   }
 
   if (
-    candidateFormConfig.sections.reference.enabled ||
-    getClientFormSections(candidateFormConfig, 'REFERENCE').length > 0
+    !isFresher &&
+    (candidateFormConfig.sections.reference.enabled ||
+      getClientFormSections(candidateFormConfig, 'REFERENCE').length > 0)
   ) {
     const referenceSections = getClientFormSections(candidateFormConfig, 'REFERENCE');
     if (referenceSections.length > 0) {
@@ -901,11 +982,6 @@ const pendingFor = (candidate) => {
     const storedEmploymentHistory = Array.isArray(candidate.employmentHistory)
       ? candidate.employmentHistory
       : [];
-    const isFresher =
-      candidateFormConfig.fresherOptionEnabled &&
-      storedEmploymentHistory.some(
-        (record) => record?.isCurrent === true && record.isFresher === true,
-      );
     if (dynamicEmploymentSections.length > 0) {
       const currentStatusFields = dynamicEmploymentSections
         .flatMap((section) => section.fields || [])
@@ -1775,6 +1851,7 @@ const toDto = (invitation) => {
     documents: (candidate.documents || []).map((document) => ({
       id: document.id,
       documentType: document.documentType,
+      documentCategory: document.documentCategory,
       documentNumber: document.documentNumber,
       caseId: document.caseId,
       documentRequirementCode: document.documentRequirementCode,
@@ -2929,8 +3006,10 @@ const updateProfileData = async (
     if (!data.maritalStatus) data.maritalStatus = null;
   }
   if (data.spouseName !== undefined) {
-    if (typeof data.spouseName !== 'string') throw new BadRequestError('Spouse name must be text.');
-    data.spouseName = data.spouseName.trim() || null;
+    if (data.spouseName !== null && typeof data.spouseName !== 'string') {
+      throw new BadRequestError('Spouse name must be text.');
+    }
+    data.spouseName = typeof data.spouseName === 'string' ? data.spouseName.trim() || null : null;
     if (data.spouseName?.length > 255)
       throw new BadRequestError('Spouse name cannot exceed 255 characters.');
   }
@@ -2952,8 +3031,11 @@ const updateProfileData = async (
     }
   }
   if (data.candidateNotes !== undefined) {
-    if (typeof data.candidateNotes !== 'string') throw new BadRequestError('Notes must be text.');
-    data.candidateNotes = data.candidateNotes.trim() || null;
+    if (data.candidateNotes !== null && typeof data.candidateNotes !== 'string') {
+      throw new BadRequestError('Notes must be text.');
+    }
+    data.candidateNotes =
+      typeof data.candidateNotes === 'string' ? data.candidateNotes.trim() || null : null;
     if (data.candidateNotes?.length > 2000)
       throw new BadRequestError('Notes cannot exceed 2,000 characters.');
   }
@@ -4183,10 +4265,25 @@ const persistCandidateDocument = async ({
       .basename(file.originalname)
       .replace(/[\u0000-\u001f\u007f]/g, '')
       .slice(0, 255) || 'document';
+  const requirementCategory =
+    documentRequirementCode?.split(':', 1)[0].replace(/^CLIENT_/, '') ?? '';
+  const storedDocumentCategory =
+    documentCategory ??
+    (['EMPLOYMENT', 'ADDRESS', 'EDUCATION'].includes(requirementCategory)
+      ? requirementCategory
+      : documentNumber?.startsWith(ADDRESS_VERIFICATION_DOCUMENT_PREFIX) ||
+          documentNumber?.startsWith(ADDRESS_FORM_DOCUMENT_PREFIX)
+        ? 'ADDRESS'
+        : documentNumber?.startsWith('education-')
+          ? 'EDUCATION'
+          : documentNumber?.startsWith('employment-')
+            ? 'EMPLOYMENT'
+            : null);
   return prisma.candidateDocument.create({
     data: {
       candidateId: invitation.candidateId,
       documentType,
+      documentCategory: storedDocumentCategory,
       ...(dynamicUpload
         ? {
             caseId: dynamicUpload.caseId,

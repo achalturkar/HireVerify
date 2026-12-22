@@ -9,12 +9,15 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Clock3,
   Eye,
   FileDown,
   FilePlus2,
   ListChecks,
   Lock,
+  Mail,
   MessageSquare,
+  Phone,
   Save,
   Trash2,
   Unlock,
@@ -433,20 +436,24 @@ export default function BGVCaseWorkspacePage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full max-w-none space-y-2">
       <button
         onClick={() => router.push('/company/bgv-cases')}
         className="inline-flex items-center gap-1.5 text-[13px] text-[var(--muted)]"
       >
         <ArrowLeft size={14} /> Back to cases
       </button>
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#3FDCC0]">{caseData.caseNumber}</p>
-          <h1 className="text-[20px] font-semibold">
+      <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-2xl border border-[var(--primary)]/20 bg-[var(--primary)]/[0.025] p-4 sm:p-5">
+        <div className="min-w-0">
+          <p className="inline-flex rounded-full border border-[#3FDCC0]/30 bg-[#3FDCC0]/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#147A68] dark:text-[#3FDCC0]">
+            {caseData.caseNumber}
+          </p>
+          <h1 className="mt-1.5 text-[20px] font-semibold">
             {caseData.candidate ? (
               <Link
                 href={`/company/candidate/${caseData.candidateId}`}
+                target="_blank"
+                rel="noopener noreferrer"
                 title="Open candidate profile"
                 className="inline-flex items-center gap-1 hover:text-[var(--primary)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
               >
@@ -457,17 +464,47 @@ export default function BGVCaseWorkspacePage() {
               'Candidate'
             )}
           </h1>
-          <p className="text-[12.5px] text-[var(--muted)]">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[var(--muted)]">
+            {caseData.candidate?.email ? (
+              <a
+                href={`mailto:${caseData.candidate.email}`}
+                className="inline-flex min-w-0 items-center gap-1.5 hover:text-[var(--primary)]"
+              >
+                <Mail size={13} aria-hidden="true" />
+                <span className="break-all">{caseData.candidate.email}</span>
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <Mail size={13} aria-hidden="true" />
+                Email not provided
+              </span>
+            )}
+            {caseData.candidate?.phone ? (
+              <a
+                href={`tel:${caseData.candidate.phone}`}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap hover:text-[var(--primary)]"
+              >
+                <Phone size={13} aria-hidden="true" />
+                {caseData.candidate.phone}
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <Phone size={13} aria-hidden="true" />
+                Phone not provided
+              </span>
+            )}
+          </div>
+          <p className="mt-1.5 text-[12px] text-[var(--muted)]">
             {caseData.client?.name}
             {caseData.subclient?.name ? ` · Subclient: ${caseData.subclient.name}` : ''}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <button
             onClick={() => (editingChecks ? cancelChecksEditor() : openChecksEditor())}
             disabled={caseData.status === 'COMPLETED'}
             title={caseData.status === 'COMPLETED' ? 'Change status before editing checks' : 'Edit required checks'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ListChecks size={14} />
             {editingChecks ? 'Close checks' : 'Edit checks'}
@@ -480,7 +517,7 @@ export default function BGVCaseWorkspacePage() {
                 ? 'Add this case to reports'
                 : 'Only completed cases can be added to reports'
             }
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#3FDCC0]/50 bg-[#3FDCC0]/10 px-3.5 py-2.5 text-[12.5px] font-semibold text-[#147A68] transition-colors hover:bg-[#3FDCC0]/20 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#3FDCC0]/50 bg-[#3FDCC0]/10 px-3 py-2 text-[12px] font-semibold text-[#147A68] transition-colors hover:bg-[#3FDCC0]/20 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <FilePlus2 size={14} />
             Add to report
@@ -489,7 +526,7 @@ export default function BGVCaseWorkspacePage() {
             onClick={viewReport}
             disabled={reporting}
             title="View report"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-[12.5px] font-semibold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-[12px] font-semibold disabled:opacity-50"
           >
             <Eye size={14} />
             View report
@@ -498,7 +535,7 @@ export default function BGVCaseWorkspacePage() {
             onClick={downloadReport}
             disabled={reporting}
             title="Download report"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-2 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
           >
             <FileDown size={14} />
             {reporting ? 'Generating...' : 'Generate report'}
@@ -516,23 +553,33 @@ export default function BGVCaseWorkspacePage() {
           )}
         </div>
       </header>
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">TAT (business days)</p>
-          <p className="mt-1 text-sm font-semibold tabular-nums">
-            {formatBGVTat(
-              caseData.initiatedAt ?? caseData.createdAt,
-              caseData.completedAt ?? (caseData.status === 'CANCELLED' ? caseData.updatedAt : null),
-            )}
-          </p>
+      <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-2xl border border-[var(--primary)]/20 bg-[var(--primary)]/[0.035] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+            <Clock3 size={16} aria-hidden="true" />
+          </span>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Turnaround time</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums text-[var(--foreground)]">
+              {formatBGVTat(
+                caseData.initiatedAt ?? caseData.createdAt,
+                caseData.completedAt ?? (caseData.status === 'CANCELLED' ? caseData.updatedAt : null),
+              )}
+            </p>
+          </div>
         </div>
-        <VerificationCheckIcons
-          checks={checks.map((check) => ({
-            type: check.type,
-            label: check.checkType?.label,
-            status: check.status,
-          }))}
-        />
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+            Verification checks
+          </span>
+          <VerificationCheckIcons
+            checks={checks.map((check) => ({
+              type: check.type,
+              label: check.checkType?.label,
+              status: check.status,
+            }))}
+          />
+        </div>
       </section>
       {editingChecks && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -593,8 +640,8 @@ export default function BGVCaseWorkspacePage() {
           </div>
         </section>
       )}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <div>
+      <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-[var(--primary)]/20 bg-[var(--primary)]/[0.025] px-4 py-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">Case status</p>
             <span
@@ -612,13 +659,13 @@ export default function BGVCaseWorkspacePage() {
                 : 'Update the case workflow status.'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Change case status"
             value={statusDraft}
             disabled={caseData.status === 'CANCELLED'}
             onChange={(event) => setStatusDraft(event.target.value as BGVCaseStatus)}
-            className={`rounded-lg border px-3 py-2 text-[12.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${bgvCaseStatusClass(statusDraft)}`}
+            className={`min-w-[170px] rounded-lg border px-3 py-2 text-[12.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${bgvCaseStatusClass(statusDraft)}`}
           >
             {[
               'DRAFT',
@@ -639,7 +686,7 @@ export default function BGVCaseWorkspacePage() {
             type="button"
             onClick={() => void saveStatus()}
             disabled={savingStatus || statusDraft === caseData.status || caseData.status === 'CANCELLED'}
-            className="rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+            className="whitespace-nowrap rounded-lg bg-[var(--primary)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
           >
             {savingStatus ? 'Updating...' : 'Update status'}
           </button>
@@ -809,7 +856,7 @@ function CaseProgressPanel({
 }) {
   const [expanded, setExpanded] = useState(true);
   return (
-    <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-5">
+    <section className="rounded-xl border border-[var(--primary)]/20 bg-[var(--primary)]/[0.025] px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--primary)]">Next action</p>
@@ -837,12 +884,12 @@ function CaseProgressPanel({
       </div>
       {expanded && (
         <div id="case-progress-details">
-          <ol aria-label="Case progress" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <ol aria-label="Case progress" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {workflow.stages.map((stage, index) => (
               <li
                 key={stage.label}
                 aria-current={stage.active ? 'step' : undefined}
-                className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-2 ${stage.active ? 'bg-[var(--primary)]/[0.07]' : ''}`}
+                className={`flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 ${stage.active ? 'bg-[var(--primary)]/[0.07]' : ''}`}
               >
                 <span
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold ${stage.complete ? 'border-emerald-600 bg-emerald-600 text-white' : stage.active ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted)]'}`}
@@ -857,7 +904,7 @@ function CaseProgressPanel({
               </li>
             ))}
           </ol>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-t border-[var(--border)] pt-2">
             {workflow.latestEvent ? (
               <p className="text-[10.5px] text-[var(--muted)]">
                 Latest update: {workflow.latestEvent.message || workflow.latestEvent.eventType} ·{' '}

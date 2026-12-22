@@ -9,10 +9,12 @@ const {
   getCandidateProgress,
   getPortal,
   addDocument,
+  addDocumentByCompany,
   deletePortalDocument,
   markCandidateInvitedIfPending,
   saveDynamicResponsesByCompany,
   updateProfile,
+  updateProfileByCompany,
 } = require('./candidate-portal.service');
 const { prisma } = require('../../common/prisma');
 
@@ -355,6 +357,43 @@ test('allows company-side form editing to save validated dynamic police response
   }
 });
 
+test('allows company-side personal and family edits with empty optional fields', async () => {
+  const originalFindFirst = prisma.candidate.findFirst;
+  const originalCandidateUpdate = prisma.candidate.update;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.companyId = 'company-id';
+  candidate.isDeleted = false;
+  candidate.client.candidateFormConfig.sections.family = { enabled: true };
+  let savedData;
+  prisma.candidate.findFirst = async () => candidate;
+  prisma.candidate.update = async ({ data }) => {
+    savedData = data;
+    return Object.assign(candidate, data);
+  };
+
+  try {
+    await updateProfileByCompany({
+      candidateId: candidate.id,
+      companyId: candidate.companyId,
+      payload: {
+        candidateNotes: null,
+        fatherName: 'Updated father name',
+        maritalStatus: 'MARRIED',
+        spouseName: null,
+      },
+    });
+
+    assert.equal(savedData.candidateNotes, null);
+    assert.equal(savedData.fatherName, 'Updated father name');
+    assert.equal(savedData.maritalStatus, 'MARRIED');
+    assert.equal(savedData.spouseName, null);
+  } finally {
+    prisma.candidate.findFirst = originalFindFirst;
+    prisma.candidate.update = originalCandidateUpdate;
+  }
+});
+
 test('requires structured address fields and location-specific proofs for legacy portal cases', () => {
   const pending = getCandidateProgress(candidateWithAddress()).pending;
   const pendingKeys = pending.map((item) => item.key);
@@ -383,6 +422,38 @@ test('same-as-current skips permanent address fields and proof requirements', ()
 
   assert.ok(!pendingKeys.includes('address-detail-permanent_city'));
   assert.ok(!pendingKeys.includes('address-form-document-PERMANENT_ADDRESS_PROOF'));
+});
+
+test('same-as-current excludes permanent address pending items but keeps other requirements', () => {
+  const candidate = candidateWithAddress(
+    {
+      permanent_same_as_current: true,
+    },
+    [
+      {
+        documentType: 'ADDRESS_PROOF',
+        documentNumber: 'ADDRESS_VERIFICATION:current',
+      },
+    ],
+  );
+  candidate.currentAddress = '1 Main Street';
+  candidate.permanentAddress = '1 Main Street';
+  candidate.client.candidateFormConfig.address.verificationLocations = ['current', 'permanent'];
+  candidate.client.candidateFormConfig.sections.identity = { enabled: true };
+  candidate.client.candidateFormConfig.aadhaarNumber = {
+    enabled: true,
+    required: true,
+    documentRequired: false,
+  };
+
+  const pendingKeys = getCandidateProgress(candidate).pending.map((item) => item.key);
+
+  assert.ok(!pendingKeys.includes('address-detail-permanent_city'));
+  assert.ok(!pendingKeys.includes('address-detail-current_address_line'));
+  assert.ok(!pendingKeys.includes('address-form-document-PERMANENT_ADDRESS_PROOF'));
+  assert.ok(!pendingKeys.includes('address-verification-permanent'));
+  assert.ok(pendingKeys.includes('address-detail-current_city'));
+  assert.ok(pendingKeys.includes('field-aadhaarNumber'));
 });
 
 test('counts uploaded identity documents even when their recorded ID number differs', () => {
@@ -506,6 +577,51 @@ test('requires client-configured reference fields and uploads before consent', (
       'client-reference-document:CLIENT_REFERENCE:professional_reference:REFERENCE_ID',
     ),
   );
+});
+
+test('fresher candidates are exempt from client-configured reference fields and uploads', () => {
+  const candidate = candidateWithAddress();
+  candidate.client.candidateFormConfig.fresherOptionEnabled = true;
+  candidate.client.candidateFormConfig.sections.reference = { enabled: false };
+  candidate.client.candidateFormConfig.dynamicForms.REFERENCE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'professional_reference',
+          label: 'Professional reference',
+          repeatable: true,
+          minItems: 1,
+          fields: [
+            {
+              key: 'reference_name',
+              label: 'Reference name',
+              type: 'text',
+              required: true,
+              enabled: true,
+            },
+          ],
+          documents: [
+            {
+              code: 'REFERENCE_ID',
+              label: 'Reference ID',
+              required: true,
+              enabled: true,
+              acceptedTypes: ['PDF'],
+              maxFileSizeMb: 10,
+            },
+          ],
+        },
+      ],
+    },
+  };
+  candidate.employmentHistory = [
+    { id: 'employment-current', isCurrent: true, isFresher: true },
+  ];
+
+  const pending = getCandidateProgress(candidate).pending;
+
+  assert.ok(!pending.some((item) => item.category === 'REFERENCE'));
 });
 
 test('saves client-configured reference fields when the legacy reference section is disabled', async () => {
@@ -639,6 +755,45 @@ test('accepts client reference document uploads when an active case has a snapsh
     );
   } finally {
     prisma.candidatePortalInvitation.findUnique = originalFindUnique;
+    prisma.candidateDocument.create = originalDocumentCreate;
+    await fs.rm(filePath, { force: true });
+  }
+});
+
+test('persists the selected address category for company-uploaded documents', async () => {
+  const originalCandidateFindFirst = prisma.candidate.findFirst;
+  const originalDocumentCreate = prisma.candidateDocument.create;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.companyId = 'company-id';
+  candidate.isDeleted = false;
+  const filePath = path.join(os.tmpdir(), `candidate-address-${process.pid}.pdf`);
+  let createdDocument;
+  await fs.writeFile(filePath, '%PDF-1.4\n%%EOF');
+  prisma.candidate.findFirst = async () => candidate;
+  prisma.candidateDocument.create = async ({ data }) => {
+    createdDocument = data;
+    return { id: 'address-document', ...data };
+  };
+
+  try {
+    await addDocumentByCompany({
+      candidateId: candidate.id,
+      companyId: candidate.companyId,
+      file: {
+        path: filePath,
+        originalname: 'address-proof.pdf',
+        filename: 'address-proof.pdf',
+        mimetype: 'application/pdf',
+        size: 15,
+      },
+      documentType: 'ADDRESS_PROOF',
+      documentCategory: 'ADDRESS',
+    });
+
+    assert.equal(createdDocument.documentCategory, 'ADDRESS');
+  } finally {
+    prisma.candidate.findFirst = originalCandidateFindFirst;
     prisma.candidateDocument.create = originalDocumentCreate;
     await fs.rm(filePath, { force: true });
   }

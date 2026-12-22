@@ -1,4 +1,9 @@
 import { candidateDocumentTypeLabel } from './candidate-portal-forms';
+import {
+  CANDIDATE_ADDRESS_DOCUMENT_TYPES,
+  CANDIDATE_EDUCATION_DOCUMENT_TYPES,
+  CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
+} from '../types/client';
 import type { CandidateCustomForm, CandidateFormConfig } from '../types/client';
 import type { CandidateDynamicFormSubmission } from '../types/candidate';
 
@@ -6,11 +11,13 @@ type DocumentRecord = {
   documentType: string;
   documentNumber?: string | null;
   documentRequirementCode?: string | null;
+  documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION' | null;
 };
 
 type CandidateDocumentFormConfig = {
   customForms?: CandidateCustomForm[];
   dynamicForms?: CandidateFormConfig['dynamicForms'];
+  address?: { documents?: { type: string; enabled: boolean }[] };
 };
 
 type CandidateDocumentContext = {
@@ -23,6 +30,33 @@ type CandidateDocumentContext = {
   candidateDynamicForm?: CandidateDynamicFormSubmission | null;
 };
 
+export type CandidateDocumentCategory =
+  | 'identity'
+  | 'education'
+  | 'employment'
+  | 'address'
+  | 'other';
+
+const IDENTITY_DOCUMENT_TYPES = new Set([
+  'AADHAAR',
+  'PAN',
+  'UAN',
+  'PASSPORT',
+  'DRIVING_LICENSE',
+  'VOTER_ID',
+]);
+const EDUCATION_DOCUMENT_TYPES = new Set<string>(
+  CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => type),
+);
+const EMPLOYMENT_DOCUMENT_TYPES = new Set<string>(
+  CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.filter(({ type }) => type !== 'OTHER').map(
+    ({ type }) => type,
+  ),
+);
+const ADDRESS_DOCUMENT_TYPES = new Set<string>(
+  CANDIDATE_ADDRESS_DOCUMENT_TYPES.map(({ type }) => type),
+);
+
 function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
     ? value.filter(
@@ -30,6 +64,67 @@ function records(value: unknown): Record<string, unknown>[] {
           Boolean(item) && typeof item === 'object' && !Array.isArray(item),
       )
     : [];
+}
+
+export function candidateDocumentCategory(
+  document: DocumentRecord,
+  candidate?: CandidateDocumentContext,
+): CandidateDocumentCategory {
+  const explicitCategory = document.documentCategory?.toLowerCase();
+  if (
+    explicitCategory === 'education' ||
+    explicitCategory === 'employment' ||
+    explicitCategory === 'address'
+  ) {
+    return explicitCategory;
+  }
+
+  const requirementCategory = document.documentRequirementCode?.split(':', 1)[0] ?? '';
+  const normalizedRequirementCategory = requirementCategory.replace(/^CLIENT_/, '');
+  if (normalizedRequirementCategory === 'EDUCATION') return 'education';
+  if (normalizedRequirementCategory === 'EMPLOYMENT') return 'employment';
+  if (normalizedRequirementCategory === 'ADDRESS') return 'address';
+
+  if (
+    document.documentNumber?.startsWith('ADDRESS_VERIFICATION:') ||
+    document.documentNumber?.startsWith('CANDIDATE_ADDRESS_FORM:')
+  ) {
+    return 'address';
+  }
+
+  if (
+    document.documentNumber?.startsWith('education-') ||
+    records(candidate?.educationHistory).some((record) => record.id === document.documentNumber)
+  ) {
+    return 'education';
+  }
+
+  const addressDocuments =
+    candidate?.subclient?.candidateFormConfig?.address?.documents ??
+    candidate?.client?.candidateFormConfig?.address?.documents ??
+    [];
+  if (
+    !document.documentNumber &&
+    ADDRESS_DOCUMENT_TYPES.has(document.documentType) &&
+    addressDocuments.some(
+      (item) => item.enabled && item.type === document.documentType,
+    )
+  ) {
+    return 'address';
+  }
+
+  if (IDENTITY_DOCUMENT_TYPES.has(document.documentType)) return 'identity';
+  if (EDUCATION_DOCUMENT_TYPES.has(document.documentType)) return 'education';
+  if (EMPLOYMENT_DOCUMENT_TYPES.has(document.documentType)) return 'employment';
+  if (ADDRESS_DOCUMENT_TYPES.has(document.documentType)) return 'address';
+  if (
+    document.documentType === 'OTHER' &&
+    (document.documentNumber === 'employment-current' ||
+      document.documentNumber?.startsWith('employment-'))
+  ) {
+    return 'employment';
+  }
+  return 'other';
 }
 
 function configuredForms(candidate: CandidateDocumentContext): CandidateCustomForm[] {
@@ -188,4 +283,8 @@ export function candidateDocumentReviewClass(status: string): string {
 
 export function isDocumentRejected(status: string): boolean {
   return /(REJECT|FAIL|INVALID)/.test(status.toUpperCase());
+}
+
+export function isDocumentVerified(status: string): boolean {
+  return status.toUpperCase() === 'VERIFIED';
 }

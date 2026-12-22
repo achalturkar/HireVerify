@@ -676,14 +676,14 @@ export default function CandidatesPage() {
           )}
         </div>
       )}
-      <section aria-label="Candidate summary" className="space-y-3">
+      <section aria-label="Candidate summary" className="space-y-2">
         <div>
-          <h2 className="text-[15px] font-semibold text-[var(--foreground)]">Candidate overview</h2>
-          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">Candidate overview</h2>
+          <p className="mt-0.5 text-[10px] text-[var(--muted)]">
             Select a card to filter candidates. Counts follow the search, client, and date filters.
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
           {candidateSummaryCards.map((card) => {
             const selected = status === card.status;
             const Icon = card.icon;
@@ -696,39 +696,49 @@ export default function CandidatesPage() {
                   setStatus(card.status);
                 }}
                 aria-pressed={selected}
-                className={`group relative isolate overflow-hidden rounded-xl border bg-[var(--surface)] p-3 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2 ${selected ? 'ring-2 ring-[var(--primary)]/40 ring-offset-1' : 'hover:border-[var(--primary)]/40'}`}
+                className={`group relative isolate overflow-hidden rounded-lg border bg-[var(--surface)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2 ${selected ? 'ring-1 ring-[var(--primary)]/40' : 'hover:border-[var(--primary)]/40'}`}
                 style={{
                   borderColor: selected ? card.accent : undefined,
-                  boxShadow: selected ? `0 4px 14px ${card.accent}20` : undefined,
+                  backgroundColor: selected
+                    ? `color-mix(in srgb, ${card.accent} 6%, var(--surface))`
+                    : undefined,
+                  boxShadow: selected
+                    ? `0 2px 8px color-mix(in srgb, ${card.accent} 20%, transparent)`
+                    : undefined,
                 }}
               >
                 <span
                   className="absolute inset-x-0 top-0 h-0.5"
                   style={{ background: card.accent }}
+                  aria-hidden="true"
                 />
-                <span className="flex items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                      style={{ background: `${card.accent}18`, color: card.accent }}
-                    >
-                      <Icon size={16} />
-                    </span>
-                    <span className="truncate text-[11px] font-semibold text-[var(--muted)]">
-                      {card.label}
-                    </span>
+                <span className="flex min-h-7 items-center gap-2">
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+                    style={{
+                      backgroundColor: `color-mix(in srgb, ${card.accent} 12%, transparent)`,
+                      color: card.accent,
+                    }}
+                  >
+                    <Icon size={14} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 text-[11px] font-semibold leading-tight text-[var(--muted)]">
+                    {card.label}
+                  </span>
+                  <span className="shrink-0 text-lg font-bold leading-none tabular-nums text-[var(--foreground)]">
+                    {summaryLoading ? (
+                      <span className="inline-block h-4 w-6 animate-pulse rounded bg-[var(--surface-muted)] align-middle" />
+                    ) : (
+                      (summaryCounts[card.status] ?? '—')
+                    )}
                   </span>
                   {selected && (
-                    <span className="text-[10px] font-semibold" style={{ color: card.accent }}>
-                      Active
-                    </span>
-                  )}
-                </span>
-                <span className="mt-2 block text-[24px] font-bold leading-none tabular-nums text-[var(--foreground)]">
-                  {summaryLoading ? (
-                    <span className="inline-block h-6 w-10 animate-pulse rounded-md bg-[var(--surface-muted)] align-middle" />
-                  ) : (
-                    (summaryCounts[card.status] ?? '—')
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: card.accent }}
+                      title="Selected filter"
+                      aria-hidden="true"
+                    />
                   )}
                 </span>
               </button>
@@ -745,10 +755,10 @@ export default function CandidatesPage() {
         aria-label="Candidate filters"
         className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4"
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
-          <label className="relative min-w-0 text-[11px] font-medium text-[var(--muted)] sm:col-span-2 xl:col-span-2">
+        <div className="flex flex-wrap items-end gap-2 2xl:flex-nowrap">
+          <label className="relative w-full min-w-0 text-[10px] font-medium text-[var(--muted)] 2xl:w-1/4 2xl:flex-none">
             Search
-            <Search size={15} className="absolute left-3 top-[34px] text-[var(--muted)]" />
+            <Search size={14} className="absolute left-3 top-[31px] text-[var(--muted)]" />
             <input
               value={search}
               onChange={(event) => {
@@ -756,10 +766,10 @@ export default function CandidatesPage() {
                 setSearch(event.target.value);
               }}
               placeholder="Name, reference, email or mobile"
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-9 pr-3 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 pl-9 pr-3 text-xs text-[var(--foreground)]"
             />
           </label>
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+          <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
             Status
             <select
               value={status}
@@ -767,7 +777,7 @@ export default function CandidatesPage() {
                 setPage(1);
                 setStatus(event.target.value as CandidateStatus | '');
               }}
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
               aria-label="Filter by candidate status"
             >
               <option value="">All statuses</option>
@@ -778,7 +788,7 @@ export default function CandidatesPage() {
               ))}
             </select>
           </label>
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+          <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
             Client
             <select
               value={clientId}
@@ -789,7 +799,7 @@ export default function CandidatesPage() {
                 setSubclients([]);
                 setSubclientsError(null);
               }}
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
               aria-label="Filter candidates by client"
             >
               <option value="">All clients</option>
@@ -803,7 +813,7 @@ export default function CandidatesPage() {
             </select>
           </label>
           {clientId && (
-            <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+            <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
               Subclient
               <select
                 value={subclientId}
@@ -811,7 +821,7 @@ export default function CandidatesPage() {
                   setPage(1);
                   setSubclientId(event.target.value);
                 }}
-                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+                className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
                 aria-label="Filter candidates by subclient"
               >
                 <option value="">All subclients</option>
@@ -824,7 +834,7 @@ export default function CandidatesPage() {
               </select>
             </label>
           )}
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+          <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
             Added from
             <input
               type="date"
@@ -835,10 +845,10 @@ export default function CandidatesPage() {
                 if (dateTo && value > dateTo) setDateTo('');
                 setPage(1);
               }}
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
             />
           </label>
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+          <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
             Added to
             <input
               type="date"
@@ -848,10 +858,10 @@ export default function CandidatesPage() {
                 setDateTo(event.target.value);
                 setPage(1);
               }}
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
             />
           </label>
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+          <label className="min-w-[120px] flex-1 text-[10px] font-medium text-[var(--muted)]">
             Added order
             <select
               value={sortOrder}
@@ -859,7 +869,7 @@ export default function CandidatesPage() {
                 setPage(1);
                 setSortOrder(event.target.value as 'asc' | 'desc');
               }}
-              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
               aria-label="Sort candidates by added date"
             >
               <option value="desc">Newest first</option>
@@ -959,7 +969,7 @@ export default function CandidatesPage() {
                     }}
                     className="cursor-pointer transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--primary)]"
                   >
-                    <td className="px-5 py-4 font-mono text-[12px] text-[var(--muted)]">
+                    <td className="px-5 py-4 font-mono text-[12px] text-[var(--primary)]">
                       {candidate.candidateCode}
                     </td>
                     <td className="px-5 py-4">
@@ -973,6 +983,11 @@ export default function CandidatesPage() {
                         {formatCandidateName(candidate)}
                       </Link>
                       <p className="text-[11px] text-[var(--muted)]">{candidate.email}</p>
+                      {candidate.phone && (
+                        <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                          {candidate.phone}
+                        </p>
+                      )}
                       {(candidate.openInsufficiencyCount ?? 0) > 0 && (
                         <span
                           title={`${candidate.openInsufficiencyCount} open insufficiency request(s)`}

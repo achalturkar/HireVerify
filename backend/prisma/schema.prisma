@@ -852,6 +852,8 @@ model CandidateDocument {
 
   documentType DocumentType
 
+  documentCategory String? @map("document_category") @db.VarChar(20)
+
   fileName String @map("file_name") @db.VarChar(255)
 
   fileUrl String @map("file_url") @db.VarChar(1000)

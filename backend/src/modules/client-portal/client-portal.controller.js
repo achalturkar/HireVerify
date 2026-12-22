@@ -1010,6 +1010,9 @@ const getCandidate = asyncHandler(async (req, res) => {
       currentAddress: true,
       permanentAddress: true,
       addressVerificationLocations: true,
+      addressDetails: true,
+      referenceChecks: true,
+      policeVerificationHistory: true,
       createdAt: true,
       updatedAt: true,
       documents: {
@@ -1017,6 +1020,7 @@ const getCandidate = asyncHandler(async (req, res) => {
           id: true,
           documentType: true,
           documentNumber: true,
+          documentRequirementCode: true,
           fileName: true,
           fileUrl: true,
           verificationStatus: true,
@@ -1035,7 +1039,11 @@ const getCandidate = asyncHandler(async (req, res) => {
       },
       bgvCases: {
         orderBy: { createdAt: 'desc' },
-        include: { checks: { include: { documents: true } }, consents: true },
+        include: {
+          checks: { include: { documents: true } },
+          consents: true,
+          formSubmission: true,
+        },
       },
       portalInvitation: {
         select: {
@@ -1064,22 +1072,44 @@ const getCandidate = asyncHandler(async (req, res) => {
     status: candidatePortalService.getCandidateIntakeStatus(candidate),
   };
   delete candidateData.consents;
-  const bgvCases = candidate.bgvCases.map(({ checks, consents, ...item }) => item);
+  const activeFormCase = candidate.bgvCases[0];
+  const formSnapshot = activeFormCase?.formConfigSnapshot;
+  const candidateDynamicForm =
+    Array.isArray(formSnapshot?.forms) && formSnapshot.forms.length > 0
+      ? {
+          caseId: activeFormCase.id,
+          forms: formSnapshot.forms.map(({ checkType, templateName, formKey, definition }) => ({
+            checkType,
+            templateName,
+            formKey,
+            definition,
+          })),
+          responses: activeFormCase.formSubmission?.responses || {},
+        }
+      : null;
+  const bgvCases = candidate.bgvCases.map(
+    ({ checks, consents, formConfigSnapshot, formSubmission, ...item }) => item,
+  );
+  const effectiveCandidateFormConfig =
+    candidate.subclient?.candidateFormConfig ?? candidate.client?.candidateFormConfig;
   return success(res, {
     message: 'Client candidate',
     data: {
       ...candidateData,
       bgvCases,
+      candidateDynamicForm,
       intakeProgress,
       client: {
-        candidateFormConfig: normalizeConfig(candidate.client?.candidateFormConfig),
+        candidateFormConfig: normalizeConfig(effectiveCandidateFormConfig),
       },
       subclient: candidate.subclient
         ? {
             id: candidate.subclient.id,
             name: candidate.subclient.name,
             clientCode: candidate.subclient.clientCode,
-            candidateFormConfig: normalizeConfig(candidate.subclient.candidateFormConfig),
+            candidateFormConfig: candidate.subclient.candidateFormConfig
+              ? normalizeConfig(candidate.subclient.candidateFormConfig)
+              : undefined,
           }
         : null,
     },

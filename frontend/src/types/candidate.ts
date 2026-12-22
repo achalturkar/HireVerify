@@ -183,6 +183,7 @@ export interface Candidate {
   consents?: {
     consentGiven: boolean;
     consentVersion: string | null;
+    consentText?: string | null;
     consentedAt: string | null;
     revokedAt: string | null;
     createdAt: string;

@@ -8,6 +8,7 @@ import {
   candidateDocumentReviewClass,
   candidateDocumentReviewLabel,
 } from '@/src/lib/candidate-document-display';
+import CandidateIntakeProgress from './CandidateIntakeProgress';
 
 type FieldDefinition = { key: string; label: string };
 type SectionDefinition = { title: string; fields: FieldDefinition[] };
@@ -122,7 +123,7 @@ const identityKeys = new Set([
 function isFilled(value: unknown): boolean {
   if (value === null || value === undefined) return false;
   if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === 'object') return false;
+  if (typeof value === 'object') return Object.keys(value).length > 0;
   return String(value).trim() !== '';
 }
 
@@ -130,6 +131,15 @@ function displayValue(value: unknown, key: string, revealIdentity: boolean): str
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) {
     return value.map((item) => String(item).replaceAll('_', ' ')).join(', ');
+  }
+  if (value && typeof value === 'object') {
+    const location = value as Record<string, unknown>;
+    if (typeof location.latitude === 'number' && typeof location.longitude === 'number') {
+      return `Latitude: ${location.latitude}, Longitude: ${location.longitude}${
+        typeof location.accuracy === 'number' ? ` (accuracy: ${location.accuracy} m)` : ''
+      }`;
+    }
+    return JSON.stringify(value);
   }
   const text = String(value);
   if (identityKeys.has(key) && !revealIdentity && text.length > 4) {
@@ -176,6 +186,119 @@ function recordValues(value: unknown): Map<string, unknown> | null {
   return new Map<string, unknown>(Object.entries(value));
 }
 
+type DisplayRecord = { key: string; rows: ReturnType<typeof fieldRows> };
+type DisplaySection = { key: string; title: string; records: DisplayRecord[] };
+
+function configuredFields(section: Map<string, unknown>): FieldDefinition[] {
+  const fields = section.get('fields');
+  if (!Array.isArray(fields)) return [];
+  return fields
+    .map(recordValues)
+    .filter(
+      (field): field is Map<string, unknown> =>
+        field !== null && field.get('enabled') !== false,
+    )
+    .flatMap((field) =>
+      typeof field.get('key') === 'string' && typeof field.get('label') === 'string'
+        ? [{ key: field.get('key') as string, label: field.get('label') as string }]
+        : [],
+    );
+}
+
+function configuredProfileSections(
+  config: unknown,
+  source: unknown,
+  titlePrefix: string,
+  revealIdentity: boolean,
+): DisplaySection[] {
+  const definition = recordValues(recordValues(config)?.get('definition'));
+  const sections = definition?.get('sections');
+  if (!Array.isArray(sections)) return [];
+  const records = Array.isArray(source)
+    ? source
+    : source && typeof source === 'object'
+      ? [source]
+      : [];
+  return sections
+    .map(recordValues)
+    .filter(
+      (section): section is Map<string, unknown> =>
+        section !== null && section.get('enabled') !== false,
+    )
+    .map((section, index) => {
+      const sourceRecords =
+        section.get('repeatable') === true ? records : records.slice(0, 1);
+      return {
+        key: `${titlePrefix}-${String(section.get('id') || index)}`,
+        title: `${titlePrefix} · ${String(section.get('label') || 'Details')}`,
+        records: sourceRecords
+          .map(recordValues)
+          .filter((record): record is Map<string, unknown> => record !== null)
+          .map((record, recordIndex) => ({
+            key: String(record.get('id') || record.get('__recordId') || recordIndex),
+            rows: fieldRows(record, configuredFields(section), revealIdentity),
+          }))
+          .filter((record) => record.rows.length > 0),
+      };
+    })
+    .filter((section) => section.records.length > 0);
+}
+
+function dynamicSubmissionSections(
+  submission: unknown,
+  revealIdentity: boolean,
+): { key: string; title: string; sections: DisplaySection[] }[] {
+  const submissionRecord = recordValues(submission);
+  const responseValues = recordValues(submissionRecord?.get('responses'));
+  const forms = submissionRecord?.get('forms');
+  if (!Array.isArray(forms)) return [];
+  return forms
+    .map(recordValues)
+    .filter((form): form is Map<string, unknown> => form !== null)
+    .map((form, formIndex) => {
+      const formKey = String(form.get('formKey') || formIndex);
+      const responses = recordValues(responseValues?.get(formKey));
+      const definition = recordValues(form.get('definition'));
+      const sections = definition?.get('sections');
+      const populatedSections = Array.isArray(sections)
+        ? sections
+            .map(recordValues)
+            .filter((section): section is Map<string, unknown> => section !== null)
+            .map((section, sectionIndex) => {
+              const sectionId = String(section.get('id') || sectionIndex);
+              const response = responses?.get(sectionId);
+              const records =
+                section.get('repeatable') === true
+                  ? Array.isArray(response)
+                    ? response
+                    : []
+                  : response && typeof response === 'object'
+                    ? [response]
+                    : [];
+              return {
+                key: sectionId,
+                title: String(section.get('label') || 'Form section'),
+                records: records
+                  .map(recordValues)
+                  .filter((record): record is Map<string, unknown> => record !== null)
+                  .map((record, recordIndex) => ({
+                    key: String(record.get('__recordId') || record.get('id') || recordIndex),
+                    rows: fieldRows(record, configuredFields(section), revealIdentity),
+                  }))
+                  .filter((record) => record.rows.length > 0),
+              };
+            })
+            .filter((section) => section.records.length > 0)
+        : [];
+      return {
+        key: formKey,
+        title: String(form.get('templateName') || form.get('checkType') || 'Candidate form'),
+        sections: populatedSections,
+      };
+    })
+    .filter((form) => form.sections.length > 0);
+}
+
 function additionalFields(
   values: Map<string, unknown>,
   knownKeys: Set<string>,
@@ -195,6 +318,15 @@ function additionalFields(
 export default function CandidateSubmittedDetails({ candidate }: { candidate: object }) {
   const [revealIdentity, setRevealIdentity] = useState(false);
   const values = new Map<string, unknown>(Object.entries(candidate));
+  const candidateRecord = recordValues(candidate);
+  const intakeProgress = candidateRecord?.get('intakeProgress');
+  const clientConfig = recordValues(recordValues(candidateRecord?.get('client'))?.get('candidateFormConfig'));
+  const subclientConfig = recordValues(
+    recordValues(candidateRecord?.get('subclient'))?.get('candidateFormConfig'),
+  );
+  const dynamicForms = recordValues(
+    (subclientConfig || clientConfig)?.get('dynamicForms'),
+  );
   const educationRecords = Array.isArray(values.get('educationHistory'))
     ? (values.get('educationHistory') as unknown[])
     : [];
@@ -236,6 +368,11 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
     'educationHistory',
     'employmentHistory',
     'addressVerificationLocations',
+    'addressDetails',
+    'referenceChecks',
+    'policeVerificationHistory',
+    'candidateDynamicForm',
+    'intakeProgress',
   ]);
   const extraCandidateFields = additionalFields(values, knownCandidateKeys, excludedCandidateKeys);
   const populatedEducation = educationRecords
@@ -284,13 +421,46 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
         .map(recordValues)
         .filter((record): record is Map<string, unknown> => record !== null)
     : [];
+  const submittedDynamicForms = dynamicSubmissionSections(
+    values.get('candidateDynamicForm'),
+    revealIdentity,
+  );
+  const configuredSections = [
+    ...configuredProfileSections(
+      dynamicForms?.get('ADDRESS'),
+      values.get('addressDetails'),
+      'Configured address details',
+      revealIdentity,
+    ),
+    ...configuredProfileSections(
+      dynamicForms?.get('REFERENCE'),
+      values.get('referenceChecks'),
+      'Reference details',
+      revealIdentity,
+    ),
+    ...(dynamicForms
+      ? Array.from(dynamicForms.entries())
+          .filter(([type]) => ['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD'].includes(type))
+          .flatMap(([type, formConfig]) =>
+            configuredProfileSections(
+              formConfig,
+              values.get('policeVerificationHistory'),
+              `Police verification · ${type.replaceAll('_', ' ').toLowerCase()}`,
+              revealIdentity,
+            ),
+          )
+      : []),
+  ];
 
   if (
     !populatedSections.length &&
     !populatedEducation.length &&
     !populatedEmployment.length &&
     !extraCandidateFields.length &&
-    !documents.length
+    !submittedDynamicForms.length &&
+    !configuredSections.length &&
+    !documents.length &&
+    !intakeProgress
   ) {
     return (
       <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-[var(--muted)]">
@@ -331,6 +501,7 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
           </dl>
         </section>
       )}
+      <CandidateIntakeProgress progress={intakeProgress} />
       {populatedEducation.length > 0 && (
         <section className="rounded-xl border border-[var(--border)] p-4">
           <h3 className="mb-4 text-sm font-semibold">Education history</h3>
@@ -386,6 +557,48 @@ export default function CandidateSubmittedDetails({ candidate }: { candidate: ob
           </div>
         </section>
       )}
+      {configuredSections.map((section) => (
+        <section key={section.key} className="rounded-xl border border-[var(--border)] p-4">
+          <h3 className="mb-4 text-sm font-semibold">{section.title}</h3>
+          <div className="space-y-4">
+            {section.records.map((record) => (
+              <dl
+                key={record.key}
+                className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {record.rows}
+              </dl>
+            ))}
+          </div>
+        </section>
+      ))}
+      {submittedDynamicForms.map((form) => (
+        <section key={form.key} className="rounded-xl border border-[var(--border)] p-4">
+          <h3 className="mb-4 text-sm font-semibold">{form.title}</h3>
+          <div className="space-y-4">
+            {form.sections.map((section) => (
+              <div key={section.key}>
+                <h4 className="mb-3 text-xs font-semibold text-[var(--muted)]">{section.title}</h4>
+                <div className="space-y-3">
+                  {section.records.map((record, index) => (
+                    <dl
+                      key={record.key}
+                      className="grid gap-x-6 gap-y-4 rounded-lg border border-[var(--border)] p-4 sm:grid-cols-2 lg:grid-cols-3"
+                    >
+                      {section.records.length > 1 && (
+                        <div className="sm:col-span-2 lg:col-span-3">
+                          <h5 className="text-xs font-semibold">Record {index + 1}</h5>
+                        </div>
+                      )}
+                      {record.rows}
+                    </dl>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
       {documents.length > 0 && (
         <section className="rounded-xl border border-[var(--border)] p-4">
           <h3 className="mb-4 text-sm font-semibold">Uploaded documents</h3>

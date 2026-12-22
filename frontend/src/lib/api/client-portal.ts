@@ -1,5 +1,6 @@
 import type { CandidateFormConfig, ClientPortalPermission } from '@/src/types/client';
 import type { VerificationDocumentSummary, VerificationInsufficiency, VerificationType } from '@/src/types/bgv';
+import type { CandidateDynamicFormSubmission, CandidateReferenceCheck } from '@/src/types/candidate';
 import { ApiError, authFetch } from './http';
 
 const API_BASE = process.env.NEXT_PUBLIC_API ?? '/api/v1';
@@ -136,16 +137,22 @@ export interface PortalCandidateDetail extends PortalCandidate {
   }[];
   currentAddress: string | null;
   permanentAddress: string | null;
+  addressDetails: Record<string, unknown> | null;
+  referenceChecks: CandidateReferenceCheck[];
+  policeVerificationHistory: Record<string, unknown>[];
   documents: {
     id: string;
     documentType: string;
+    documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION' | null;
     documentNumber: string | null;
+    documentRequirementCode: string | null;
     fileName: string;
     fileUrl: string;
     verificationStatus: string;
     uploadedAt: string;
   }[];
   bgvCases: PortalCase[];
+  candidateDynamicForm: CandidateDynamicFormSubmission | null;
   portalInvitation: {
     activatedAt: string | null;
     lastSentAt: string | null;

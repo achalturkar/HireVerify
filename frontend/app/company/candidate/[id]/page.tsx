@@ -34,7 +34,6 @@ import {
   Users,
   X,
   XCircle,
-  ArrowRight,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/src/auth/AuthProvider';
@@ -64,17 +63,19 @@ import CandidatePortalPreview, {
   type CandidatePortalPreviewTab,
 } from '@/src/components/CandidatePortalPreview';
 import CandidatePendingItems from '@/src/components/CandidatePendingItems';
+import { getCandidateProfileCompleteness } from '@/src/lib/candidate-profile-completeness';
 import { listBGVCases } from '@/src/lib/api/bgv';
 import {
+  candidateDocumentCategory,
   candidateDocumentDisplayName,
   candidateDocumentReviewLabel,
   isDocumentRejected,
+  isDocumentVerified,
 } from '@/src/lib/candidate-document-display';
+import type { CandidateDocumentCategory } from '@/src/lib/candidate-document-display';
 import type { BGVCase } from '@/src/types/bgv';
 import type { Candidate } from '@/src/types/candidate';
 import {
-  CANDIDATE_EDUCATION_DOCUMENT_TYPES,
-  CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES,
   DEFAULT_CANDIDATE_FORM_CONFIG,
   DEFAULT_REFERENCE_DESCRIPTION,
   type CandidateReferenceFieldKey,
@@ -87,6 +88,7 @@ type CandidateDocument = {
   id: string;
   caseId?: string | null;
   documentType: string;
+  documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION' | null;
   documentNumber?: string | null;
   documentRequirementCode?: string | null;
   fileName: string;
@@ -179,7 +181,7 @@ type ProfileKey = keyof Pick<
 >;
 type ProfileDraft = Record<ProfileKey, string>;
 type PortalState = 'none' | 'active' | 'expiring' | 'expired' | 'locked';
-type Category = 'identity' | 'education' | 'employment' | 'address' | 'other';
+type Category = CandidateDocumentCategory;
 
 /** The longest link lifetime the admin UI offers. Keep this in line with the limit your API enforces. */
 const MAX_PORTAL_DAYS = 30;
@@ -195,14 +197,6 @@ const IDENTITY_ITEMS = [
   { title: 'Voter ID', docType: 'VOTER_ID', fieldKey: 'voterIdNumber' },
 ] as const;
 
-const CATEGORY_TYPES: Record<Exclude<Category, 'other'>, string[]> = {
-  identity: IDENTITY_ITEMS.map((item) => item.docType),
-  education: CANDIDATE_EDUCATION_DOCUMENT_TYPES.map(({ type }) => type),
-  employment: CANDIDATE_EMPLOYMENT_DOCUMENT_TYPES.filter(({ type }) => type !== 'OTHER').map(
-    ({ type }) => type,
-  ),
-  address: ['ADDRESS_PROOF'],
-};
 const CATEGORY_LABEL: Record<Category, string> = {
   identity: 'Identity',
   education: 'Education',
@@ -210,44 +204,6 @@ const CATEGORY_LABEL: Record<Category, string> = {
   address: 'Address',
   other: 'Other',
 };
-
-const PROFILE_SECTIONS: { label: string; fields: string[] }[] = [
-  {
-    label: 'Personal',
-    fields: ['fullName', 'email', 'phone', 'dateOfBirth', 'gender', 'candidateNotes'],
-  },
-  {
-    label: 'Family',
-    fields: ['fatherName', 'motherName', 'maritalStatus', 'spouseName', 'childrenCount'],
-  },
-  { label: 'Identity', fields: IDENTITY_ITEMS.map((item) => item.fieldKey) },
-  {
-    label: 'Education',
-    fields: [
-      'highestQualification',
-      'courseName',
-      'institutionName',
-      'universityName',
-      'yearOfPassing',
-      'gradeOrPercentage',
-    ],
-  },
-  {
-    label: 'Employment',
-    fields: [
-      'employeeId',
-      'currentEmployer',
-      'employeeDesignation',
-      'employeeDepartment',
-      'employmentType',
-      'joiningDate',
-      'workLocation',
-      'employerHrName',
-      'employerHrPhone',
-    ],
-  },
-  { label: 'Addresses', fields: ['currentAddress', 'permanentAddress'] },
-];
 
 const PORTAL_STATES: Record<
   PortalState,
@@ -411,24 +367,6 @@ const getPortalState = (portal: CandidatePortalStatus | null, now: number): Port
   const remaining = new Date(portal.expiresAt).getTime() - now;
   if (remaining <= 0) return 'expired';
   return remaining < EXPIRING_SOON_MS ? 'expiring' : 'active';
-};
-
-const categoryOf = (
-  document: Pick<CandidateDocument, 'documentType' | 'documentNumber'>,
-): Category => {
-  const match = (Object.keys(CATEGORY_TYPES) as Exclude<Category, 'other'>[]).find((key) =>
-    CATEGORY_TYPES[key].includes(document.documentType),
-  );
-  if (match) return match;
-  if (document.documentType === 'OTHER') {
-    if (
-      document.documentNumber === 'employment-current' ||
-      document.documentNumber?.startsWith('employment-')
-    )
-      return 'employment';
-    if (document.documentNumber?.startsWith('education-')) return 'education';
-  }
-  return 'other';
 };
 
 const statusStyle = (status: string): { className: string; icon: LucideIcon } => {
@@ -640,7 +578,7 @@ function DocumentRow({
                 : humanize(document.documentType))}
             {showCategory && (
               <span className="ml-2 text-xs font-medium text-[var(--muted)]">
-                {CATEGORY_LABEL[categoryOf(document)]}
+                {CATEGORY_LABEL[candidateDocumentCategory(document, candidate)]}
               </span>
             )}
           </p>
@@ -1141,14 +1079,20 @@ export default function CandidateDetailPage() {
   const state = getPortalState(portal, now);
   const expired = portal ? new Date(portal.expiresAt).getTime() <= now : false;
   const needsResend = state === 'expired' || (state === 'locked' && expired);
+  const candidateFormConfig =
+    candidate?.subclient?.candidateFormConfig ??
+    candidate?.client?.candidateFormConfig ??
+    DEFAULT_CANDIDATE_FORM_CONFIG;
 
   const documents = useMemo(() => candidate?.documents ?? [], [candidate]);
   const origin = (process.env.NEXT_PUBLIC_API ?? '').replace(/\/api\/v1\/?$/, '');
   const docsOf = useCallback(
-    (category: Category) => documents.filter((document) => categoryOf(document) === category),
-    [documents],
+    (category: Category) =>
+      documents.filter(
+        (document) => candidateDocumentCategory(document, candidate ?? undefined) === category,
+      ),
+    [candidate, documents],
   );
-
   const field = useCallback(
     (key: string): unknown =>
       candidate ? (candidate as unknown as Record<string, unknown>)[key] : undefined,
@@ -1156,29 +1100,18 @@ export default function CandidateDetailPage() {
   );
 
   const completeness = useMemo(
-    () =>
-      PROFILE_SECTIONS.map((section) => {
-        const filled = section.fields.filter((key) => isFilled(field(key))).length;
-        return {
-          label: section.label,
-          filled,
-          total: section.fields.length,
-          percent: Math.round((filled / section.fields.length) * 100),
-        };
-      }),
-    [field],
+    () => (candidate ? getCandidateProfileCompleteness(candidate, candidateFormConfig) : []),
+    [candidate, candidateFormConfig],
   );
-  const overallPercent = completeness.length
-    ? Math.round(
-        completeness.reduce((sum, section) => sum + section.percent, 0) / completeness.length,
-      )
-    : 0;
+  const overallTotal = completeness.reduce((sum, section) => sum + section.total, 0);
+  const overallFilled = completeness.reduce((sum, section) => sum + section.filled, 0);
+  const overallPercent = overallTotal ? Math.round((overallFilled / overallTotal) * 100) : 0;
 
   const verifiedCount = documents.filter((document) =>
-    /(VERIFIED|APPROVED|ACCEPTED|COMPLETED)/i.test(document.verificationStatus),
+    isDocumentVerified(document.verificationStatus),
   ).length;
   const rejectedCount = documents.filter((document) =>
-    /(REJECT|FAIL|INVALID)/i.test(document.verificationStatus),
+    isDocumentRejected(document.verificationStatus),
   ).length;
   const reviewCount = documents.length - verifiedCount - rejectedCount;
   const pendingItems = candidate?.intakeProgress?.pending ?? [];
@@ -1445,10 +1378,6 @@ export default function CandidateDetailPage() {
 
   const stateInfo = PORTAL_STATES[state];
   const StateIcon = stateInfo.icon;
-  const candidateFormConfig =
-    candidate.subclient?.candidateFormConfig ??
-    candidate.client?.candidateFormConfig ??
-    DEFAULT_CANDIDATE_FORM_CONFIG;
   const configuredReferenceSections =
     candidateFormConfig.dynamicForms?.REFERENCE?.enabled !== false &&
     (candidateFormConfig.dynamicForms?.REFERENCE?.definition?.sections ?? []).some(
@@ -1612,8 +1541,13 @@ export default function CandidateDetailPage() {
       tab: 'documents',
       tone: 'amber',
     });
-  if (!isFilled(field('aadhaarNumber')) || !isFilled(field('panNumber')))
-    attention.push({ text: 'Aadhaar or PAN number is missing.', tab: 'identity', tone: 'amber' });
+  if (visiblePendingItems.length > 0) {
+    attention.push({
+      text: `${visiblePendingItems.length} required candidate item${visiblePendingItems.length === 1 ? ' is' : 's are'} still pending.`,
+      tab: 'pending',
+      tone: 'amber',
+    });
+  }
   if (documents.length === 0)
     attention.push({
       text: 'The candidate has not uploaded any documents yet.',
@@ -1635,7 +1569,7 @@ export default function CandidateDetailPage() {
         Back to candidates
       </button>
 
-      <header className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+      <header className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <span
@@ -1645,25 +1579,35 @@ export default function CandidateDetailPage() {
               {initials}
             </span>
             <div className="min-w-0">
+              <span className="mb-1 inline-flex rounded-md bg-sky-100 px-2 py-0.5 text-xs font-semibold text-blue-900 dark:bg-sky-950/50 dark:text-blue-200">
+                ID {candidate.candidateCode}
+              </span>
               <h1 className="truncate text-2xl font-semibold">{formatCandidateName(candidate)}</h1>
-              <p className="mt-0.5 text-sm text-[var(--muted)]">
-                {candidate.candidateCode}
-                {candidate.email ? `, ${candidate.email}` : ''}
-              </p>
-              {candidate.phone && whatsappNumber && (
-                <a
-                  href={`https://wa.me/${whatsappNumber}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1.5 text-sm text-emerald-700 hover:underline"
-                  aria-label={`Message ${formatCandidateName(candidate)} on WhatsApp`}
-                >
-                  <MessageCircle size={14} aria-hidden="true" />
-                  {candidate.phone}
-                </a>
+              {candidate.email && (
+                <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm text-[var(--muted)]">
+                  <Mail size={13} className="shrink-0" aria-hidden="true" />
+                  <span className="break-all">{candidate.email}</span>
+                </p>
               )}
+              {candidate.phone &&
+                (whatsappNumber ? (
+                  <a
+                    href={`https://wa.me/${whatsappNumber}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-base font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
+                    aria-label={`Message ${formatCandidateName(candidate)} on WhatsApp`}
+                  >
+                    <MessageCircle size={16} aria-hidden="true" />
+                    {candidate.phone}
+                  </a>
+                ) : (
+                  <p className="mt-2 text-base font-semibold text-[var(--foreground)]">
+                    {candidate.phone}
+                  </p>
+                ))}
               {candidate.client && (
-                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   Client: {candidate.client.name}
                   {candidate.subclient?.name ? ` · Subclient: ${candidate.subclient.name}` : ''}
                 </p>
@@ -1753,6 +1697,62 @@ export default function CandidateDetailPage() {
             </button>
           </div>
         </div>
+        <div className="mt-4 flex w-full flex-wrap items-center gap-2 rounded-lg bg-[var(--surface-muted)]/60 px-2.5 py-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--primary)]/10 text-[var(--primary)]">
+            <BriefcaseBusiness size={13} aria-hidden="true" />
+          </span>
+          <span className="text-xs font-semibold">BGV cases</span>
+          {casesLoading ? (
+            <span className="text-xs text-[var(--muted)]">Loading…</span>
+          ) : casesError ? (
+            <span role="alert" className="text-xs text-red-700">
+              {casesError}
+            </span>
+          ) : bgvCases.length > 0 ? (
+            <>
+              <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--muted)]">
+                {bgvCases.length}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                {bgvCases.map((bgvCase) => (
+                  <div
+                    key={bgvCase.id}
+                    className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs"
+                  >
+                    <span className="font-semibold">{bgvCase.caseNumber}</span>
+                    <span className="text-[var(--muted)]">
+                      {bgvCase.client?.name || candidate.client?.name || 'Client'}
+                      {bgvCase.subclient?.name ? ` · ${bgvCase.subclient.name}` : ''} ·{' '}
+                      {humanize(bgvCase.status)}
+                    </span>
+                    <a
+                      href={`/company/bgv-cases/${bgvCase.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline"
+                    >
+                      Open <ExternalLink size={11} aria-hidden="true" />
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 text-xs text-[var(--muted)]">
+                No BGV cases are linked to this candidate yet.
+              </span>
+              <a
+                href={`/company/bgv-cases?createCandidateId=${encodeURIComponent(candidate.id)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--primary-foreground)] transition hover:opacity-90"
+              >
+                Create case <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            </>
+          )}
+        </div>
       </header>
 
       <div aria-live="polite">
@@ -1770,68 +1770,6 @@ export default function CandidateDetailPage() {
           </div>
         )}
       </div>
-
-      <Panel
-        title="BGV cases"
-        description="Open a case directly from this candidate profile."
-        action={
-          bgvCases.length > 0 ? (
-            <span className="text-xs font-semibold text-[var(--muted)]">
-              {bgvCases.length} found
-            </span>
-          ) : undefined
-        }
-      >
-        {casesLoading ? (
-          <p className="text-sm text-[var(--muted)]">Loading candidate cases…</p>
-        ) : casesError ? (
-          <p role="alert" className="text-sm text-red-700">
-            {casesError}
-          </p>
-        ) : bgvCases.length > 0 ? (
-          <div className="space-y-2">
-            {bgvCases.map((bgvCase) => (
-              <div
-                key={bgvCase.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{bgvCase.caseNumber}</p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    {bgvCase.client?.name || candidate.client?.name || 'Client'}
-                    {bgvCase.subclient?.name ? ` · ${bgvCase.subclient.name}` : ''} ·{' '}
-                    {humanize(bgvCase.status)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => router.push(`/company/bgv-cases/${bgvCase.id}`)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--primary)] transition hover:bg-[var(--surface-muted)]"
-                >
-                  Open case <ArrowRight size={14} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[var(--border)] px-4 py-4">
-            <p className="text-sm text-[var(--muted)]">
-              No BGV cases are linked to this candidate yet.
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                router.push(
-                  `/company/bgv-cases?createCandidateId=${encodeURIComponent(candidate.id)}`,
-                )
-              }
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3.5 py-2.5 text-xs font-semibold text-[var(--primary-foreground)] transition hover:opacity-90"
-            >
-              <ArrowRight size={14} aria-hidden="true" /> Create BGV case
-            </button>
-          </div>
-        )}
-      </Panel>
 
       <nav aria-label="Candidate sections">
         <div
@@ -2046,7 +1984,14 @@ export default function CandidateDetailPage() {
               <Panel
                 title="Profile completeness"
                 description="How much the candidate has filled in, by section."
-                action={<span className="text-2xl font-semibold">{overallPercent}%</span>}
+                action={
+                  <div className="text-right">
+                    <span className="text-2xl font-semibold">{overallPercent}%</span>
+                    <p className="text-xs text-[var(--muted)]">
+                      {overallFilled} of {overallTotal} provided
+                    </p>
+                  </div>
+                }
               >
                 <div className="space-y-4">
                   {completeness.map((section) => (
@@ -2723,55 +2668,6 @@ export default function CandidateDetailPage() {
                   </p>
                 )}
               </div>
-            )}
-          </Panel>
-
-          <Panel
-            title="Candidate form submission"
-            description="Submission state and reference for the dynamic form attached to the candidate’s case."
-          >
-            {portal?.formSubmission ? (
-              <div className="space-y-4">
-                <InfoGrid
-                  rows={[
-                    [
-                      'Status',
-                      portal.formSubmission.status === 'SUBMITTED'
-                        ? 'Submitted'
-                        : portal.formSubmission.status === 'NEEDS_CORRECTION'
-                          ? 'Needs correction'
-                          : 'Draft in progress',
-                    ],
-                    ['Case', portal.formSubmission.caseNumber],
-                    ['Submission reference', portal.formSubmission.referenceNumber],
-                    [
-                      'Submitted on',
-                      portal.formSubmission.submittedAt
-                        ? formatDateTime(new Date(portal.formSubmission.submittedAt))
-                        : null,
-                    ],
-                  ]}
-                />
-                {portal.formSubmission.documents.length > 0 && (
-                  <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
-                    {portal.formSubmission.documents.map((document) => (
-                      <div key={document.code} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
-                        <div>
-                          <p className="text-xs font-medium">{document.label}</p>
-                          <p className="mt-0.5 text-[10px] text-[var(--muted)]">{document.checkType}</p>
-                        </div>
-                        <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${document.uploaded ? 'bg-emerald-50 text-emerald-700' : document.required ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
-                          {document.uploaded ? 'Uploaded' : document.required ? 'Missing' : 'Optional'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm text-[var(--muted)]">
-                The candidate has not submitted a dynamic form for a BGV case.
-              </p>
             )}
           </Panel>
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  candidateDocumentCategory,
   candidateDocumentDisplayName,
   candidateDocumentReviewClass,
   candidateDocumentReviewLabel,
   isDocumentRejected,
+  isDocumentVerified,
 } from './candidate-document-display';
 import type { CandidateCustomForm } from '../types/client';
 import type { CandidateDynamicFormSubmission } from '../types/candidate';
@@ -33,6 +35,54 @@ const candidate = {
 };
 
 describe('candidate document display', () => {
+  it('uses persisted categories and dynamic requirement codes for document filters', () => {
+    expect(
+      candidateDocumentCategory({
+        documentType: 'AADHAAR',
+        documentCategory: 'ADDRESS',
+      }),
+    ).toBe('address');
+    expect(
+      candidateDocumentCategory({
+        documentType: 'OTHER',
+        documentRequirementCode: 'CLIENT_EDUCATION:education_history:MARKSHEET',
+      }),
+    ).toBe('education');
+  });
+
+  it('recognizes education record links and unnumbered configured address proofs', () => {
+    const candidateWithAddressProof = {
+      ...candidate,
+      client: {
+        candidateFormConfig: {
+          customForms,
+          address: {
+            documents: [{ type: 'AADHAAR', enabled: true, required: true }],
+          },
+        },
+      },
+    };
+
+    expect(
+      candidateDocumentCategory(
+        { documentType: 'OTHER', documentNumber: 'education-1' },
+        candidate,
+      ),
+    ).toBe('education');
+    expect(
+      candidateDocumentCategory(
+        { documentType: 'AADHAAR' },
+        candidateWithAddressProof,
+      ),
+    ).toBe('address');
+    expect(
+      candidateDocumentCategory(
+        { documentType: 'AADHAAR', documentNumber: '123456789012' },
+        candidateWithAddressProof,
+      ),
+    ).toBe('identity');
+  });
+
   it('uses configured names for BGV and PCC form uploads', () => {
     expect(
       candidateDocumentDisplayName(
@@ -208,6 +258,9 @@ describe('candidate document display', () => {
   it('distinguishes an uploaded file from its review status', () => {
     expect(isDocumentRejected('REJECTED')).toBe(true);
     expect(isDocumentRejected('VERIFIED')).toBe(false);
+    expect(isDocumentVerified('VERIFIED')).toBe(true);
+    expect(isDocumentVerified('NOT_VERIFIED')).toBe(false);
+    expect(isDocumentVerified('REQUIRES_REVIEW')).toBe(false);
     expect(candidateDocumentReviewLabel('PENDING')).toBe('Uploaded');
     expect(candidateDocumentReviewLabel('VERIFIED')).toBe('Verified');
     expect(candidateDocumentReviewClass('PENDING')).toContain('text-emerald');

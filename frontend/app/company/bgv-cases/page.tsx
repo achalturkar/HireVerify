@@ -517,118 +517,114 @@ export default function BGVCaseListPage() {
         </div>
       )}
 
-      <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <label className="relative min-w-0 sm:col-span-2 xl:col-span-2">
-            <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
-            <input
-              value={search}
-              onChange={(event) => {
-                setPage(1);
-                setSearch(event.target.value);
-              }}
-              placeholder="Search candidate name or case number"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-9 pr-3 text-[13px]"
-            />
-          </label>
-          <select
-            value={status}
+      <div className="flex flex-wrap items-center gap-2 2xl:flex-nowrap">
+        <label className="relative w-full min-w-0 2xl:w-1/4 2xl:flex-none">
+          <Search size={15} className="absolute left-3 top-3 text-[var(--muted)]" />
+          <input
+            value={search}
             onChange={(event) => {
               setPage(1);
-              setStatus(event.target.value as BGVCaseStatus | '');
+              setSearch(event.target.value);
             }}
-            className={`rounded-lg border px-3 py-2.5 text-[13px] font-medium xl:col-span-1 ${status ? bgvCaseStatusClass(status) : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]'}`}
+            placeholder="Search candidate name or case number"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 pl-9 pr-3 text-xs text-[var(--foreground)]"
+          />
+        </label>
+        <select
+          value={status}
+          onChange={(event) => {
+            setPage(1);
+            setStatus(event.target.value as BGVCaseStatus | '');
+          }}
+          className={`min-w-[120px] flex-1 rounded-lg border px-2.5 py-2 text-xs font-medium ${status ? bgvCaseStatusClass(status) : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]'}`}
+        >
+          <option value="">All statuses</option>
+          {statuses.map((value) => (
+            <option key={value} value={value}>
+              {bgvCaseStatusLabel(value)}
+            </option>
+          ))}
+        </select>
+        <select
+          value={clientId}
+          onChange={(event) => {
+            setPage(1);
+            setClientId(event.target.value);
+            setSubclientId('');
+            setSubclients([]);
+            setSubclientLoadError(null);
+          }}
+          className="min-w-[130px] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
+          aria-label="Filter cases by client"
+          disabled={clientsLoading}
+        >
+          <option value="">{clientsLoading ? 'Loading clients...' : 'All clients'}</option>
+          {clients
+            .filter((client) => !client.parentClientId)
+            .map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name}
+              </option>
+            ))}
+        </select>
+        {clientId && (
+          <select
+            value={subclientId}
+            onChange={(event) => {
+              setPage(1);
+              setSubclientId(event.target.value);
+            }}
+            className="min-w-[130px] flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs text-[var(--foreground)]"
+            aria-label="Filter cases by subclient"
           >
-            <option value="">All statuses</option>
-            {statuses.map((value) => (
-              <option key={value} value={value}>
-                {bgvCaseStatusLabel(value)}
+            <option value="">All subclients</option>
+            <option value="none">Direct client cases</option>
+            {subclients.map((subclient) => (
+              <option key={subclient.id} value={subclient.id}>
+                {subclient.name}
               </option>
             ))}
           </select>
-          <select
-            value={clientId}
+        )}
+        <label className="flex min-w-[170px] flex-1 items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[10px] text-[var(--muted)]">
+          <span>Initiated from</span>
+          <input
+            type="date"
+            value={initiatedFrom}
             onChange={(event) => {
               setPage(1);
-              setClientId(event.target.value);
-              setSubclientId('');
-              setSubclients([]);
-              setSubclientLoadError(null);
+              setInitiatedFrom(event.target.value);
             }}
-            className={`min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] ${clientId ? 'xl:col-span-1' : 'xl:col-span-2'}`}
-            aria-label="Filter cases by client"
-            disabled={clientsLoading}
+            className="min-w-0 w-[105px] bg-transparent text-xs text-[var(--foreground)] outline-none"
+          />
+        </label>
+        <label className="flex min-w-[170px] flex-1 items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[10px] text-[var(--muted)]">
+          <span>Initiated to</span>
+          <input
+            type="date"
+            value={initiatedTo}
+            onChange={(event) => {
+              setPage(1);
+              setInitiatedTo(event.target.value);
+            }}
+            className="min-w-0 w-[105px] bg-transparent text-xs text-[var(--foreground)] outline-none"
+          />
+        </label>
+        <label className="flex min-w-[150px] flex-1 items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[10px] text-[var(--muted)]">
+          <span>Added order</span>
+          <select
+            value={sortOrder}
+            onChange={(event) => {
+              setPage(1);
+              setSortOrder(event.target.value as 'asc' | 'desc');
+            }}
+            className="min-w-0 bg-transparent text-xs text-[var(--foreground)] outline-none"
+            aria-label="Sort BGV cases by added date"
           >
-            <option value="">{clientsLoading ? 'Loading clients...' : 'All clients'}</option>
-            {clients
-              .filter((client) => !client.parentClientId)
-              .map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.name}
-                </option>
-              ))}
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
           </select>
-          {clientId && (
-            <select
-              value={subclientId}
-              onChange={(event) => {
-                setPage(1);
-                setSubclientId(event.target.value);
-              }}
-              className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] xl:col-span-1"
-              aria-label="Filter cases by subclient"
-            >
-              <option value="">All subclients</option>
-              <option value="none">Direct client cases</option>
-              {subclients.map((subclient) => (
-                <option key={subclient.id} value={subclient.id}>
-                  {subclient.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-            Initiated from
-            <input
-              type="date"
-              value={initiatedFrom}
-              onChange={(event) => {
-                setPage(1);
-                setInitiatedFrom(event.target.value);
-              }}
-              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-            />
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-            Initiated to
-            <input
-              type="date"
-              value={initiatedTo}
-              onChange={(event) => {
-                setPage(1);
-                setInitiatedTo(event.target.value);
-              }}
-              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-            />
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[11px] text-[var(--muted)]">
-            Added order
-            <select
-              value={sortOrder}
-              onChange={(event) => {
-                setPage(1);
-                setSortOrder(event.target.value as 'asc' | 'desc');
-              }}
-              className="bg-transparent text-[13px] text-[var(--foreground)] outline-none"
-              aria-label="Sort BGV cases by added date"
-            >
-              <option value="desc">Newest first</option>
-              <option value="asc">Oldest first</option>
-            </select>
-          </label>
-        </div>
+        </label>
       </div>
       {clientLoadError && (
         <p role="alert" className="text-[12px] text-[#FF6B6B]">
@@ -642,37 +638,51 @@ export default function BGVCaseListPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-[var(--border)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
+        <div className="w-full">
+          <table className="w-full table-fixed text-left text-[12px]">
+            <colgroup>
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '15%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '22%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '10%' }} />
+            </colgroup>
+            <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] uppercase tracking-wider text-[var(--muted)]">
               <tr>
-                <th className="px-5 py-3">Case</th>
-                <th className="px-5 py-3">Candidate</th>
-                <th className="px-5 py-3">Client</th>
-                <th className="px-5 py-3">TAT (business days)</th>
-                <th className="px-5 py-3">Checks</th>
-                <th className="px-5 py-3">Verification status</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Next step</th>
-                <th className="px-5 py-3 text-right">Actions</th>
+                <th className="px-2 py-2.5">Case</th>
+                <th className="pl-4 pr-2 py-2.5">Candidate</th>
+                <th className="px-2 py-2.5">Client</th>
+                <th
+                  className="px-2 py-2.5"
+                  title="Elapsed time in days"
+                >
+                  TAT
+                </th>
+                <th className="px-2 py-2.5">Checks</th>
+                <th className="px-2 py-2.5">Verification status</th>
+                <th className="px-2 py-2.5">Status</th>
+                <th className="px-2 py-2.5 text-left">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={8} className="px-3 py-10 text-center text-[var(--muted)]">
                     Loading cases...
                   </td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-12 text-center text-[#FF6B6B]">
+                  <td colSpan={8} className="px-3 py-10 text-center text-[#FF6B6B]">
                     {error}
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={8} className="px-3 py-10 text-center text-[var(--muted)]">
                     <FileCheck2 size={24} className="mx-auto mb-2" />
                     No BGV cases found.
                   </td>
@@ -686,53 +696,67 @@ export default function BGVCaseListPage() {
                     }
                     className="cursor-pointer transition-colors hover:bg-[var(--surface-muted)]/50"
                   >
-                    <td className="px-5 py-4 font-mono text-[12px]">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          window.open(
-                            `/company/bgv-cases/${item.id}`,
-                            '_blank',
-                            'noopener,noreferrer',
-                          );
-                        }}
-                        className="text-[var(--primary)] hover:underline"
-                      >
-                        {item.caseNumber}
-                      </button>
-                      {(item.openInsufficiencyCount ?? 0) > 0 && (
-                        <span
-                          title={`${item.openInsufficiencyCount} open insufficiency request(s)`}
-                          className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-sans text-[9px] font-semibold text-amber-800"
+                    <td className="py-2.5 pl-2 pr-3">
+                      <div className="flex flex-col items-start gap-1">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            window.open(
+                              `/company/bgv-cases/${item.id}`,
+                              '_blank',
+                              'noopener,noreferrer',
+                            );
+                          }}
+                          className="whitespace-nowrap font-mono text-[8px] font-medium leading-none text-[var(--primary)] hover:underline"
                         >
-                          <MessageSquare size={11} />
-                          Needs info · {item.openInsufficiencyCount}
-                        </span>
-                      )}
+                          {item.caseNumber}
+                        </button>
+                        {(item.openInsufficiencyCount ?? 0) > 0 && (
+                          <span
+                            title={`${item.openInsufficiencyCount} open insufficiency request(s)`}
+                            className="inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800 dark:text-amber-300"
+                          >
+                            <MessageSquare size={11} aria-hidden="true" />
+                            Needs info · {item.openInsufficiencyCount}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-5 py-4 font-medium text-[#4169E1]">
-                      {item.candidate ? formatCandidateName(item.candidate) : item.candidateId}
+                    <td className="py-2.5 pl-4 pr-2">
+                      <span
+                        title={item.candidate ? formatCandidateName(item.candidate) : item.candidateId}
+                        className="block max-w-full truncate text-sm font-semibold text-sky-700 dark:text-sky-300"
+                      >
+                        {item.candidate ? formatCandidateName(item.candidate) : item.candidateId}
+                      </span>
                     </td>
-                    <td className="px-5 py-4 text-[var(--muted)]">
-                      <p>{item.client?.name ?? item.clientId}</p>
+                    <td className="px-2 py-2.5 text-[var(--muted)]">
+                      <p
+                        className="truncate font-medium text-[var(--foreground)]"
+                        title={item.client?.name ?? item.clientId}
+                      >
+                        {item.client?.name ?? item.clientId}
+                      </p>
                       {item.subclient?.name && (
-                        <p className="mt-0.5 text-[11px]">Subclient: {item.subclient.name}</p>
+                        <p className="mt-0.5 truncate text-[10px]" title={item.subclient.name}>
+                          Subclient: {item.subclient.name}
+                        </p>
                       )}
                     </td>
                     <td
-                      className="px-5 py-4 tabular-nums text-[var(--muted)]"
-                      title="Elapsed business days from initiation until completion or now"
+                      className="whitespace-nowrap px-2 py-2.5 tabular-nums text-[10px] text-[var(--muted)]"
+                      title="Elapsed days from initiation until completion or now"
                     >
                       {formatBGVTat(
                         item.initiatedAt ?? item.createdAt,
                         item.completedAt ?? (item.status === 'CANCELLED' ? item.updatedAt : null),
-                      )}
+                      ).replace(' business days', ' days')}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-2 py-2.5">
                       <VerificationCheckIcons checks={item.verificationChecks ?? []} />
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-2 py-2.5">
                       {(() => {
                         const verification = getVerificationStatus(item.verificationStatuses);
                         return (
@@ -744,7 +768,7 @@ export default function BGVCaseListPage() {
                         );
                       })()}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-2 py-2.5">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${bgvCaseStatusClass(item.status)}`}
                       >
@@ -752,45 +776,47 @@ export default function BGVCaseListPage() {
                         {bgvCaseStatusLabel(item.status)}
                       </span>
                     </td>
-                    <td className="px-5 py-4">
-                      {item.status === 'DRAFT' && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void resumeDraft(item);
-                          }}
-                          disabled={actionId !== null}
-                          className="text-[12px] font-semibold text-[var(--primary)] disabled:opacity-50"
-                        >
-                          {actionId === `resume-${item.id}` ? 'Opening...' : 'Resume draft'}
-                        </button>
-                      )}
-                      {item.status === 'IN_PROGRESS' && (
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void move(item, 'UNDER_REVIEW');
-                          }}
-                          className="text-[12px] font-semibold text-[var(--primary)]"
-                        >
-                          Review
-                        </button>
-                      )}
-                      {item.status === 'UNDER_REVIEW' && (
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void move(item, 'COMPLETED');
-                          }}
-                          className="text-[12px] font-semibold text-[var(--primary)]"
-                        >
-                          Complete
-                        </button>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="px-2 py-2.5 text-left">
+                      <div className="flex flex-nowrap items-center justify-start gap-1">
+                        {item.status === 'DRAFT' && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void resumeDraft(item);
+                            }}
+                            disabled={actionId !== null}
+                            className="rounded-md border border-[var(--primary)]/20 bg-[var(--primary)]/5 px-2 py-1 text-[10px] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/10 disabled:opacity-50"
+                          >
+                            {actionId === `resume-${item.id}` ? 'Opening…' : 'Resume'}
+                          </button>
+                        )}
+                        {item.status === 'IN_PROGRESS' && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void move(item, 'UNDER_REVIEW');
+                            }}
+                            disabled={actionId !== null}
+                            className="rounded-md border border-[var(--primary)]/20 bg-[var(--primary)]/5 px-2 py-1 text-[10px] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/10 disabled:opacity-50"
+                          >
+                            Review
+                          </button>
+                        )}
+                        {item.status === 'UNDER_REVIEW' && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void move(item, 'COMPLETED');
+                            }}
+                            disabled={actionId !== null}
+                            className="rounded-md border border-[var(--primary)]/20 bg-[var(--primary)]/5 px-2 py-1 text-[10px] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/10 disabled:opacity-50"
+                          >
+                            Complete
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(event) => {

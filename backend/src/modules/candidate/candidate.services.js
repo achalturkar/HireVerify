@@ -125,6 +125,7 @@ const toDto = (candidate) => ({
       id: document.id,
       verificationId: document.verificationId,
       documentType: document.documentType,
+      documentCategory: document.documentCategory,
       documentNumber: document.documentNumber,
       fileName: document.fileName,
       fileUrl: document.fileUrl,

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
   BriefcaseBusiness,
   Check,
+  Download,
   FileCheck,
   FileText,
   GraduationCap,
@@ -58,6 +59,7 @@ type PreviewDocument = {
   caseId?: string | null;
   documentRequirementCode?: string | null;
   documentType: string;
+  documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION' | null;
   documentNumber?: string | null;
   fileName: string;
   fileUrl: string;
@@ -709,6 +711,8 @@ export default function CandidatePortalPreview({
   const [saveError, setSaveError] = useState('');
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentError, setDocumentError] = useState('');
+  const [downloadingDocumentId, setDownloadingDocumentId] = useState('');
+  const [downloadError, setDownloadError] = useState('');
   const [dynamicUploadBusyKey, setDynamicUploadBusyKey] = useState('');
   const [draft, setDraft] = useState<CandidateFormDraft>(() => createDraft(candidate));
   const [educationHistory, setEducationHistory] = useState<CandidateEducationRecord[]>(() =>
@@ -1289,51 +1293,90 @@ export default function CandidatePortalPreview({
     return portalUpload || companyUpload;
   };
 
+  const downloadDocument = async (document: PreviewDocument) => {
+    setDownloadingDocumentId(document.id);
+    setDownloadError('');
+    try {
+      const response = await fetch(candidatePortalFileUrl(document.fileUrl));
+      if (!response.ok) throw new Error(`Could not download ${document.fileName}.`);
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = globalThis.document.createElement('a');
+      link.href = objectUrl;
+      link.download = document.fileName;
+      globalThis.document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error ? error.message : `Could not download ${document.fileName}.`,
+      );
+    } finally {
+      setDownloadingDocumentId('');
+    }
+  };
+
   const renderDocuments = (items: PreviewDocument[], emptyText: string, allowManagement = false) =>
     items.length ? (
-      <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-        {items.map((document) => (
-          <li
-            key={document.id}
-            className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
-          >
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-900">
-                {candidateDocumentDisplayName(document, candidate)}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-slate-500">
-                {document.fileName} · Uploaded{' '}
-                {new Date(document.uploadedAt).toLocaleDateString('en-IN')}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <span
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(document.verificationStatus)}`}
-              >
-                {candidateDocumentReviewLabel(document.verificationStatus)}
-              </span>
-              <a
-                href={candidatePortalFileUrl(document.fileUrl)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-semibold text-[#23477f] hover:underline"
-              >
-                Open file
-              </a>
-              {allowManagement && onDeleteDocument && isCandidateOwnedDocument(document) && (
+      <div>
+        {downloadError && (
+          <p role="alert" className="mb-2 text-sm text-red-700">
+            {downloadError}
+          </p>
+        )}
+        <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+          {items.map((document) => (
+            <li
+              key={document.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-900">
+                  {candidateDocumentDisplayName(document, candidate)}
+                </p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">
+                  {document.fileName} · Uploaded{' '}
+                  {new Date(document.uploadedAt).toLocaleDateString('en-IN')}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium ${candidateDocumentReviewClass(document.verificationStatus)}`}
+                >
+                  {candidateDocumentReviewLabel(document.verificationStatus)}
+                </span>
+                <a
+                  href={candidatePortalFileUrl(document.fileUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold text-[#23477f] hover:underline"
+                >
+                  View
+                </a>
                 <button
                   type="button"
-                  onClick={() => void deleteDocument(document)}
-                  disabled={documentBusy}
-                  className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
+                  onClick={() => void downloadDocument(document)}
+                  disabled={Boolean(downloadingDocumentId)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#23477f] hover:underline disabled:opacity-50"
                 >
-                  Delete
+                  <Download size={13} aria-hidden="true" />
+                  {downloadingDocumentId === document.id ? 'Downloading…' : 'Download'}
                 </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+                {allowManagement && onDeleteDocument && isCandidateOwnedDocument(document) && (
+                  <button
+                    type="button"
+                    onClick={() => void deleteDocument(document)}
+                    disabled={documentBusy}
+                    className="text-xs font-semibold text-red-700 hover:underline disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
     ) : (
       <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
         {emptyText}
@@ -1368,6 +1411,24 @@ export default function CandidatePortalPreview({
               </h3>
               <p className="mt-1 text-xs text-slate-500">Form instructions: {form.fileName}</p>
               <div className="mt-3">{renderDocuments(uploaded, 'No completed form uploaded.')}</div>
+              {category === 'BGV' && editing && onUploadDocument && (
+                <div className="mt-4">
+                  <CandidateDocumentUploader
+                    options={[
+                      {
+                        value: `CUSTOM_FORM:${form.id}`,
+                        label: `${form.name} · Form`,
+                        documentType: 'OTHER',
+                        customFormId: form.id,
+                      },
+                    ]}
+                    onUpload={onUploadDocument}
+                    accent={accent}
+                    title={`Upload completed ${form.name}`}
+                    defaultValue={`CUSTOM_FORM:${form.id}`}
+                  />
+                </div>
+              )}
             </div>
           );
         })}
@@ -2115,6 +2176,23 @@ export default function CandidatePortalPreview({
                   'No identity document uploaded.',
                 )}
               </div>
+              {editing && onUploadDocument && (
+                <div className="sm:col-span-2">
+                  <CandidateDocumentUploader
+                    options={[
+                      {
+                        value: field.documentType,
+                        label: field.label,
+                        documentType: field.documentType,
+                      },
+                    ]}
+                    onUpload={onUploadDocument}
+                    accent={accent}
+                    title={`Upload ${field.label} document`}
+                    defaultValue={field.documentType}
+                  />
+                </div>
+              )}
             </div>
           </PortalCard>
         ))}
@@ -3033,10 +3111,11 @@ export default function CandidatePortalPreview({
                 )}
                 </PortalCard>
               )}
-              <PortalCard icon={Users} title="Reference check forms">
-                {renderCustomForms('REFERENCE')}
-              </PortalCard>
-              {renderSupportingDocuments('REFERENCE')}
+              {hasConfiguredFormFor('REFERENCE') && (
+                <PortalCard icon={Users} title="Reference check forms">
+                  {renderCustomForms('REFERENCE')}
+                </PortalCard>
+              )}
             </>
           )}
           {currentTab === 'court' && (
@@ -3191,16 +3270,38 @@ export default function CandidatePortalPreview({
                     <dt className="text-xs font-medium text-slate-500">Submitted</dt>
                     <dd className="mt-1 text-sm">
                       {consent.consentedAt
-                        ? new Date(consent.consentedAt).toLocaleString('en-IN')
-                        : 'Not submitted'}
+                        ? (
+                            <time dateTime={consent.consentedAt}>
+                              {new Date(consent.consentedAt).toLocaleString('en-IN')}
+                            </time>
+                          )
+                        : consent.consentGiven
+                          ? 'Consent time was not recorded.'
+                          : 'Not submitted'}
                     </dd>
                   </div>
+                  {consent.revokedAt && (
+                    <div>
+                      <dt className="text-xs font-medium text-slate-500">Revoked</dt>
+                      <dd className="mt-1 text-sm">
+                        <time dateTime={consent.revokedAt}>
+                          {new Date(consent.revokedAt).toLocaleString('en-IN')}
+                        </time>
+                      </dd>
+                    </div>
+                  )}
                   {consent.consentVersion && (
                     <div>
                       <dt className="text-xs font-medium text-slate-500">Consent version</dt>
                       <dd className="mt-1 text-sm">{consent.consentVersion}</dd>
                     </div>
                   )}
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs font-medium text-slate-500">Full consent message</dt>
+                    <dd className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                      {consent.consentText || 'Consent message was not recorded.'}
+                    </dd>
+                  </div>
                 </dl>
               ) : (
                 <p className="text-sm text-slate-600">No consent submission is recorded.</p>
@@ -3209,6 +3310,7 @@ export default function CandidatePortalPreview({
           )}
           {currentTab !== 'police' && renderSnapshotFormTab(currentTab)}
           {currentTab !== 'police' && renderLegacyClientFormTab(currentTab)}
+          {currentTab === 'reference' && renderSupportingDocuments('REFERENCE')}
         </div>
         <p className="px-1 pb-1 text-center text-xs text-slate-500">
           {editing

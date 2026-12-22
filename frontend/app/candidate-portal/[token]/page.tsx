@@ -73,6 +73,7 @@ import type {
 type PortalDocument = {
   id: string;
   documentType: string;
+  documentCategory?: 'EMPLOYMENT' | 'ADDRESS' | 'EDUCATION' | null;
   documentNumber?: string | null;
   fileName: string;
   fileUrl?: string;
@@ -1046,6 +1047,7 @@ const tabForPending = (item: PendingItem, identityTabEnabled = true): TabKey => 
   if (item.category === 'FAMILY') return 'family';
   if (item.category === 'DETAILS') return 'details';
   if (item.category === 'BGV') return 'bgv';
+  if (item.category === 'REFERENCE') return 'reference';
   if (item.category === 'CIBIL') return 'cibil';
   if (item.category === 'OTHER_CHECKS') return 'otherChecks';
   if (item.category === 'EDUCATION') return 'education';
@@ -2500,6 +2502,7 @@ export default function CandidatePortalPage() {
       ),
     );
   const referenceDirty =
+    !isFresher &&
     JSON.stringify(referencesWithDetails(referenceChecks)) !==
     JSON.stringify(referencesWithDetails(referenceBaseline));
   const anyDirty = SECTIONS.some((section) => dirtyBySection[section]) || referenceDirty;
@@ -2914,6 +2917,40 @@ export default function CandidatePortalPage() {
               (location === 'current' && candidateFormConfig.address.currentAddressEnabled) ||
               (location === 'permanent' && candidateFormConfig.address.permanentAddressEnabled),
           ) as ('current' | 'permanent')[]);
+
+  const updateFresherStatus = (checked: boolean) => {
+    setForm((previous) => ({
+      ...previous,
+      isFresher: checked ? 'true' : 'false',
+    }));
+    if (!checked) {
+      if (usesDynamicEmploymentForm) {
+        setDynamicEmploymentRecords((previous) => {
+          const next = [...previous];
+          while (next.length < dynamicEmploymentMinimum) {
+            next.push(emptyDynamicEmploymentRecord());
+          }
+          return next;
+        });
+      } else {
+        setPastEmployments((previous) => {
+          const next = [...previous];
+          while (next.length < minPastEmploymentRecords) {
+            next.push(emptyPastEmployment());
+          }
+          return next;
+        });
+      }
+      return;
+    }
+    setFieldErrors((previous) =>
+      Object.fromEntries(
+        Object.entries(previous).filter(
+          ([key]) => !key.startsWith('past_') && !key.startsWith('employment_'),
+        ),
+      ),
+    );
+  };
 
   // Each tab saves only its own fields, so one section can never block another.
   const saveSection = async (section: SectionKey, automatic = false): Promise<boolean> => {
@@ -3368,6 +3405,7 @@ export default function CandidatePortalPage() {
     });
   };
   const saveReferenceChecks = async (automatic = false): Promise<boolean> => {
+    if (isFresher) return true;
     const references = referencesWithDetails(referenceChecks);
     if (references.length > 5) {
       if (!automatic) setError('You can add up to 5 professional references.');
@@ -3529,6 +3567,7 @@ export default function CandidatePortalPage() {
       return;
     }
     if (
+      !isFresher &&
       candidateFormConfig.sections.reference.enabled &&
       !(await saveReferenceChecks(false))
     ) {
@@ -4265,11 +4304,15 @@ export default function CandidatePortalPage() {
       tab: 'reference',
       title: 'Professional references',
       description:
-        'Provide contact details for people who can verify your professional work history.',
-      details: [
-        'Previous manager, team leader, reporting manager or senior colleague',
-        'Provide at least one contact method for each referee',
-      ],
+        isFresher
+          ? 'You indicated that you are a fresher. Professional reference fields are hidden.'
+          : 'Provide contact details for people who can verify your professional work history.',
+      details: isFresher
+        ? ['No professional references are required when you select “I am a fresher”.']
+        : [
+            'Previous manager, team leader, reporting manager or senior colleague',
+            'Provide at least one contact method for each referee',
+          ],
     });
   }
   if (visibleTabs.some(({ key }) => key === 'education')) {
@@ -5664,41 +5707,7 @@ export default function CandidatePortalPage() {
               <input
                 type="checkbox"
                 checked={isFresher}
-                onChange={(event) => {
-                  setForm((previous) => ({
-                    ...previous,
-                    isFresher: event.target.checked ? 'true' : 'false',
-                  }));
-                  if (!event.target.checked) {
-                    if (usesDynamicEmploymentForm) {
-                      setDynamicEmploymentRecords((previous) => {
-                        const next = [...previous];
-                        while (next.length < dynamicEmploymentMinimum) {
-                          next.push(emptyDynamicEmploymentRecord());
-                        }
-                        return next;
-                      });
-                    } else {
-                      setPastEmployments((previous) => {
-                        const next = [...previous];
-                        while (next.length < minPastEmploymentRecords) {
-                          next.push(emptyPastEmployment());
-                        }
-                        return next;
-                      });
-                    }
-                  }
-                  if (event.target.checked) {
-                    setFieldErrors((previous) =>
-                      Object.fromEntries(
-                        Object.entries(previous).filter(
-                          ([key]) =>
-                            !key.startsWith('past_') && !key.startsWith('employment_'),
-                        ),
-                      ),
-                    );
-                  }
-                }}
+                onChange={(event) => updateFresherStatus(event.target.checked)}
                 disabled={profileReadOnly}
                 className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
               />
@@ -6423,6 +6432,26 @@ export default function CandidatePortalPage() {
                 )}
               </div>
               {key === 'reference' && (
+                fresherOptionEnabled && (
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={isFresher}
+                      onChange={(event) => updateFresherStatus(event.target.checked)}
+                      disabled={profileReadOnly}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                    />
+                    <span>
+                      <span className="block font-semibold text-slate-900">I am a fresher</span>
+                      <span className="mt-1 block text-xs text-slate-500">
+                        Select this if you have no employment history. Professional reference
+                        fields will be hidden.
+                      </span>
+                    </span>
+                  </label>
+                )
+              )}
+              {key === 'reference' && !isFresher && (
                 <SectionCard
                   icon={Users}
                   title="Professional referees"
@@ -7443,10 +7472,19 @@ export default function CandidatePortalPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                    One or more required profile fields or forms still need attention. Return to the
-                    overview checklist and complete every item marked with a red asterisk.
-                  </p>
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                    <p>
+                      One or more required profile fields or forms still need attention. Open the
+                      overview checklist to find the section that needs completion.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('overview')}
+                      className="mt-2 font-semibold underline underline-offset-2"
+                    >
+                      Open overview checklist
+                    </button>
+                  </div>
                 )}
               </SectionCard>
             ) : (
