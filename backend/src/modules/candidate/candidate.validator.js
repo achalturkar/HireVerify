@@ -122,8 +122,12 @@ const formUpdateValidator = {
       addressVerificationLocations: Joi.array()
         .items(Joi.string().valid('current', 'permanent'))
         .unique(),
+      addressDetails: Joi.object().unknown(true),
+      policeVerificationHistory: Joi.array()
+        .max(50)
+        .items(Joi.object().unknown(true)),
       educationHistory: Joi.array()
-        .max(5)
+        .max(50)
         .items(
           Joi.object({
             id: Joi.string().max(64),
@@ -133,11 +137,11 @@ const formUpdateValidator = {
             universityName: Joi.string().allow(null, ''),
             yearOfPassing: Joi.alternatives().try(Joi.string(), Joi.number()).allow(null, ''),
             gradeOrPercentage: Joi.string().allow(null, ''),
-          }).unknown(false),
+          }).unknown(true),
         ),
       employmentHistory: Joi.array()
         .min(1)
-        .max(31)
+        .max(50)
         .items(
           Joi.object({
             id: Joi.string().max(64),
@@ -154,7 +158,7 @@ const formUpdateValidator = {
             employerHrName: Joi.string().allow(null, ''),
             employerHrPhone: Joi.string().allow(null, ''),
             employerHrEmail: Joi.string().allow(null, ''),
-          }).unknown(false),
+          }).unknown(true),
         ),
       referenceChecks: Joi.array()
         .max(5)
@@ -172,7 +176,7 @@ const formUpdateValidator = {
             candidateDesignation: Joi.string().allow(null, ''),
             candidateDepartment: Joi.string().allow(null, ''),
             linkedInProfile: Joi.string().allow(null, ''),
-          }).unknown(false),
+          }).unknown(true),
         ),
     })
     .min(1),

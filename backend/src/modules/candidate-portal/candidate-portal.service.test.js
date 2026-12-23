@@ -394,6 +394,61 @@ test('allows company-side personal and family edits with empty optional fields',
   }
 });
 
+test('allows company admins to save incomplete reference records while editing the candidate form', async () => {
+  const originalFindFirst = prisma.candidate.findFirst;
+  const originalCandidateUpdate = prisma.candidate.update;
+  const candidate = candidateWithAddress();
+  candidate.id = 'candidate-id';
+  candidate.companyId = 'company-id';
+  candidate.isDeleted = false;
+  candidate.client.candidateFormConfig.sections.reference = { enabled: true };
+  candidate.client.candidateFormConfig.dynamicForms.REFERENCE = {
+    enabled: true,
+    definition: {
+      sections: [
+        {
+          id: 'professional-reference',
+          fields: [
+            { key: 'reference_name', type: 'text', required: true },
+            { key: 'relationship', type: 'text', required: true },
+          ],
+        },
+      ],
+    },
+  };
+  let savedData;
+  prisma.candidate.findFirst = async () => candidate;
+  prisma.candidate.update = async ({ data }) => {
+    savedData = data;
+    return Object.assign(candidate, data);
+  };
+
+  try {
+    await updateProfileByCompany({
+      candidateId: candidate.id,
+      companyId: candidate.companyId,
+      payload: {
+        candidateNotes: 'Updated by company admin',
+        referenceChecks: [{ id: 'reference-1', reference_name: 'Mahesh' }],
+      },
+    });
+
+    assert.equal(savedData.candidateNotes, 'Updated by company admin');
+    assert.deepEqual(savedData.referenceChecks, [
+      { id: 'reference-1', reference_name: 'Mahesh', relationship: null },
+    ]);
+    assert.ok(
+      getCandidateProgress(candidate).pending.some(
+        (item) =>
+          item.key === 'client-reference-field:professional-reference:relationship:0',
+      ),
+    );
+  } finally {
+    prisma.candidate.findFirst = originalFindFirst;
+    prisma.candidate.update = originalCandidateUpdate;
+  }
+});
+
 test('requires structured address fields and location-specific proofs for legacy portal cases', () => {
   const pending = getCandidateProgress(candidateWithAddress()).pending;
   const pendingKeys = pending.map((item) => item.key);
@@ -1398,5 +1453,161 @@ test('uses snapshot police fields and documents without adding duplicate client-
       'dynamic-document:POLICE:POLICE_STARTER:police_verification:ADDRESS_PROOF:police-address-1'),
   );
   assert.ok(!pending.some((item) => item.key.startsWith('client-police-')));
+});
+
+test('uses saved candidate profile data and client uploads to satisfy snapshot requirements', () => {
+  const candidate = candidateWithAddress({
+    current_address_line: '12 Main Road',
+    current_city: 'Pune',
+    current_state: 'Maharashtra',
+    current_postal_code: '411001',
+    residence_type: 'Owned',
+    permanent_same_as_current: 'Yes',
+  });
+  candidate.educationHistory = [
+    {
+      id: 'education-1',
+      institution_name: 'Example College',
+      qualification: 'Graduate',
+      start_date: '2018-06-01',
+      completion_date: '2021-05-31',
+    },
+  ];
+  candidate.employmentHistory = [
+    {
+      id: 'employment-1',
+      employer_name: 'Example Company',
+      job_title: 'Analyst',
+      employment_start_date: '2021-06-01',
+      currently_employed: 'Yes',
+    },
+  ];
+  candidate.policeVerificationHistory = [
+    { id: 'police-1', police_address: '12 Main Road, Pune' },
+  ];
+  candidate.consents = [
+    { consentType: 'BGV_CONSENT', consentGiven: true, revokedAt: null },
+  ];
+  candidate.documents.push(
+    {
+      documentType: 'ADDRESS_PROOF',
+      documentCategory: 'ADDRESS',
+      documentNumber: 'ADDRESS_VERIFICATION:current',
+      documentRequirementCode: null,
+    },
+    {
+      documentType: 'OTHER',
+      documentCategory: 'EDUCATION',
+      documentNumber: 'education-1',
+      documentRequirementCode: 'CLIENT_EDUCATION:education_history:EDUCATION_CERTIFICATE',
+    },
+    {
+      documentType: 'OTHER',
+      documentCategory: 'EMPLOYMENT',
+      documentNumber: 'employment-1',
+      documentRequirementCode: 'CLIENT_EMPLOYMENT:employment_history:OFFER_LETTER',
+    },
+  );
+  candidate.bgvCases = [
+    {
+      id: 'case-1',
+      status: 'IN_PROGRESS',
+      checks: [],
+      formConfigSnapshot: {
+        forms: [
+          {
+            checkType: 'ADDRESS',
+            templateCode: 'ADDRESS_STARTER',
+            formKey: 'ADDRESS:ADDRESS_STARTER',
+            definition: {
+              sections: [
+                {
+                  id: 'address_details',
+                  fields: [
+                    { key: 'current_address_line', label: 'Current address', type: 'text', required: true },
+                    { key: 'current_city', label: 'City', type: 'text', required: true },
+                    { key: 'current_state', label: 'State', type: 'text', required: true },
+                    { key: 'current_postal_code', label: 'Postal code', type: 'text', required: true },
+                    { key: 'residence_type', label: 'Residence type', type: 'text', required: true },
+                    { key: 'permanent_same_as_current', label: 'Same address', type: 'text', required: true },
+                  ],
+                  documents: [
+                    { code: 'CURRENT_ADDRESS_PROOF', label: 'Current address proof', required: true },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            checkType: 'EDUCATION',
+            templateCode: 'EDUCATION_STARTER',
+            formKey: 'EDUCATION:EDUCATION_STARTER',
+            definition: {
+              sections: [
+                {
+                  id: 'education_history',
+                  label: 'Education history',
+                  repeatable: true,
+                  minItems: 1,
+                  fields: [
+                    { key: 'institution_name', label: 'Institution', type: 'text', required: true },
+                    { key: 'qualification', label: 'Qualification', type: 'text', required: true },
+                    { key: 'start_date', label: 'Start date', type: 'date', required: true },
+                    { key: 'completion_date', label: 'Completion date', type: 'date', required: true },
+                  ],
+                  documents: [
+                    { code: 'EDUCATION_CERTIFICATE', label: 'Certificate', required: true },
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            checkType: 'EMPLOYMENT',
+            templateCode: 'EMPLOYMENT_STARTER',
+            formKey: 'EMPLOYMENT:EMPLOYMENT_STARTER',
+            definition: {
+              sections: [
+                {
+                  id: 'employment_history',
+                  label: 'Employment history',
+                  repeatable: true,
+                  minItems: 1,
+                  fields: [
+                    { key: 'employer_name', label: 'Employer', type: 'text', required: true },
+                    { key: 'job_title', label: 'Job title', type: 'text', required: true },
+                    { key: 'employment_start_date', label: 'Start date', type: 'date', required: true },
+                    { key: 'currently_employed', label: 'Current employer', type: 'text', required: true },
+                  ],
+                  documents: [{ code: 'OFFER_LETTER', label: 'Offer Letter', required: true }],
+                },
+              ],
+            },
+          },
+          {
+            checkType: 'POLICE',
+            templateCode: 'POLICE_STARTER',
+            formKey: 'POLICE:POLICE_STARTER',
+            definition: {
+              sections: [
+                {
+                  id: 'police_verification',
+                  label: 'Police verification address',
+                  repeatable: true,
+                  minItems: 1,
+                  fields: [
+                    { key: 'police_address', label: 'Police address', type: 'text', required: true },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      formSubmission: { responses: {} },
+    },
+  ];
+
+  assert.deepEqual(getCandidateProgress(candidate).pending, []);
 });
 

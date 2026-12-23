@@ -507,6 +507,182 @@ const getClientEmploymentRequirementCode = (section, document) =>
   `CLIENT_EMPLOYMENT:${section.id}:${document.code}`;
 const getClientPoliceRequirementCode = (checkType, section, document) =>
   `CLIENT_POLICE:${checkType}:${section.id}:${document.code}`;
+const hasCandidateFormValue = (value) =>
+  value !== null &&
+  value !== undefined &&
+  !(typeof value === 'string' && value.trim() === '');
+const normalizeCandidateFormKey = (key) => key.toLowerCase().replace(/[^a-z0-9]/g, '');
+const CANDIDATE_FORM_FIELD_ALIASES = {
+  address_line: ['currentAddress'],
+  current_address_line: ['currentAddress'],
+  permanent_address_line: ['permanentAddress'],
+  qualification: ['highestQualification'],
+  education_level: ['highestQualification', 'qualification'],
+  course_name: ['courseName'],
+  degree_name: ['courseName'],
+  institution_name: ['institutionName'],
+  school_name: ['institutionName'],
+  university_name: ['universityName'],
+  board_name: ['universityName'],
+  year_of_passing: ['yearOfPassing'],
+  completion_year: ['yearOfPassing'],
+  grade_or_percentage: ['gradeOrPercentage'],
+  percentage: ['gradeOrPercentage'],
+  cgpa: ['gradeOrPercentage'],
+  employer_name: ['employerName', 'currentEmployer'],
+  company_name: ['employerName', 'currentEmployer'],
+  job_title: ['designation', 'employeeDesignation'],
+  employment_start_date: ['startDate', 'joiningDate'],
+  employment_end_date: ['endDate'],
+};
+const candidateFormFallbackRecords = (checkType, candidate) => {
+  const type = checkType.toUpperCase();
+  if (POLICE_VERIFICATION_FORM_TYPES.has(type)) {
+    const records = Array.isArray(candidate.policeVerificationHistory)
+      ? candidate.policeVerificationHistory
+      : [];
+    return records.map((record, index) => ({
+      ...record,
+      __recordId:
+        record.__recordId ||
+        record.id ||
+        (records.length === 1 ? 'police-1' : `police-${index + 1}`),
+    }));
+  }
+  if (type.includes('ADDRESS')) {
+    const addressDetails =
+      candidate.addressDetails &&
+      typeof candidate.addressDetails === 'object' &&
+      !Array.isArray(candidate.addressDetails)
+        ? candidate.addressDetails
+        : {};
+    return [{ ...candidate, ...addressDetails }];
+  }
+  if (type.includes('EDUCATION')) {
+    const records = Array.isArray(candidate.educationHistory) ? candidate.educationHistory : [];
+    return (records.length ? records : [candidate]).map(
+      (record) => ({ ...candidate, ...record }),
+    );
+  }
+  if (type.includes('EMPLOYMENT')) {
+    const records = Array.isArray(candidate.employmentHistory) ? candidate.employmentHistory : [];
+    return (records.length ? records : [candidate]).map(
+      (record) => ({ ...candidate, ...record }),
+    );
+  }
+  if (type.includes('REFERENCE')) {
+    return (Array.isArray(candidate.referenceChecks) ? candidate.referenceChecks : []).map(
+      (record) => ({ ...record }),
+    );
+  }
+  return [{ ...candidate }];
+};
+const fallbackCandidateFormValue = (key, candidateRecord, sourceRecord) => {
+  const keys = [key, ...(CANDIDATE_FORM_FIELD_ALIASES[key] || [])];
+  for (const candidateKey of keys) {
+    if (hasCandidateFormValue(sourceRecord[candidateKey])) return sourceRecord[candidateKey];
+    if (hasCandidateFormValue(candidateRecord[candidateKey])) return candidateRecord[candidateKey];
+  }
+  const normalizedKey = normalizeCandidateFormKey(key);
+  for (const record of [sourceRecord, candidateRecord]) {
+    const matchedKey = Object.keys(record).find(
+      (recordKey) =>
+        normalizeCandidateFormKey(recordKey) === normalizedKey &&
+        hasCandidateFormValue(record[recordKey]),
+    );
+    if (matchedKey) return record[matchedKey];
+  }
+  return undefined;
+};
+const responsesForCandidateFormSnapshot = (candidate, snapshot, savedResponses) => {
+  const responses = { ...(savedResponses || {}) };
+  const candidateRecord = Object.fromEntries(
+    Object.entries(candidate).filter(([, value]) => value !== undefined),
+  );
+  for (const form of snapshot.forms || []) {
+    const templateCode = form.formKey.slice(form.checkType.length + 1);
+    const legacyKey = `${form.checkType}_${templateCode}`;
+    const formResponse = {
+      ...(responses[legacyKey] && typeof responses[legacyKey] === 'object'
+        ? responses[legacyKey]
+        : {}),
+      ...(responses[form.formKey] && typeof responses[form.formKey] === 'object'
+        ? responses[form.formKey]
+        : {}),
+    };
+    const fallbackRecords = candidateFormFallbackRecords(form.checkType, candidate);
+    for (const section of form.definition?.sections || []) {
+      if (section.enabled === false) continue;
+      const current = formResponse[section.id];
+      const submittedRecords = section.repeatable
+        ? Array.isArray(current)
+          ? current.filter((record) => record && typeof record === 'object' && !Array.isArray(record))
+          : []
+        : [current && typeof current === 'object' && !Array.isArray(current) ? current : {}];
+      const recordCount = section.repeatable
+        ? Math.max(submittedRecords.length, fallbackRecords.length)
+        : 1;
+      const mergedRecords = Array.from({ length: recordCount }, (_, index) => {
+        const submitted = submittedRecords[index] || {};
+        const source = fallbackRecords[index] || fallbackRecords[0] || {};
+        const merged = { ...submitted };
+        for (const field of section.fields || []) {
+          if (field.enabled === false || hasCandidateFormValue(submitted[field.key])) continue;
+          const value = fallbackCandidateFormValue(field.key, candidateRecord, source);
+          if (value !== undefined) merged[field.key] = value;
+        }
+        if (
+          POLICE_VERIFICATION_FORM_TYPES.has(form.checkType.toUpperCase()) &&
+          section.repeatable &&
+          !merged.__recordId
+        ) {
+          merged.__recordId = source.__recordId;
+        }
+        return merged;
+      });
+      formResponse[section.id] = section.repeatable
+        ? mergedRecords
+        : mergedRecords[0] || {};
+    }
+    responses[form.formKey] = formResponse;
+  }
+  return responses;
+};
+const hasMatchingCandidateFormDocument = (
+  item,
+  form,
+  section,
+  document,
+  record,
+  policeRecordScoped,
+) => {
+  const type = form.checkType.toUpperCase();
+  const documentSuffix = `:${section.id}:${document.code}`;
+  if (
+    type.includes('ADDRESS') &&
+    item.documentNumber === addressFormDocumentNumber(document.code)
+  ) {
+    return (
+      item.documentCategory === 'ADDRESS' ||
+      ADDRESS_DOCUMENT_TYPES.includes(item.documentType)
+    );
+  }
+  const legacyPrefix = type.includes('EDUCATION')
+    ? 'CLIENT_EDUCATION:'
+    : type.includes('EMPLOYMENT')
+      ? 'CLIENT_EMPLOYMENT:'
+      : type.includes('REFERENCE')
+        ? 'CLIENT_REFERENCE:'
+        : POLICE_VERIFICATION_FORM_TYPES.has(type)
+          ? 'CLIENT_POLICE:'
+          : null;
+  return Boolean(
+    legacyPrefix &&
+      item.documentRequirementCode?.startsWith(legacyPrefix) &&
+      item.documentRequirementCode.endsWith(documentSuffix) &&
+      (!policeRecordScoped || item.documentNumber === record.__recordId),
+  );
+};
 const getClientFormSections = (candidateFormConfig, checkType) => {
   const form = candidateFormConfig.dynamicForms?.[checkType];
   return form?.enabled !== false && Array.isArray(form?.definition?.sections)
@@ -606,7 +782,11 @@ const pendingFor = (candidate) => {
   const pending = [];
   const formSnapshot = activeCase?.formConfigSnapshot;
   if (formSnapshot && Array.isArray(formSnapshot.forms)) {
-    const responses = activeCase.formSubmission?.responses || {};
+    const responses = responsesForCandidateFormSnapshot(
+      candidate,
+      formSnapshot,
+      activeCase.formSubmission?.responses || {},
+    );
     for (const form of formSnapshot.forms) {
       const formResponse = responses[form.formKey] || {};
       for (const section of form.definition?.sections || []) {
@@ -671,9 +851,17 @@ const pendingFor = (candidate) => {
             if (
               !existingDocuments.some(
                 (item) =>
-                  item.caseId === activeCase.id &&
-                  item.documentRequirementCode === requirementCode &&
-                  (!policeRecordScoped || item.documentNumber === documentNumber),
+                  (item.caseId === activeCase.id &&
+                    item.documentRequirementCode === requirementCode &&
+                    (!policeRecordScoped || item.documentNumber === documentNumber)) ||
+                  hasMatchingCandidateFormDocument(
+                    item,
+                    form,
+                    section,
+                    document,
+                    record,
+                    policeRecordScoped,
+                  ),
               )
             ) {
               pending.push({
@@ -2388,7 +2576,12 @@ const assertPortalEditable = async (token) => {
 const updateProfileData = async (
   invitation,
   payload,
-  { allowLocked = false, updateStatus = true, currentUser } = {},
+  {
+    allowLocked = false,
+    updateStatus = true,
+    currentUser,
+    allowPartialReferenceSave = false,
+  } = {},
 ) => {
   if (!allowLocked && isPortalLocked(invitation.candidate)) {
     throw new ConflictError(
@@ -2466,11 +2659,13 @@ const updateProfileData = async (
   ) {
     throw new BadRequestError('The partial reference save option must be a boolean.');
   }
-  const allowPartialReferenceChecks = data.allowPartialReferenceChecks === true;
-  delete data.allowPartialReferenceChecks;
-  if (allowPartialReferenceChecks && data.referenceChecks === undefined) {
+  if (data.allowPartialReferenceChecks === true && data.referenceChecks === undefined) {
     throw new BadRequestError('Reference details are required for a partial reference save.');
   }
+  const allowPartialReferenceChecks =
+    data.referenceChecks !== undefined &&
+    (allowPartialReferenceSave || data.allowPartialReferenceChecks === true);
+  delete data.allowPartialReferenceChecks;
   if (allowLocked && hasCandidateName(payload))
     Object.assign(data, normalizeCandidateName(payload, invitation.candidate));
   if (data.email !== undefined) {
@@ -2883,7 +3078,10 @@ const updateProfileData = async (
         throw new BadRequestError('An address field key is invalid.');
       }
       const field = fields.get(key);
-      if (field?.type === 'checkbox') {
+      if (!field) {
+        throw new BadRequestError('An address field is not configured for this client.');
+      }
+      if (field.type === 'checkbox') {
         if (typeof value !== 'boolean') {
           throw new BadRequestError(`${field.label || key} must be selected as true or false.`);
         }
@@ -2898,7 +3096,7 @@ const updateProfileData = async (
         throw new BadRequestError(`${field?.label || key} cannot exceed 5,000 characters.`);
       }
       if (
-        field?.type === 'select' &&
+        field.type === 'select' &&
         Array.isArray(field.options) &&
         text &&
         !(field.key === 'residence_type' ? ['Own', 'Rented'] : field.options).includes(text)
@@ -3177,6 +3375,10 @@ const updateProfileData = async (
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         throw new BadRequestError('Each education record must be an object.');
       }
+      const allowedFields = new Set(['id', ...Object.keys(EDUCATION_HISTORY_FIELDS)]);
+      if (Object.keys(record).some((key) => !allowedFields.has(key))) {
+        throw new BadRequestError('An education record contains an unsupported field.');
+      }
       const id = typeof record.id === 'string' ? record.id.trim() : '';
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id))
         throw new BadRequestError('Each education record must have a valid ID.');
@@ -3254,6 +3456,23 @@ const updateProfileData = async (
         ['currently_employed', 'currentlyEmployed'].includes(field.key),
       );
       const dynamicFieldByKey = new Map(dynamicFields.map((field) => [field.key, field]));
+      const allowedRecordFields = new Set([
+        'id',
+        'isCurrent',
+        'isFresher',
+        'startDate',
+        'endDate',
+        ...Object.keys(EMPLOYMENT_HISTORY_FIELDS),
+        ...dynamicFieldByKey.keys(),
+      ]);
+      for (const record of payload.employmentHistory) {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) {
+          throw new BadRequestError('Each employment record must be an object.');
+        }
+        if (Object.keys(record).some((key) => !allowedRecordFields.has(key))) {
+          throw new BadRequestError('An employment record contains an unsupported field.');
+        }
+      }
       let normalizedRecords;
       if (requestedFresher) {
         normalizedRecords = existingHistory.map((record) => ({ ...record }));
@@ -3498,6 +3717,17 @@ const updateProfileData = async (
         throw new BadRequestError(
           'The first employment record must be current and all other records must be past employment.',
         );
+      }
+      const allowedRecordFields = new Set([
+        'id',
+        'isCurrent',
+        'isFresher',
+        'startDate',
+        'endDate',
+        ...Object.keys(EMPLOYMENT_HISTORY_FIELDS),
+      ]);
+      if (Object.keys(record).some((field) => !allowedRecordFields.has(field))) {
+        throw new BadRequestError('An employment record contains an unsupported field.');
       }
       const suppliedId = typeof record.id === 'string' ? record.id.trim() : '';
       if (
@@ -3820,6 +4050,7 @@ const updateProfileByCompany = async ({ candidateId, companyId, payload, current
     allowLocked: true,
     updateStatus: false,
     currentUser,
+    allowPartialReferenceSave: true,
   });
   return candidate.companyId;
 };
