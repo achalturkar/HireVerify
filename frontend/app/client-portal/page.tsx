@@ -64,6 +64,7 @@ import {
   type PortalCase,
   type PortalDashboardSummary,
   type PortalListFilters,
+  type PortalPageSize,
   type PortalReport,
   type PortalSubclient,
 } from '@/src/lib/api/client-portal';
@@ -85,6 +86,8 @@ const EMPTY_CANDIDATE: CandidateValues = {
   gender: '',
   subclientId: '',
 };
+const PAGE_SIZE_STORAGE_KEY = 'hireverify-client-portal-page-size';
+const PAGE_SIZE_OPTIONS: PortalPageSize[] = [20, 50, 100];
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof ClientPortalApiError ? error.message : fallback;
@@ -195,6 +198,7 @@ export default function ClientPortalPage() {
   ) as PortalTab;
   const activeTab = availableTabs.includes(tab) ? tab : (availableTabs[0] ?? 'candidates');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PortalPageSize>(20);
   const [candidates, setCandidates] = useState<PortalCandidate[]>([]);
   const [cases, setCases] = useState<PortalCase[]>([]);
   const [reports, setReports] = useState<PortalReport[]>([]);
@@ -236,6 +240,21 @@ export default function ClientPortalPage() {
     setPage(1);
     setFilters((current) => ({ ...current, [key]: value }));
   };
+  const clearFilters = () => {
+    setPage(1);
+    setFilters({ search: '', status: '', dateFrom: '', dateTo: '', subclientId: '' });
+  };
+  const activeFilterCount = Object.values(filters).filter((value) => Boolean(value?.trim())).length;
+
+  useEffect(() => {
+    const storedPageSize = Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY));
+    if (!PAGE_SIZE_OPTIONS.includes(storedPageSize as PortalPageSize)) return;
+    const timer = window.setTimeout(
+      () => setPageSize(storedPageSize as PortalPageSize),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
   const canViewSubclients =
     hasPortalPermission(permissions, 'clientportal.subclients.view', isPortalAdmin) ||
     hasPortalPermission(permissions, 'clientportal.subclients.manage', isPortalAdmin);
@@ -280,7 +299,7 @@ export default function ClientPortalPage() {
         activeTab === 'candidates' &&
         hasPortalPermission(permissions, 'clientportal.candidates.view', isPortalAdmin)
       ) {
-        const result = await listPortalCandidates(page, accessToken, candidateFilters);
+        const result = await listPortalCandidates(page, accessToken, candidateFilters, pageSize);
         setCandidates(result.items);
         setTotal(result.total);
         setTotalPages(result.totalPages);
@@ -288,7 +307,7 @@ export default function ClientPortalPage() {
         activeTab === 'cases' &&
         hasPortalPermission(permissions, 'clientportal.cases.view', isPortalAdmin)
       ) {
-        const result = await listPortalCases(page, accessToken, caseFilters);
+        const result = await listPortalCases(page, accessToken, caseFilters, pageSize);
         setCases(result.items);
         setTotal(result.total);
         setTotalPages(result.totalPages);
@@ -296,7 +315,7 @@ export default function ClientPortalPage() {
         activeTab === 'reports' &&
         hasPortalPermission(permissions, 'clientportal.reports.view', isPortalAdmin)
       ) {
-        const result = await listPortalReports(page, accessToken, caseFilters);
+        const result = await listPortalReports(page, accessToken, caseFilters, pageSize);
         setReports(result.items);
         setTotal(result.total);
         setTotalPages(result.totalPages);
@@ -309,7 +328,7 @@ export default function ClientPortalPage() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, activeTab, filters, isPortalAdmin, page, permissions]);
+  }, [accessToken, activeTab, filters, isPortalAdmin, page, pageSize, permissions]);
 
   useEffect(() => {
     if (
@@ -1836,10 +1855,25 @@ export default function ClientPortalPage() {
                 className={inputClass}
               />
             </label>
+            <div className="flex items-end justify-between gap-3 sm:col-span-2 lg:col-span-4 xl:col-span-5">
+              <span className="text-[11px] text-[var(--muted)]" aria-live="polite">
+                {activeFilterCount > 0
+                  ? `${activeFilterCount} filter${activeFilterCount === 1 ? '' : 's'} applied`
+                  : 'No filters applied'}
+              </span>
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={activeFilterCount === 0}
+                className="rounded-md border border-[var(--border)] px-3 py-1.5 text-[11px] font-medium hover:bg-[var(--surface-muted)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Clear filters
+              </button>
+            </div>
           </section>
 
           <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
               <div>
                 <h2 className="text-[14px] font-semibold">
                   {activeTab === 'candidates'
@@ -1852,6 +1886,27 @@ export default function ClientPortalPage() {
                   {total} record{total === 1 ? '' : 's'}
                 </p>
               </div>
+              <label className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                Rows per page
+                <select
+                  value={pageSize}
+                  onChange={(event) => {
+                    const nextSize = Number(event.target.value);
+                    if (!PAGE_SIZE_OPTIONS.includes(nextSize as PortalPageSize)) return;
+                    const selectedSize = nextSize as PortalPageSize;
+                    setPage(1);
+                    setPageSize(selectedSize);
+                    window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(selectedSize));
+                  }}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[11px] font-medium text-[var(--foreground)]"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             {loading ? (
               <p className="px-5 py-12 text-center text-[12px] text-[var(--muted)]">Loading…</p>
@@ -2135,8 +2190,7 @@ export default function ClientPortalPage() {
               <span>
                 {total === 0
                   ? '0 records'
-                  : `${(page - 1) * 20 + 1}–${Math.min(page * 20, total)} of ${total} records`}{' '}
-                · 20 per page
+                  : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} records`}
               </span>
               <div className="flex items-center gap-2">
                 <span>

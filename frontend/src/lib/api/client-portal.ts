@@ -270,6 +270,8 @@ export interface PortalPage<T> {
   totalPages: number;
 }
 
+export type PortalPageSize = 20 | 50 | 100;
+
 export interface PortalDashboardSummary {
   period: 'monthly' | 'yearly';
   year: number;
@@ -492,8 +494,9 @@ async function list<T>(
   page: number,
   token: string | null,
   filters: PortalListFilters = {},
+  pageSize: PortalPageSize = 20,
 ): Promise<PortalPage<T>> {
-  const query = new URLSearchParams({ page: String(page), limit: '20' });
+  const query = new URLSearchParams({ page: String(page), limit: String(pageSize) });
   Object.entries(filters).forEach(([key, value]) => {
     if (value) query.set(key, value);
   });
@@ -530,7 +533,8 @@ export const listPortalCandidates = (
   page: number,
   token: string | null,
   filters?: PortalListFilters,
-) => list<PortalCandidate>('/candidates', page, token, filters);
+  pageSize?: PortalPageSize,
+) => list<PortalCandidate>('/candidates', page, token, filters, pageSize);
 
 export async function getPortalCandidateFormConfig(
   token: string | null,
@@ -697,8 +701,12 @@ export async function setPortalCandidateAccess(
   return result.data;
 }
 
-export const listPortalCases = (page: number, token: string | null, filters?: PortalListFilters) =>
-  list<PortalCase>('/cases', page, token, filters);
+export const listPortalCases = (
+  page: number,
+  token: string | null,
+  filters?: PortalListFilters,
+  pageSize?: PortalPageSize,
+) => list<PortalCase>('/cases', page, token, filters, pageSize);
 
 export async function getPortalCase(id: string, token: string | null): Promise<PortalCaseDetail> {
   const result = await request<{ data: PortalCaseDetail }>(`/cases/${id}`, token);
@@ -741,7 +749,8 @@ export const listPortalReports = (
   page: number,
   token: string | null,
   filters?: PortalListFilters,
-) => list<PortalReport>('/reports', page, token, filters);
+  pageSize?: PortalPageSize,
+) => list<PortalReport>('/reports', page, token, filters, pageSize);
 
 export const listPortalInvoices = (
   page: number,

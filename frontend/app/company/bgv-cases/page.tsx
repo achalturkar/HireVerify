@@ -41,6 +41,10 @@ import type { CreateBGVCasePayload } from '@/src/types/bgv';
 import type { Client } from '@/src/types/client';
 import type { PaginationMeta } from '@/src/types/user';
 
+type CasePageSize = 20 | 50 | 100;
+const CASE_PAGE_SIZE_STORAGE_KEY = 'hireverify-company-bgv-cases-page-size';
+const CASE_PAGE_SIZE_OPTIONS: CasePageSize[] = [20, 50, 100];
+
 const statuses: BGVCaseStatus[] = [
   'DRAFT',
   'INITIATED',
@@ -98,6 +102,7 @@ export default function BGVCaseListPage() {
   const [items, setItems] = useState<BGVCase[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<CasePageSize>(20);
   const [search, setSearch] = useState('');
   const [clientId, setClientId] = useState(initialClientId);
   const [subclientId, setSubclientId] = useState('');
@@ -128,7 +133,7 @@ export default function BGVCaseListPage() {
       const data = await listBGVCases(
         {
           page,
-          limit: 20,
+          limit: pageSize,
           search,
           clientId: clientId || undefined,
           subclientId: subclientId || undefined,
@@ -151,6 +156,7 @@ export default function BGVCaseListPage() {
   }, [
     accessToken,
     page,
+    pageSize,
     search,
     clientId,
     subclientId,
@@ -160,6 +166,16 @@ export default function BGVCaseListPage() {
     initiatedTo,
     sortOrder,
   ]);
+
+  useEffect(() => {
+    const storedPageSize = Number(window.localStorage.getItem(CASE_PAGE_SIZE_STORAGE_KEY));
+    if (!CASE_PAGE_SIZE_OPTIONS.includes(storedPageSize as CasePageSize)) return;
+    const timer = window.setTimeout(
+      () => setPageSize(storedPageSize as CasePageSize),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -866,10 +882,44 @@ export default function BGVCaseListPage() {
             </tbody>
           </table>
         </div>
-        <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] px-5 py-3 text-[12px] text-[var(--muted)]">
-          <span>{meta.total} cases</span>
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3 text-[12px] text-[var(--muted)] sm:flex-row">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <span>
+              {meta.total === 0
+                ? '0 cases'
+                : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, meta.total)} of ${meta.total} cases`}
+            </span>
+            <label className="flex items-center gap-2">
+              Rows per page
+              <select
+                value={pageSize}
+                onChange={(event) => {
+                  const nextSize = Number(event.target.value);
+                  if (!CASE_PAGE_SIZE_OPTIONS.includes(nextSize as CasePageSize)) return;
+                  const selectedSize = nextSize as CasePageSize;
+                  setPage(1);
+                  setPageSize(selectedSize);
+                  window.localStorage.setItem(
+                    CASE_PAGE_SIZE_STORAGE_KEY,
+                    String(selectedSize),
+                  );
+                }}
+                className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[11px] text-[var(--foreground)]"
+              >
+                {CASE_PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="flex justify-center gap-2">
+            <span className="self-center text-[11px]">
+              Page {page} of {Math.max(1, meta.totalPages)}
+            </span>
             <button
+              type="button"
               disabled={page <= 1}
               onClick={() => setPage((value) => value - 1)}
               className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"
@@ -877,6 +927,7 @@ export default function BGVCaseListPage() {
               Previous
             </button>
             <button
+              type="button"
               disabled={page >= meta.totalPages}
               onClick={() => setPage((value) => value + 1)}
               className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"
