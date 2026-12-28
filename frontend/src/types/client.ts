@@ -494,9 +494,14 @@ export interface Client {
   clientCode: string;
   name: string;
   logoUrl: string | null;
+  primaryColor?: string | null;
   reportShowCompanyBranding: boolean;
   reportShowClientBranding: boolean;
   reportAttachmentsPerPage: 1 | 2;
+  portalRolePresets?: ClientPortalRolePreset[];
+  retentionPeriodDays?: number | null;
+  retentionStartEvent?: 'candidate_created' | 'case_created' | 'case_completed';
+  slaBusinessDays?: number | null;
   dailyStatusDigestEnabled: boolean;
   dailyStatusDigestTime: string;
   dailyStatusDigestTimezone: string;
@@ -560,6 +565,7 @@ export interface CreateClientPayload {
   clientCode: string;
   name: string;
   logoUrl?: string;
+  primaryColor?: string;
   website?: string;
   industry?: string;
   contactName?: string;
@@ -583,7 +589,11 @@ export interface UpdateClientPayload {
   logoUrl?: string;
   reportShowCompanyBranding?: boolean;
   reportShowClientBranding?: boolean;
+  primaryColor?: string | null;
   reportAttachmentsPerPage?: 1 | 2;
+  retentionPeriodDays?: number;
+  retentionStartEvent?: 'candidate_created' | 'case_created' | 'case_completed';
+  slaBusinessDays?: number;
   dailyStatusDigestEnabled?: boolean;
   dailyStatusDigestTime?: string;
   dailyStatusDigestTimezone?: string;
@@ -619,7 +629,15 @@ export type ClientPortalPermission =
   | 'clientportal.candidates.invite'
   | 'clientportal.candidates.portal.manage'
   | 'clientportal.subclients.view'
-  | 'clientportal.subclients.manage';
+  | 'clientportal.subclients.manage'
+  | 'clientportal.users.manage';
+
+export interface ClientPortalRolePreset {
+  id: string;
+  name: string;
+  description: string | null;
+  permissions: ClientPortalPermission[];
+}
 
 export type ClientPortalAccountMethod = 'INVITATION' | 'PASSWORD';
 
@@ -630,6 +648,7 @@ export interface ClientPortalUser {
   email: string;
   status: ClientStatus;
   permissions: ClientPortalPermission[];
+  roleId: string | null;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;

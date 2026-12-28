@@ -294,6 +294,18 @@ const PERMISSIONS = [
   // Audit
   // ==========================
   { key: 'audit.view', module: 'audit', action: 'view', description: 'View audit logs' },
+  {
+    key: 'retention.review',
+    module: 'retention',
+    action: 'review',
+    description: 'Review candidates whose retention period has expired',
+  },
+  {
+    key: 'retention.approve',
+    module: 'retention',
+    action: 'approve',
+    description: 'Approve candidate data anonymization after retention review',
+  },
 ];
 
 const PERMISSION_KEYS = PERMISSIONS.reduce((acc, permission) => {

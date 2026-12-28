@@ -24,6 +24,7 @@ const isTimeZoneValid = (value) => {
     return false;
   }
 };
+const isHexColor = (value) => typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value);
 
 /**
  * Create Client Validation
@@ -41,6 +42,7 @@ const createValidator = [
     .withMessage('logoUrl must be a valid URL'),
   body('reportShowCompanyBranding').optional().isBoolean(),
   body('reportShowClientBranding').optional().isBoolean(),
+  body('primaryColor').optional({ values: 'falsy' }).custom(isHexColor),
   body('reportAttachmentsPerPage').optional().isInt({ min: 1, max: 2 }),
   body('candidateFormConfig').optional().isObject(),
 
@@ -91,7 +93,13 @@ const updateValidator = [
     .withMessage('logoUrl must be a valid URL'),
   body('reportShowCompanyBranding').optional().isBoolean(),
   body('reportShowClientBranding').optional().isBoolean(),
+  body('primaryColor').optional({ values: 'falsy' }).custom(isHexColor),
   body('reportAttachmentsPerPage').optional().isInt({ min: 1, max: 2 }),
+  body('retentionPeriodDays').optional().isInt({ min: 0, max: 36500 }),
+  body('retentionStartEvent')
+    .optional()
+    .isIn(['candidate_created', 'case_created', 'case_completed']),
+  body('slaBusinessDays').optional().isInt({ min: 0, max: 365 }),
   body('dailyStatusDigestEnabled').optional().isBoolean(),
   body('dailyStatusDigestTime')
     .optional()
@@ -193,6 +201,25 @@ const idParamValidator = [param('id').isUUID()];
 
 const portalUsersValidator = [param('id').isUUID()];
 const portalUserIdValidator = [param('id').isUUID(), param('userId').isUUID()];
+const portalRoleParamsValidator = [param('id').isUUID()];
+const portalRoleIdValidator = [param('id').isUUID(), param('roleId').isUUID()];
+const portalRoleValidator = [
+  ...portalRoleParamsValidator,
+  body('name').isString().trim().isLength({ min: 1, max: 100 }),
+  body('description').optional({ values: 'falsy' }).isString().isLength({ max: 1000 }),
+  body('permissions')
+    .isArray({ min: 1 })
+    .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+];
+const updatePortalRoleValidator = [
+  ...portalRoleIdValidator,
+  body('name').optional().isString().trim().isLength({ min: 1, max: 100 }),
+  body('description').optional({ values: 'falsy' }).isString().isLength({ max: 1000 }),
+  body('permissions')
+    .optional()
+    .isArray({ min: 1 })
+    .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+];
 const invitePortalUserValidator = [
   ...portalUsersValidator,
   body('firstName').isString().trim().isLength({ min: 1, max: 100 }),
@@ -204,8 +231,11 @@ const invitePortalUserValidator = [
     .isString()
     .isLength({ min: 8, max: 128 }),
   body('permissions')
+    .optional()
     .isArray({ min: 1 })
     .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+  body('roleId').optional().isUUID(),
+  body().custom((value) => Boolean(value.roleId || value.permissions?.length)),
 ];
 const updatePortalUserValidator = [
   ...portalUserIdValidator,
@@ -217,7 +247,18 @@ const updatePortalUserValidator = [
     .optional()
     .isArray()
     .custom((values) => values.every((value) => CLIENT_PERMISSIONS.includes(value))),
+  body('roleId').optional({ values: 'null' }).isUUID(),
+  body().custom((value) => value.permissions === undefined || Array.isArray(value.permissions)),
   body('status').optional().isIn(['ACTIVE', 'INACTIVE']),
+];
+const retentionCandidateParamValidator = [
+  param('id').isUUID(),
+  param('candidateId').isUUID(),
+];
+const retentionLegalHoldValidator = [
+  ...retentionCandidateParamValidator,
+  body('legalHold').isBoolean(),
+  body('reason').optional({ values: 'falsy' }).isString().isLength({ max: 1000 }),
 ];
 
 /**
@@ -250,7 +291,13 @@ module.exports = {
   idParamValidator,
   portalUsersValidator,
   portalUserIdValidator,
+  portalRoleParamsValidator,
+  portalRoleIdValidator,
+  portalRoleValidator,
+  updatePortalRoleValidator,
   invitePortalUserValidator,
   updatePortalUserValidator,
+  retentionCandidateParamValidator,
+  retentionLegalHoldValidator,
   listValidator,
 };

@@ -1,4 +1,10 @@
-import type { CandidateFormConfig, ClientPortalPermission } from '@/src/types/client';
+import type {
+  CandidateFormConfig,
+  ClientPortalAccountMethod,
+  ClientPortalPermission,
+  ClientPortalRolePreset,
+  ClientPortalUser,
+} from '@/src/types/client';
 import type { VerificationDocumentSummary, VerificationInsufficiency, VerificationType } from '@/src/types/bgv';
 import type { CandidateDynamicFormSubmission, CandidateReferenceCheck } from '@/src/types/candidate';
 import { ApiError, authFetch } from './http';
@@ -188,6 +194,9 @@ export interface PortalCase {
   verificationChecks?: { type: string; label?: string | null; status: string }[];
   initiatedAt: string | null;
   completedAt: string | null;
+  slaTargetBusinessDays?: number | null;
+  slaDueAt?: string | null;
+  slaPausedAt?: string | null;
   createdAt: string;
   updatedAt?: string;
   candidate: {
@@ -546,6 +555,61 @@ export async function getPortalCandidateFormConfig(
 export async function listPortalSubclients(token: string | null): Promise<PortalSubclient[]> {
   const result = await request<{ data: PortalSubclient[] }>('/subclients', token);
   return result.data;
+}
+
+export async function listClientPortalUsers(token: string | null): Promise<ClientPortalUser[]> {
+  const result = await request<{ data: ClientPortalUser[] }>('/portal-users', token);
+  return result.data;
+}
+
+export async function listClientPortalRoles(
+  token: string | null,
+): Promise<ClientPortalRolePreset[]> {
+  const result = await request<{ data: ClientPortalRolePreset[] }>('/portal-roles', token);
+  return result.data;
+}
+
+export async function inviteClientPortalUser(
+  payload: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    permissions: ClientPortalPermission[];
+    accountMethod: ClientPortalAccountMethod;
+    password?: string;
+  },
+  token: string | null,
+): Promise<ClientPortalUser> {
+  const result = await request<{ data: ClientPortalUser }>('/portal-users', token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return result.data;
+}
+
+export async function updateClientPortalUser(
+  userId: string,
+  payload: {
+    permissions?: ClientPortalPermission[];
+    password?: string;
+    status?: 'ACTIVE' | 'INACTIVE';
+  },
+  token: string | null,
+): Promise<ClientPortalUser> {
+  const result = await request<{ data: ClientPortalUser }>(`/portal-users/${userId}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return result.data;
+}
+
+export async function deleteClientPortalUser(
+  userId: string,
+  token: string | null,
+): Promise<void> {
+  await request<{ data: { message: string } }>(`/portal-users/${userId}`, token, {
+    method: 'DELETE',
+  });
 }
 
 export async function createPortalSubclient(

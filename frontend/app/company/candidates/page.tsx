@@ -50,6 +50,9 @@ import type {
 } from '@/src/types/candidate';
 import type { Client } from '@/src/types/client';
 
+type CandidatePageSize = 10 | 20 | 50 | 100 | 200;
+const PAGE_SIZE_STORAGE_KEY = 'hireverify-company-candidates-page-size';
+const PAGE_SIZE_OPTIONS: CandidatePageSize[] = [10, 20, 50, 100, 200];
 const PAGE_SIZE = 10;
 const statusColor: Record<CandidateStatus, string> = {
   PENDING: '#64748B',
@@ -162,6 +165,7 @@ export default function CandidatesPage() {
     totalPages: 1,
   });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<CandidatePageSize>(PAGE_SIZE);
   const [refreshKey, setRefreshKey] = useState(0);
   const [search, setSearch] = useState('');
   const [clientId, setClientId] = useState(initialClientId);
@@ -226,7 +230,7 @@ export default function CandidatesPage() {
       const result = await listCandidates(
         {
           page,
-          limit: PAGE_SIZE,
+          limit: pageSize,
           search,
           clientId: clientId || undefined,
           subclientId: subclientId || undefined,
@@ -245,7 +249,28 @@ export default function CandidatesPage() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken, page, search, clientId, subclientId, status, dateFrom, dateTo, sortOrder]);
+  }, [
+    accessToken,
+    page,
+    pageSize,
+    search,
+    clientId,
+    subclientId,
+    status,
+    dateFrom,
+    dateTo,
+    sortOrder,
+  ]);
+
+  useEffect(() => {
+    const storedPageSize = Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY));
+    if (!PAGE_SIZE_OPTIONS.includes(storedPageSize as CandidatePageSize)) return;
+    const timer = window.setTimeout(
+      () => setPageSize(storedPageSize as CandidatePageSize),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1085,10 +1110,44 @@ export default function CandidatesPage() {
             </tbody>
           </table>
         </div>{' '}
-        <div className="flex flex-col items-center gap-2.5 border-t border-[var(--border)] px-5 py-3 text-[12px] text-[var(--muted)]">
-          <span>{meta.total} candidates</span>
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3 text-[12px] text-[var(--muted)] sm:flex-row">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <span>
+              {meta.total === 0
+                ? '0 candidates'
+                : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, meta.total)} of ${meta.total} candidates`}
+            </span>
+            <label className="flex items-center gap-2">
+              Rows per page
+              <select
+                value={pageSize}
+                onChange={(event) => {
+                  const nextSize = Number(event.target.value);
+                  if (!PAGE_SIZE_OPTIONS.includes(nextSize as CandidatePageSize)) return;
+                  const selectedSize = nextSize as CandidatePageSize;
+                  setPage(1);
+                  setPageSize(selectedSize);
+                  window.localStorage.setItem(
+                    PAGE_SIZE_STORAGE_KEY,
+                    String(selectedSize),
+                  );
+                }}
+                className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[11px] text-[var(--foreground)]"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="flex justify-center gap-2">
+            <span className="self-center text-[11px]">
+              Page {page} of {Math.max(1, meta.totalPages)}
+            </span>
             <button
+              type="button"
               disabled={page <= 1}
               onClick={() => setPage((current) => current - 1)}
               className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"
@@ -1096,6 +1155,7 @@ export default function CandidatesPage() {
               Previous
             </button>
             <button
+              type="button"
               disabled={page >= meta.totalPages}
               onClick={() => setPage((current) => current + 1)}
               className="rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40"

@@ -39,6 +39,7 @@ export interface User {
     id: string;
     name: string;
     logoUrl: string | null;
+    primaryColor?: string | null;
     parentClientId?: string | null;
     clientCode?: string;
     website?: string | null;

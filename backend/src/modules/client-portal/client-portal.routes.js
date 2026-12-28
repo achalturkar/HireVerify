@@ -14,6 +14,8 @@ const { ForbiddenError, BadRequestError } = require('../../utils/errors');
 const { prisma } = require('../../common/prisma');
 const candidatePortalService = require('../candidate-portal/candidate-portal.service');
 const invoiceValidator = require('../invoice/invoice.validator');
+const clientAccessService = require('../client/client-access.service');
+const CLIENT_PORTAL_PERMISSION_SET = new Set(clientAccessService.CLIENT_PERMISSIONS);
 const uploadRoot = path.resolve(process.cwd(), 'uploads', 'candidate-documents');
 const insufficiencyReplyUpload = multer({
   storage: multer.diskStorage({
@@ -46,6 +48,7 @@ const COMPANY_ADMIN_PORTAL_PERMISSIONS = [
   'clientportal.candidates.portal.manage',
   'clientportal.subclients.view',
   'clientportal.subclients.manage',
+  'clientportal.users.manage',
 ];
 
 const router = express.Router();
@@ -137,6 +140,39 @@ const listValidator = {
     dateTo: Joi.date().iso().min(Joi.ref('dateFrom')),
   }),
 };
+const portalUserInviteValidator = [
+  body('firstName').isString().trim().isLength({ min: 1, max: 100 }),
+  body('lastName').isString().trim().isLength({ min: 1, max: 100 }),
+  body('email').isEmail().normalizeEmail(),
+  body('roleId').optional().isUUID(),
+  body('accountMethod').optional().isIn(['INVITATION', 'PASSWORD']),
+  body('password')
+    .if(body('accountMethod').equals('PASSWORD'))
+    .isString()
+    .isLength({ min: 8, max: 128 }),
+  body('permissions')
+    .optional()
+    .isArray({ min: 1 })
+    .custom((values) => values.every((value) => CLIENT_PORTAL_PERMISSION_SET.has(value))),
+  body().custom((value) => {
+    const hasRole = Boolean(value.roleId);
+    const hasPermissions = Array.isArray(value.permissions) && value.permissions.length > 0;
+    return hasRole !== hasPermissions;
+  }),
+];
+const portalUserIdValidator = [param('userId').isUUID()];
+const updatePortalUserValidator = [
+  ...portalUserIdValidator,
+  body('password').optional().isString().isLength({ min: 8, max: 128 }),
+  body('permissions')
+    .optional()
+    .isArray({ min: 1 })
+    .custom((values) => values.every((value) => CLIENT_PORTAL_PERMISSION_SET.has(value))),
+  body('status').optional().isIn(['ACTIVE', 'INACTIVE']),
+  body().custom((value) =>
+    ['password', 'permissions', 'status'].some((key) => value[key] !== undefined),
+  ),
+];
 const candidateFields = {
   subclientId: Joi.string().uuid().allow(null, ''),
   fullName: Joi.string().trim().max(255),
@@ -299,6 +335,30 @@ const subclientUserPathValidator = {
 router.get('/candidate-form-config', authorize('clientportal.candidates.view'), controller.getCandidateFormConfig);
 router.get('/notifications', controller.getNotifications);
 router.get('/dashboard', controller.getDashboard);
+router.get('/portal-users', authorize('clientportal.users.manage'), controller.listPortalUsers);
+router.get(
+  '/portal-roles',
+  authorize('clientportal.users.manage'),
+  controller.listPortalUserRoles,
+);
+router.post(
+  '/portal-users',
+  authorize('clientportal.users.manage'),
+  validate(portalUserInviteValidator),
+  controller.invitePortalUser,
+);
+router.patch(
+  '/portal-users/:userId',
+  authorize('clientportal.users.manage'),
+  validate(updatePortalUserValidator),
+  controller.updatePortalUser,
+);
+router.delete(
+  '/portal-users/:userId',
+  authorize('clientportal.users.manage'),
+  validate(portalUserIdValidator),
+  controller.removePortalUser,
+);
 router.get(
   '/subclients',
   authorize(['clientportal.subclients.view', 'clientportal.subclients.manage'], { any: true }),

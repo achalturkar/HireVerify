@@ -7,10 +7,29 @@ import type {
   ClientPortalPermission,
   ClientPortalAccountMethod,
   ClientPortalUser,
+  ClientPortalRolePreset,
   ClientStatus,
 } from '@/src/types/client';
 
 const API_BASE = process.env.NEXT_PUBLIC_API || '/api/v1' || 'http://localhost:5001/api/';
+
+export interface RetentionReviewItem {
+  id: string;
+  candidateCode: string;
+  fullName: string;
+  eligibleAt: string;
+  reviewAt: string;
+  legalHold: boolean;
+  legalHoldReason: string | null;
+  caseCount: number;
+}
+
+export interface RetentionReview {
+  configured: boolean;
+  retentionPeriodDays: number | null;
+  startEvent: string | null;
+  items: RetentionReviewItem[];
+}
 
 class ApiError extends Error {
   status: number;
@@ -493,13 +512,87 @@ export async function listClientPortalUsers(
   return res.data.data;
 }
 
+export async function listClientPortalRoles(
+  id: string,
+  accessToken: string | null,
+): Promise<ClientPortalRolePreset[]> {
+  const res = await request<Envelope<ClientPortalRolePreset[]>>(
+    `/clients/${id}/portal-roles`,
+    accessToken,
+  );
+  return res.data.data;
+}
+
+export async function saveClientPortalRole(
+  clientId: string,
+  payload: Pick<ClientPortalRolePreset, 'name' | 'description' | 'permissions'>,
+  accessToken: string | null,
+  roleId?: string,
+): Promise<ClientPortalRolePreset> {
+  const res = await request<Envelope<ClientPortalRolePreset>>(
+    `/clients/${clientId}/portal-roles${roleId ? `/${roleId}` : ''}`,
+    accessToken,
+    { method: roleId ? 'PUT' : 'POST', body: JSON.stringify(payload) },
+  );
+  return res.data.data;
+}
+
+export async function deleteClientPortalRole(
+  clientId: string,
+  roleId: string,
+  accessToken: string | null,
+): Promise<void> {
+  await request<ApiResponse<{ message: string }>>(
+    `/clients/${clientId}/portal-roles/${roleId}`,
+    accessToken,
+    { method: 'DELETE' },
+  );
+}
+
+export async function listRetentionReview(
+  clientId: string,
+  accessToken: string | null,
+): Promise<RetentionReview> {
+  const res = await request<Envelope<RetentionReview>>(
+    `/clients/${clientId}/retention-review`,
+    accessToken,
+  );
+  return res.data.data;
+}
+
+export async function setCandidateLegalHold(
+  clientId: string,
+  candidateId: string,
+  payload: { legalHold: boolean; reason?: string },
+  accessToken: string | null,
+): Promise<void> {
+  await request<Envelope<{ id: string }>>(
+    `/clients/${clientId}/retention-review/${candidateId}/legal-hold`,
+    accessToken,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+  );
+}
+
+export async function anonymizeRetentionCandidate(
+  clientId: string,
+  candidateId: string,
+  accessToken: string | null,
+): Promise<void> {
+  await request<Envelope<{ id: string }>>(
+    `/clients/${clientId}/retention-review/${candidateId}/anonymize`,
+    accessToken,
+    { method: 'POST' },
+  );
+}
+
 export async function inviteClientPortalUser(
   id: string,
   payload: {
     firstName: string;
     lastName: string;
     email: string;
-    permissions: ClientPortalPermission[];
+    permissions?: ClientPortalPermission[];
+    roleId?: string;
     accountMethod?: ClientPortalAccountMethod;
     password?: string;
   },
@@ -525,6 +618,7 @@ export async function updateClientPortalUser(
     email?: string;
     password?: string;
     permissions?: ClientPortalPermission[];
+    roleId?: string | null;
     status?: 'ACTIVE' | 'INACTIVE';
   },
   accessToken: string | null,

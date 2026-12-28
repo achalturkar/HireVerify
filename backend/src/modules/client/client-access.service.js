@@ -8,7 +8,7 @@ const { signResetToken } = require('../../utils/jwt');
 const { sendMail, buildClientPortalInviteEmail } = require('../../utils/mailer');
 const { invalidateUserAuthCache } = require('../../middleware/auth.middleware');
 const authRepo = require('../auth/auth.repository');
-const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
+const { NotFoundError, BadRequestError, ConflictError, ForbiddenError } = require('../../utils/errors');
 
 const CLIENT_PERMISSIONS = [
   'clientportal.cases.view',
@@ -23,6 +23,7 @@ const CLIENT_PERMISSIONS = [
   'clientportal.candidates.portal.manage',
   'clientportal.subclients.view',
   'clientportal.subclients.manage',
+  'clientportal.users.manage',
 ];
 
 const userDto = (user) => ({
@@ -32,6 +33,7 @@ const userDto = (user) => ({
   email: user.email,
   status: user.status,
   permissions: user.clientPermissions || [],
+  roleId: user.clientPortalRoleId || null,
   mustChangePassword: user.mustChangePassword,
   lastLoginAt: user.lastLoginAt,
   createdAt: user.createdAt,
@@ -90,6 +92,88 @@ const validatePermissions = (permissions, { allowEmpty = false } = {}) => {
   return uniquePermissions;
 };
 
+const validateDelegatedPermissions = (permissions, actorPermissions) => {
+  const delegatedPermissions = validatePermissions(permissions);
+  if (delegatedPermissions.some((permission) => !actorPermissions.has(permission))) {
+    throw new ForbiddenError('You cannot assign permissions that you do not have.');
+  }
+  return delegatedPermissions;
+};
+
+const listRoles = async ({ clientId, companyId }) => {
+  const client = await assertClient(clientId, companyId);
+  return Array.isArray(client.portalRolePresets) ? client.portalRolePresets : [];
+};
+
+const saveRole = async ({ clientId, companyId, roleId, payload }) => {
+  const client = await assertClient(clientId, companyId);
+  const roles = Array.isArray(client.portalRolePresets) ? client.portalRolePresets : [];
+  const permissions = validatePermissions(payload.permissions);
+  const name = String(payload.name || '').trim();
+  if (!name || name.length > 100) throw new BadRequestError('Role name must be 1–100 characters.');
+  const duplicate = roles.find(
+    (role) => role.name.toLowerCase() === name.toLowerCase() && role.id !== roleId,
+  );
+  if (duplicate) throw new ConflictError('A client portal role with this name already exists.');
+
+  const existing = roleId ? roles.find((role) => role.id === roleId) : null;
+  if (roleId && !existing) throw new NotFoundError('Client portal role not found.');
+  const role = {
+    id: existing?.id || crypto.randomUUID(),
+    name,
+    description: String(payload.description || '').trim() || null,
+    permissions,
+  };
+  const nextRoles = existing
+    ? roles.map((item) => (item.id === roleId ? role : item))
+    : [...roles, role];
+  const assignedUsers = existing
+    ? await prisma.user.findMany({
+        where: { clientId, clientPortalRoleId: role.id, isDeleted: false },
+        select: { id: true },
+      })
+    : [];
+  await prisma.$transaction(async (tx) => {
+    await tx.client.update({
+      where: { id: clientId },
+      data: { portalRolePresets: nextRoles },
+    });
+    if (existing) {
+      await tx.user.updateMany({
+        where: { clientId, clientPortalRoleId: role.id, isDeleted: false },
+        data: { clientPermissions: permissions },
+      });
+    }
+  });
+  await Promise.all(assignedUsers.map(({ id }) => invalidateUserAuthCache(id)));
+  return role;
+};
+
+const removeRole = async ({ clientId, companyId, roleId }) => {
+  const client = await assertClient(clientId, companyId);
+  const roles = Array.isArray(client.portalRolePresets) ? client.portalRolePresets : [];
+  if (!roles.some((role) => role.id === roleId)) throw new NotFoundError('Client portal role not found.');
+  const assigned = await prisma.user.count({
+    where: { clientId, clientPortalRoleId: roleId, isDeleted: false },
+  });
+  if (assigned) {
+    throw new ConflictError(`This role is assigned to ${assigned} portal user(s). Reassign them first.`);
+  }
+  await prisma.client.update({
+    where: { id: clientId },
+    data: { portalRolePresets: roles.filter((role) => role.id !== roleId) },
+  });
+};
+
+const permissionsForRole = (client, roleId, fallbackPermissions) => {
+  if (!roleId) return { roleId: null, permissions: validatePermissions(fallbackPermissions) };
+  const role = (Array.isArray(client.portalRolePresets) ? client.portalRolePresets : []).find(
+    (item) => item.id === roleId,
+  );
+  if (!role) throw new BadRequestError('Choose a valid client portal role.');
+  return { roleId: role.id, permissions: validatePermissions(role.permissions) };
+};
+
 const list = async ({ clientId, companyId }) => {
   await assertClient(clientId, companyId);
   const users = await prisma.user.findMany({
@@ -103,7 +187,7 @@ const invite = async ({ clientId, companyId, payload }) => {
   const client = await assertClient(clientId, companyId, true);
   const email = payload.email.trim().toLowerCase();
   const accountMethod = payload.accountMethod || 'INVITATION';
-  const permissions = validatePermissions(payload.permissions);
+  const access = permissionsForRole(client, payload.roleId, payload.permissions);
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
     throw new ConflictError('An account with this email already exists.');
   }
@@ -122,7 +206,8 @@ const invite = async ({ clientId, companyId, payload }) => {
       companyId,
       clientId,
       roleId: role.id,
-      clientPermissions: permissions,
+      clientPermissions: access.permissions,
+      clientPortalRoleId: access.roleId,
       firstName: payload.firstName.trim(),
       lastName: payload.lastName.trim(),
       email,
@@ -182,6 +267,16 @@ const update = async ({ clientId, companyId, userId, payload }) => {
   }
   if (payload.permissions !== undefined) {
     data.clientPermissions = validatePermissions(payload.permissions, { allowEmpty: true });
+    data.clientPortalRoleId = null;
+  }
+  if (payload.roleId !== undefined) {
+    const access = permissionsForRole(
+      await assertClient(clientId, companyId),
+      payload.roleId,
+      payload.permissions,
+    );
+    data.clientPermissions = access.permissions;
+    data.clientPortalRoleId = access.roleId;
   }
   if (payload.status !== undefined) data.status = payload.status;
   if (Object.keys(data).length === 0)
@@ -196,7 +291,9 @@ const update = async ({ clientId, companyId, userId, payload }) => {
     }
     throw error;
   }
-  if (passwordChanged) await authRepo.revokeAllUserRefreshTokens(userId);
+  if (passwordChanged || data.status === 'INACTIVE') {
+    await authRepo.revokeAllUserRefreshTokens(userId);
+  }
   await invalidateUserAuthCache(userId);
   return userDto(user);
 };
@@ -212,7 +309,18 @@ const remove = async ({ clientId, companyId, userId }) => {
     where: { id: userId },
     data: { isDeleted: true, deletedAt: new Date(), status: 'INACTIVE' },
   });
+  await authRepo.revokeAllUserRefreshTokens(userId);
   await invalidateUserAuthCache(userId);
 };
 
-module.exports = { CLIENT_PERMISSIONS, list, invite, update, remove };
+module.exports = {
+  CLIENT_PERMISSIONS,
+  validateDelegatedPermissions,
+  list,
+  listRoles,
+  saveRole,
+  removeRole,
+  invite,
+  update,
+  remove,
+};

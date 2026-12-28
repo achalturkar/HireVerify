@@ -125,7 +125,12 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
         hasPortalPermission(permissions, 'clientportal.subclients.manage', isCompanyAdmin)),
   );
   const section = pathname.split('/')[2] || 'dashboard';
-  const configuredColor = company?.primaryColor || '#3FDCC0';
+  const canManagePortalUsers = hasPortalPermission(
+    permissions,
+    'clientportal.users.manage',
+    isCompanyAdmin,
+  );
+  const configuredColor = client?.primaryColor || company?.primaryColor || '#3FDCC0';
   const primaryColor = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(configuredColor)
     ? configuredColor
     : '#3FDCC0';
@@ -148,7 +153,9 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
       ? 'Case details'
       : section === 'account'
         ? 'Account settings'
-        : sections.find((item) => item.id === section)?.label || 'Client workspace';
+        : section === 'users'
+          ? 'Add Team'
+          : sections.find((item) => item.id === section)?.label || 'Client workspace';
 
   useEffect(() => {
     if (!isCompanyAdmin) return;
@@ -344,6 +351,21 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
             <span className="client-portal-sidebar-active-dot h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
           )}
         </Link>
+        {canManagePortalUsers && (
+          <Link
+            href="/client-portal/users"
+            onClick={() => setMobileOpen(false)}
+            aria-current={section === 'users' ? 'page' : undefined}
+            title={sidebarCollapsed ? 'Add Team' : undefined}
+            className={`client-portal-sidebar-link flex items-center rounded-lg py-2.5 text-[13px] font-medium transition-colors ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3'} ${section === 'users' ? 'bg-gradient-to-r from-blue-100 to-emerald-100 text-blue-800 ring-1 ring-blue-200/70 dark:from-blue-500/20 dark:to-emerald-500/20 dark:text-blue-200 dark:ring-white/10' : 'text-slate-600 hover:bg-white/70 hover:text-blue-800 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-blue-200'}`}
+          >
+            <Users size={17} />
+            {!sidebarCollapsed && <span className="flex-1">Add Team</span>}
+            {section === 'users' && !sidebarCollapsed && (
+              <span className="client-portal-sidebar-active-dot h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
+            )}
+          </Link>
+        )}
       </nav>
       <div className={`client-portal-sidebar-footer shrink-0 border-t border-blue-100/80 py-3 dark:border-white/[0.08] ${sidebarCollapsed ? 'px-2' : 'px-4'}`}>
         {!sidebarCollapsed && (client?.supportEmail || client?.supportPhone) && (
@@ -609,6 +631,7 @@ export default function ClientPortalLayout({ children }: { children: ReactNode }
               ? {
                   name: client.name,
                   logoUrl: client.logoUrl,
+                  primaryColor: client.primaryColor,
                   clientCode: client.clientCode,
                   industry: client.industry,
                   supportEmail: client.supportEmail,

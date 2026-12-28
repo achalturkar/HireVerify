@@ -5,6 +5,12 @@ const repo = require('./bgv-case.repository');
 const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
 const { buildReport } = require('./bgv-report.generator');
 const { IDENTITY_FIELDS, normalizeConfig } = require('../client/candidate-intake-config');
+const {
+  SLA_PAUSED_STATUSES,
+  addBusinessDays,
+  addBusinessMilliseconds,
+  businessMillisecondsBetween,
+} = require('./sla');
 
 const DEFAULT_CHECK_TYPES = ['PAN', 'UAN', 'COURT'];
 const POLICE_FORM_TYPES = new Set(['POLICE', 'POLICE_VERIFICATION', 'POLICE_RECORD']);
@@ -412,7 +418,12 @@ const assertOwnership = async ({ companyId, clientId, candidateId }) => {
   const [client, candidate] = await Promise.all([
     prisma.client.findFirst({
       where: { id: clientId, companyId, parentClientId: null, isDeleted: false },
-      select: { id: true, defaultCheckTypes: true, candidateFormConfig: true },
+      select: {
+        id: true,
+        defaultCheckTypes: true,
+        candidateFormConfig: true,
+        slaBusinessDays: true,
+      },
     }),
     prisma.candidate.findFirst({
       where: { id: candidateId, companyId, clientId, isDeleted: false },
@@ -464,6 +475,15 @@ const create = async ({ payload, companyId, currentUser }) => {
     select: { shortCode: true },
   });
   const numberPrefix = `${company?.shortCode || 'BGV'}-${new Date().getFullYear()}`;
+  const now = new Date();
+  const initialStatus = payload.status || 'DRAFT';
+  const initiatedAt =
+    initialStatus !== 'DRAFT' && initialStatus !== 'CANCELLED' ? now : null;
+  const slaTargetBusinessDays = client.slaBusinessDays || null;
+  const slaDueAt =
+    initiatedAt && slaTargetBusinessDays
+      ? addBusinessDays(initiatedAt, slaTargetBusinessDays)
+      : null;
   let created;
   try {
     created = await prisma.$transaction(
@@ -495,8 +515,12 @@ const create = async ({ payload, companyId, currentUser }) => {
             candidateId: payload.candidateId,
             caseNumber,
             formConfigSnapshot,
-            status: payload.status || 'DRAFT',
-            initiatedAt: payload.status === 'INITIATED' ? new Date() : null,
+            status: initialStatus,
+            initiatedAt,
+            slaTargetBusinessDays,
+            slaDueAt,
+            slaPausedAt:
+              slaDueAt && SLA_PAUSED_STATUSES.has(initialStatus) ? initiatedAt : null,
             clientReference: payload.clientReference || null,
             packageName: payload.packageName || null,
             remarks: payload.remarks || null,
@@ -568,6 +592,27 @@ const transition = async ({ id, companyId, status, remarks, currentUser }) => {
     ...(remarks !== undefined ? { remarks } : {}),
   };
   if (status === 'INITIATED' && !current.initiatedAt) data.initiatedAt = new Date();
+  const now = new Date();
+  const startsSla = !current.initiatedAt && status !== 'DRAFT' && status !== 'CANCELLED';
+  if (startsSla) {
+    data.initiatedAt = now;
+    if (current.slaTargetBusinessDays) {
+      data.slaDueAt = addBusinessDays(now, current.slaTargetBusinessDays);
+      if (SLA_PAUSED_STATUSES.has(status)) data.slaPausedAt = now;
+    }
+  } else if (current.slaDueAt) {
+    const wasPaused = Boolean(current.slaPausedAt);
+    const shouldPause = SLA_PAUSED_STATUSES.has(status);
+    if (!wasPaused && shouldPause) {
+      data.slaPausedAt = now;
+    } else if (wasPaused && !shouldPause) {
+      data.slaDueAt = addBusinessMilliseconds(
+        current.slaDueAt,
+        businessMillisecondsBetween(current.slaPausedAt, now),
+      );
+      data.slaPausedAt = null;
+    }
+  }
   if (status === 'COMPLETED') data.completedAt = new Date();
   else if (current.status === 'COMPLETED') data.completedAt = null;
   const candidateStatus =

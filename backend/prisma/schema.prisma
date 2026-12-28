@@ -163,10 +163,11 @@ model RolePermission {
 model User {
   id String @id @default(uuid()) @db.Uuid
 
-  companyId         String?  @map("company_id") @db.Uuid
-  clientId          String?  @map("client_id") @db.Uuid
-  roleId            String   @map("role_id") @db.Uuid
-  clientPermissions String[] @default([]) @map("client_permissions")
+  companyId          String?  @map("company_id") @db.Uuid
+  clientId           String?  @map("client_id") @db.Uuid
+  roleId             String   @map("role_id") @db.Uuid
+  clientPermissions  String[] @default([]) @map("client_permissions")
+  clientPortalRoleId String?  @map("client_portal_role_id") @db.Uuid
 
   firstName String @map("first_name") @db.VarChar(100)
   lastName  String @map("last_name") @db.VarChar(100)
@@ -330,19 +331,24 @@ model Client {
   country    String?
   postalCode String? @map("postal_code")
 
-  logoUrl                    String?   @map("logo_url") @db.VarChar(500)
-  reportShowCompanyBranding  Boolean   @default(true) @map("report_show_company_branding")
-  reportShowClientBranding   Boolean   @default(false) @map("report_show_client_branding")
-  reportAttachmentsPerPage   Int       @default(2) @map("report_attachments_per_page")
-  dailyStatusDigestEnabled   Boolean   @default(false) @map("daily_status_digest_enabled")
-  dailyStatusDigestTime      String    @default("09:00") @map("daily_status_digest_time") @db.VarChar(5)
-  dailyStatusDigestTimezone  String    @default("Asia/Kolkata") @map("daily_status_digest_timezone") @db.VarChar(64)
-  dailyStatusDigestLastSentAt DateTime? @map("daily_status_digest_last_sent_at") @db.Timestamptz(6)
+  logoUrl                          String?   @map("logo_url") @db.VarChar(500)
+  primaryColor                     String?   @map("primary_color") @db.VarChar(7)
+  reportShowCompanyBranding        Boolean   @default(true) @map("report_show_company_branding")
+  reportShowClientBranding         Boolean   @default(false) @map("report_show_client_branding")
+  reportAttachmentsPerPage         Int       @default(2) @map("report_attachments_per_page")
+  portalRolePresets                Json      @default("[]") @map("portal_role_presets") @db.JsonB
+  retentionPeriodDays              Int?      @map("retention_period_days")
+  retentionStartEvent              String?   @map("retention_start_event") @db.VarChar(30)
+  slaBusinessDays                  Int?      @map("sla_business_days")
+  dailyStatusDigestEnabled         Boolean   @default(false) @map("daily_status_digest_enabled")
+  dailyStatusDigestTime            String    @default("09:00") @map("daily_status_digest_time") @db.VarChar(5)
+  dailyStatusDigestTimezone        String    @default("Asia/Kolkata") @map("daily_status_digest_timezone") @db.VarChar(64)
+  dailyStatusDigestLastSentAt      DateTime? @map("daily_status_digest_last_sent_at") @db.Timestamptz(6)
   dailyStatusDigestLastProcessedOn DateTime? @map("daily_status_digest_last_processed_on") @db.Date
-  candidateFormConfig        Json      @default("{}") @map("candidate_form_config")
-  defaultCheckTypes          String[]  @default(["PAN", "UAN", "COURT"]) @map("default_check_types")
-  serviceRates               Json      @default("[]") @map("service_rates")
-  packageRate                Decimal?  @map("package_rate") @db.Decimal(12, 2)
+  candidateFormConfig              Json      @default("{}") @map("candidate_form_config")
+  defaultCheckTypes                String[]  @default(["PAN", "UAN", "COURT"]) @map("default_check_types")
+  serviceRates                     Json      @default("[]") @map("service_rates")
+  packageRate                      Decimal?  @map("package_rate") @db.Decimal(12, 2)
 
   status ClientStatus @default(ACTIVE)
 
@@ -478,8 +484,11 @@ model Candidate {
 
   status CandidateStatus @default(PENDING)
 
-  isDeleted Boolean   @default(false) @map("is_deleted")
-  deletedAt DateTime? @map("deleted_at")
+  isDeleted                Boolean   @default(false) @map("is_deleted")
+  deletedAt                DateTime? @map("deleted_at")
+  retentionLegalHold       Boolean   @default(false) @map("retention_legal_hold")
+  retentionLegalHoldReason String?   @map("retention_legal_hold_reason") @db.VarChar(1000)
+  retentionAnonymizedAt    DateTime? @map("retention_anonymized_at") @db.Timestamptz(6)
 
   createdById String? @map("created_by_id") @db.Uuid
   updatedById String? @map("updated_by_id") @db.Uuid
@@ -543,7 +552,7 @@ model BGVCase {
   clientId    String  @map("client_id") @db.Uuid
   subclientId String? @map("subclient_id") @db.Uuid
   candidateId String  @map("candidate_id") @db.Uuid
-  caseNumber String @unique @map("case_number") @db.VarChar(50)
+  caseNumber  String  @unique @map("case_number") @db.VarChar(50)
 
   formConfigSnapshot Json? @map("form_config_snapshot") @db.JsonB
 
@@ -555,8 +564,11 @@ model BGVCase {
 
   overallResult BGVOverallResult @default(PENDING)
 
-  initiatedAt DateTime? @map("initiated_at")
-  completedAt DateTime? @map("completed_at")
+  initiatedAt           DateTime? @map("initiated_at")
+  completedAt           DateTime? @map("completed_at")
+  slaTargetBusinessDays Int?      @map("sla_target_business_days")
+  slaDueAt              DateTime? @map("sla_due_at") @db.Timestamptz(6)
+  slaPausedAt           DateTime? @map("sla_paused_at") @db.Timestamptz(6)
 
   assignedToId String? @map("assigned_to_id") @db.Uuid
 
@@ -665,11 +677,11 @@ model StandaloneUanSearch {
   companyId   String? @map("company_id") @db.Uuid
   createdById String? @map("created_by_id") @db.Uuid
 
-  uanNumber   String              @map("uan_number") @db.VarChar(12)
-  candidateName String?            @map("candidate_name") @db.VarChar(255)
-  provider    VerificationProvider
-  result      VerificationResult
-  apiVersion  String              @default("v1") @map("api_version") @db.VarChar(8)
+  uanNumber     String               @map("uan_number") @db.VarChar(12)
+  candidateName String?              @map("candidate_name") @db.VarChar(255)
+  provider      VerificationProvider
+  result        VerificationResult
+  apiVersion    String               @default("v1") @map("api_version") @db.VarChar(8)
 
   providerRequestId   String? @map("provider_request_id") @db.VarChar(150)
   providerReferenceId String? @map("provider_reference_id") @db.VarChar(150)

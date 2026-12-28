@@ -174,6 +174,9 @@ export interface BGVCase {
   overallResult: BGVOverallResult;
   initiatedAt?: string | null;
   completedAt?: string | null;
+  slaTargetBusinessDays?: number | null;
+  slaDueAt?: string | null;
+  slaPausedAt?: string | null;
   remarks?: string | null;
   createdAt: string;
   updatedAt: string;

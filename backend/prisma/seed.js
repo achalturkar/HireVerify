@@ -112,6 +112,7 @@ const seed = async () => {
     'roles',
     'permissions',
     'audit',
+    'retention',
   ];
 
   const COMPANY_ADMIN_REQUIRED_PERMISSIONS = ['company.view', 'company.update'];

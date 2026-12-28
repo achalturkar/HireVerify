@@ -96,6 +96,8 @@ const ensureDefaultSuperAdmin = async () => {
             'marketing.view',
             'marketing.manage',
             'marketing.send',
+            'retention.review',
+            'retention.approve',
           ].includes(permission.key),
         )
         .map((permission) => permission.id);

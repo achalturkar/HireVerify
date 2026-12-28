@@ -267,6 +267,48 @@ router.post(
 );
 
 router.get(
+  '/:id/portal-roles',
+  authorize('client.update'),
+  validate(v.portalRoleParamsValidator),
+  controller.listPortalRoles,
+);
+router.post(
+  '/:id/portal-roles',
+  authorize('client.update'),
+  validate(v.portalRoleValidator),
+  controller.savePortalRole,
+);
+router.put(
+  '/:id/portal-roles/:roleId',
+  authorize('client.update'),
+  validate(v.updatePortalRoleValidator),
+  controller.savePortalRole,
+);
+router.delete(
+  '/:id/portal-roles/:roleId',
+  authorize('client.update'),
+  validate(v.portalRoleIdValidator),
+  controller.removePortalRole,
+);
+router.get(
+  '/:id/retention-review',
+  authorize('retention.review'),
+  validate(v.idParamValidator),
+  controller.listRetentionReview,
+);
+router.patch(
+  '/:id/retention-review/:candidateId/legal-hold',
+  authorize('retention.review'),
+  validate(v.retentionLegalHoldValidator),
+  controller.setRetentionLegalHold,
+);
+router.post(
+  '/:id/retention-review/:candidateId/anonymize',
+  authorize('retention.approve'),
+  validate(v.retentionCandidateParamValidator),
+  controller.anonymizeRetentionCandidate,
+);
+router.get(
   '/:id/portal-users',
   authorize('client.update'),
   validate(v.portalUsersValidator),

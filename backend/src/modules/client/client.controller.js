@@ -7,6 +7,7 @@ const { writeAudit } = require('../../utils/audit');
 
 const service = require('./client.service');
 const accessService = require('./client-access.service');
+const governanceService = require('./client-governance.service');
 const analyticsService = require('./client-analytics.service');
 
 /**
@@ -334,6 +335,90 @@ const listPortalUsers = asyncHandler(async (req, res) => {
   return success(res, { message: 'Client portal users', data });
 });
 
+const listPortalRoles = asyncHandler(async (req, res) => {
+  const data = await accessService.listRoles({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+  });
+  return success(res, { message: 'Client portal roles', data });
+});
+
+const savePortalRole = asyncHandler(async (req, res) => {
+  const data = await accessService.saveRole({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+    roleId: req.params.roleId,
+    payload: req.body,
+  });
+  await writeAudit({
+    req,
+    action: req.params.roleId ? 'client.portal_role.update' : 'client.portal_role.create',
+    entity: 'Client',
+    entityId: req.params.id,
+    metadata: { roleId: data.id },
+  });
+  return success(res, { message: 'Client portal role saved.', data });
+});
+
+const removePortalRole = asyncHandler(async (req, res) => {
+  await accessService.removeRole({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+    roleId: req.params.roleId,
+  });
+  await writeAudit({
+    req,
+    action: 'client.portal_role.delete',
+    entity: 'Client',
+    entityId: req.params.id,
+    metadata: { roleId: req.params.roleId },
+  });
+  return success(res, { message: 'Client portal role removed.' });
+});
+
+const listRetentionReview = asyncHandler(async (req, res) => {
+  const data = await governanceService.listRetentionReview({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+  });
+  return success(res, { message: 'Retention review candidates', data });
+});
+
+const setRetentionLegalHold = asyncHandler(async (req, res) => {
+  const data = await governanceService.setLegalHold({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+    candidateId: req.params.candidateId,
+    legalHold: req.body.legalHold,
+    reason: req.body.reason,
+  });
+  await writeAudit({
+    req,
+    action: req.body.legalHold ? 'candidate.retention.legal_hold' : 'candidate.retention.release_hold',
+    entity: 'Candidate',
+    entityId: req.params.candidateId,
+    metadata: { clientId: req.params.id },
+  });
+  return success(res, { message: 'Retention legal hold updated.', data });
+});
+
+const anonymizeRetentionCandidate = asyncHandler(async (req, res) => {
+  const data = await governanceService.anonymizeExpiredCandidate({
+    clientId: req.params.id,
+    companyId: req.user.companyId,
+    candidateId: req.params.candidateId,
+    currentUserId: req.user.id,
+  });
+  await writeAudit({
+    req,
+    action: 'candidate.retention.anonymize',
+    entity: 'Candidate',
+    entityId: req.params.candidateId,
+    metadata: { clientId: req.params.id },
+  });
+  return success(res, { message: 'Candidate data anonymized under retention policy.', data });
+});
+
 const invitePortalUser = asyncHandler(async (req, res) => {
   const data = await accessService.invite({
     clientId: req.params.id,
@@ -410,6 +495,12 @@ module.exports = {
   inactivateClient,
   restoreClient,
   listPortalUsers,
+  listPortalRoles,
+  savePortalRole,
+  removePortalRole,
+  listRetentionReview,
+  setRetentionLegalHold,
+  anonymizeRetentionCandidate,
   invitePortalUser,
   updatePortalUser,
   removePortalUser,

@@ -44,6 +44,9 @@ import { candidateStatusLabel, candidateStatusOptions } from '@/src/lib/candidat
 import {
   getClient,
   updateClient,
+  listRetentionReview,
+  setCandidateLegalHold,
+  anonymizeRetentionCandidate,
   uploadCandidateFormTemplate,
   updateCandidateFormTemplate,
   removeCandidateFormTemplate,
@@ -51,6 +54,9 @@ import {
   activateClient,
   inactivateClient,
   listClientPortalUsers,
+  listClientPortalRoles,
+  saveClientPortalRole,
+  deleteClientPortalRole,
   inviteClientPortalUser,
   updateClientPortalUser,
   revokeClientPortalUser,
@@ -116,7 +122,9 @@ import type {
   ClientPortalAccountMethod,
   ClientPortalPermission,
   ClientPortalUser,
+  ClientPortalRolePreset,
 } from '@/src/types/client';
+import type { RetentionReview } from '@/src/lib/api/clients';
 import type {
   Candidate,
   CandidateFormValues,
@@ -361,6 +369,7 @@ type TabKey =
   | 'candidate-form'
   | 'legacy-candidate-form'
   | 'portal-access'
+  | 'governance'
   | 'client-portal';
 const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
   { key: 'overview', label: 'Overview', icon: Users },
@@ -376,6 +385,7 @@ const TABS: { key: TabKey; label: string; icon: typeof Users }[] = [
   { key: 'daily-updates', label: 'Daily email updates', icon: Mail },
   { key: 'candidate-form', label: 'Candidate form', icon: SlidersHorizontal },
   { key: 'portal-access', label: 'Portal access', icon: ShieldCheck },
+  { key: 'governance', label: 'Retention & SLA', icon: Clock3 },
   { key: 'client-portal', label: 'Client portal', icon: Building2 },
 ];
 type SubclientCheckDraft = { checkType: VerificationType };
@@ -505,6 +515,11 @@ const PORTAL_PERMISSION_OPTIONS: {
       'Add subclients and configure their package checks and rates. Also enables subclient viewing.',
   },
   {
+    key: 'clientportal.users.manage',
+    label: 'Manage portal users',
+    description: 'Invite client portal users using permissions configured in their assigned role.',
+  },
+  {
     key: 'clientportal.cases.view',
     label: 'View case progress',
     description: 'View BGV case numbers, statuses and outcomes.',
@@ -599,6 +614,10 @@ export default function ClientDetailPage() {
   const router = useRouter();
   const { accessToken, permissions, user } = useAuth();
   const canManageAccess = permissions.includes('client.update') || user?.role.isSuperAdmin === true;
+  const canReviewRetention =
+    permissions.includes('retention.review') || user?.role.isSuperAdmin === true;
+  const canApproveRetention =
+    permissions.includes('retention.approve') || user?.role.isSuperAdmin === true;
 
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState(true);
@@ -708,6 +727,12 @@ export default function ClientDetailPage() {
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
   const [recordAction, setRecordAction] = useState<string | null>(null);
   const [portalUsers, setPortalUsers] = useState<ClientPortalUser[]>([]);
+  const [portalRoles, setPortalRoles] = useState<ClientPortalRolePreset[]>([]);
+  const [portalRoleName, setPortalRoleName] = useState('');
+  const [portalRoleEditingId, setPortalRoleEditingId] = useState<string | null>(null);
+  const [portalRoleSaving, setPortalRoleSaving] = useState(false);
+  const [portalInviteRoleId, setPortalInviteRoleId] = useState('');
+  const [portalUserRoleDrafts, setPortalUserRoleDrafts] = useState<Record<string, string>>({});
   const [portalUsersLoading, setPortalUsersLoading] = useState(false);
   const [portalUsersError, setPortalUsersError] = useState<string | null>(null);
   const [portalUserPermissionDrafts, setPortalUserPermissionDrafts] = useState<
@@ -735,9 +760,23 @@ export default function ClientDetailPage() {
     'clientportal.reports.view',
     'clientportal.reports.download',
   ]);
+  const [retentionDays, setRetentionDays] = useState('0');
+  const [retentionStartEvent, setRetentionStartEvent] = useState<
+    'candidate_created' | 'case_created' | 'case_completed'
+  >('case_completed');
+  const [slaBusinessDays, setSlaBusinessDays] = useState('0');
+  const [governanceSaving, setGovernanceSaving] = useState(false);
+  const [governanceError, setGovernanceError] = useState<string | null>(null);
+  const [governanceSaved, setGovernanceSaved] = useState(false);
+  const [retentionReview, setRetentionReview] = useState<RetentionReview | null>(null);
+  const [retentionReviewLoading, setRetentionReviewLoading] = useState(false);
+  const [retentionReviewError, setRetentionReviewError] = useState<string | null>(null);
+  const [retentionActionId, setRetentionActionId] = useState<string | null>(null);
   const [reportBrandingSaving, setReportBrandingSaving] = useState(false);
   const [reportBrandingError, setReportBrandingError] = useState<string | null>(null);
   const [reportBrandingSaved, setReportBrandingSaved] = useState(false);
+  const [clientBrandColor, setClientBrandColor] = useState('#3FDCC0');
+  const [clientBrandColorSaving, setClientBrandColorSaving] = useState(false);
   const [dailyDigestSaving, setDailyDigestSaving] = useState(false);
   const [dailyDigestError, setDailyDigestError] = useState<string | null>(null);
   const [dailyDigestSaved, setDailyDigestSaved] = useState(false);
@@ -807,6 +846,10 @@ export default function ClientDetailPage() {
       setEducationOptionDrafts({});
       setDailyDigestTime(loaded.dailyStatusDigestTime);
       setDailyDigestTimezone(loaded.dailyStatusDigestTimezone);
+      setClientBrandColor(loaded.primaryColor || '#3FDCC0');
+      setRetentionDays(String(loaded.retentionPeriodDays ?? 0));
+      setRetentionStartEvent(loaded.retentionStartEvent ?? 'case_completed');
+      setSlaBusinessDays(String(loaded.slaBusinessDays ?? 0));
     } catch (err) {
       setError(err instanceof ClientApiError ? err.message : 'Failed to load client.');
     } finally {
@@ -896,7 +939,12 @@ export default function ClientDetailPage() {
     setPortalUsersLoading(true);
     setPortalUsersError(null);
     try {
-      setPortalUsers(await listClientPortalUsers(id, accessToken));
+      const [users, roles] = await Promise.all([
+        listClientPortalUsers(id, accessToken),
+        listClientPortalRoles(id, accessToken),
+      ]);
+      setPortalUsers(users);
+      setPortalRoles(roles);
     } catch (err) {
       setPortalUsersError(
         err instanceof ClientApiError ? err.message : 'Could not load client portal users.',
@@ -906,6 +954,21 @@ export default function ClientDetailPage() {
     }
   }, [id, accessToken, canManageAccess]);
 
+  const loadRetentionReview = useCallback(async () => {
+    if (!id) return;
+    setRetentionReviewLoading(true);
+    setRetentionReviewError(null);
+    try {
+      setRetentionReview(await listRetentionReview(id, accessToken));
+    } catch (err) {
+      setRetentionReviewError(
+        err instanceof ClientApiError ? err.message : 'Could not load retention review.',
+      );
+    } finally {
+      setRetentionReviewLoading(false);
+    }
+  }, [id, accessToken]);
+
   useEffect(() => {
     if (tab !== 'portal-access') return;
     const timer = window.setTimeout(() => {
@@ -913,6 +976,84 @@ export default function ClientDetailPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [tab, loadPortalUsers]);
+
+  useEffect(() => {
+    if (tab !== 'governance') return;
+    const timer = window.setTimeout(() => void loadRetentionReview(), 0);
+    return () => window.clearTimeout(timer);
+  }, [tab, loadRetentionReview]);
+
+  const saveGovernanceSettings = async () => {
+    if (!client) return;
+    setGovernanceSaving(true);
+    setGovernanceError(null);
+    setGovernanceSaved(false);
+    try {
+      const updated = await updateClient(
+        client.id,
+        {
+          retentionPeriodDays: Number(retentionDays),
+          retentionStartEvent,
+          slaBusinessDays: Number(slaBusinessDays),
+        },
+        accessToken,
+      );
+      setClient(updated);
+      setRetentionDays(String(updated.retentionPeriodDays ?? 0));
+      setSlaBusinessDays(String(updated.slaBusinessDays ?? 0));
+      setGovernanceSaved(true);
+      await loadRetentionReview();
+    } catch (err) {
+      setGovernanceError(
+        err instanceof ClientApiError ? err.message : 'Could not save retention and SLA policy.',
+      );
+    } finally {
+      setGovernanceSaving(false);
+    }
+  };
+
+  const toggleRetentionHold = async (candidateId: string, currentlyHeld: boolean) => {
+    if (!client) return;
+    const reason = currentlyHeld ? '' : window.prompt('Reason for the legal hold:')?.trim() || '';
+    if (!currentlyHeld && !reason) return;
+    setRetentionActionId(candidateId);
+    setRetentionReviewError(null);
+    try {
+      await setCandidateLegalHold(
+        client.id,
+        candidateId,
+        { legalHold: !currentlyHeld, ...(reason ? { reason } : {}) },
+        accessToken,
+      );
+      await loadRetentionReview();
+    } catch (err) {
+      setRetentionReviewError(
+        err instanceof ClientApiError ? err.message : 'Could not update the legal hold.',
+      );
+    } finally {
+      setRetentionActionId(null);
+    }
+  };
+
+  const approveRetentionAnonymization = async (candidateId: string, candidateName: string) => {
+    if (!client) return;
+    const confirmed = window.confirm(
+      `Anonymize ${candidateName}? Candidate identifiers and uploaded documents will be removed. Consent evidence and case/report/audit records will be retained, with personal content removed from reports.`,
+    );
+    if (!confirmed) return;
+    setRetentionActionId(candidateId);
+    setRetentionReviewError(null);
+    try {
+      await anonymizeRetentionCandidate(client.id, candidateId, accessToken);
+      await loadRetentionReview();
+    } catch (err) {
+      setRetentionReviewError(
+        err instanceof ClientApiError ? err.message : 'Could not anonymize candidate data.',
+      );
+    } finally {
+      setRetentionActionId(null);
+    }
+  };
 
   const saveReportBranding = async (
     showCompany: boolean,
@@ -941,6 +1082,28 @@ export default function ClientDetailPage() {
       );
     } finally {
       setReportBrandingSaving(false);
+    }
+  };
+
+  const saveClientBrandColor = async () => {
+    if (!client) return;
+    setClientBrandColorSaving(true);
+    setReportBrandingError(null);
+    setReportBrandingSaved(false);
+    try {
+      const updated = await updateClient(
+        client.id,
+        { primaryColor: clientBrandColor },
+        accessToken,
+      );
+      setClient(updated);
+      setReportBrandingSaved(true);
+    } catch (err) {
+      setReportBrandingError(
+        err instanceof ClientApiError ? err.message : 'Could not save the client portal color.',
+      );
+    } finally {
+      setClientBrandColorSaving(false);
     }
   };
 
@@ -1715,6 +1878,58 @@ export default function ClientDetailPage() {
     setPortalInvitePermissions((current) => togglePermissionSelection(current, permission));
   };
 
+  const savePortalRolePreset = async () => {
+    if (!client) return;
+    setPortalUsersError(null);
+    setPortalRoleSaving(true);
+    try {
+      const saved = await saveClientPortalRole(
+        client.id,
+        {
+          name: portalRoleName.trim(),
+          description: null,
+          permissions: portalInvitePermissions,
+        },
+        accessToken,
+        portalRoleEditingId || undefined,
+      );
+      setPortalRoles((current) =>
+        portalRoleEditingId
+          ? current.map((role) => (role.id === saved.id ? saved : role))
+          : [...current, saved],
+      );
+      setPortalRoleName('');
+      setPortalRoleEditingId(null);
+      await loadPortalUsers();
+    } catch (err) {
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not save the portal role.',
+      );
+    } finally {
+      setPortalRoleSaving(false);
+    }
+  };
+
+  const editPortalRolePreset = (role: ClientPortalRolePreset) => {
+    setPortalRoleEditingId(role.id);
+    setPortalRoleName(role.name);
+    setPortalInvitePermissions(role.permissions);
+  };
+
+  const removePortalRolePreset = async (role: ClientPortalRolePreset) => {
+    if (!client || !window.confirm(`Delete the "${role.name}" role preset?`)) return;
+    setPortalUsersError(null);
+    try {
+      await deleteClientPortalRole(client.id, role.id, accessToken);
+      setPortalRoles((current) => current.filter((item) => item.id !== role.id));
+      if (portalInviteRoleId === role.id) setPortalInviteRoleId('');
+    } catch (err) {
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not delete the portal role.',
+      );
+    }
+  };
+
   const submitPortalInvite = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!client) return;
@@ -1730,13 +1945,16 @@ export default function ClientDetailPage() {
         client.id,
         {
           ...portalInvite,
-          permissions: portalInvitePermissions,
+          ...(portalInviteRoleId
+            ? { roleId: portalInviteRoleId }
+            : { permissions: portalInvitePermissions }),
           accountMethod: portalAccountMethod,
           ...(portalAccountMethod === 'PASSWORD' ? { password: portalPassword } : {}),
         },
         accessToken,
       );
       setPortalInvite({ firstName: '', lastName: '', email: '' });
+      setPortalInviteRoleId('');
       setPortalInvitePermissions(['clientportal.reports.view', 'clientportal.reports.download']);
       setPortalPassword('');
       setPortalPasswordConfirm('');
@@ -1805,6 +2023,37 @@ export default function ClientDetailPage() {
     } catch (err) {
       setPortalUsersError(
         err instanceof ClientApiError ? err.message : 'Could not update portal permissions.',
+      );
+    }
+  };
+
+  const savePortalUserRole = async (user: ClientPortalUser) => {
+    if (!client) return;
+    const roleId = portalUserRoleDrafts[user.id];
+    if (roleId === undefined) return;
+    try {
+      const updated = await updateClientPortalUser(
+        client.id,
+        user.id,
+        roleId
+          ? { roleId }
+          : { roleId: null, permissions: portalUserPermissionDrafts[user.id] ?? user.permissions },
+        accessToken,
+      );
+      setPortalUsers((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setPortalUserRoleDrafts((current) => {
+        const next = { ...current };
+        delete next[user.id];
+        return next;
+      });
+      setPortalUserPermissionDrafts((current) => {
+        const next = { ...current };
+        delete next[user.id];
+        return next;
+      });
+    } catch (err) {
+      setPortalUsersError(
+        err instanceof ClientApiError ? err.message : 'Could not update the user role.',
       );
     }
   };
@@ -2597,12 +2846,14 @@ export default function ClientDetailPage() {
                 ? canManageAccess && client?.parentClientId == null
                 : t.key === 'default-checks'
                   ? canManageAccess && client?.parentClientId == null
-                  : t.key === 'client-portal'
-                    ? user?.role.isCompanyAdmin === true
-                    : canManageAccess ||
-                      (t.key !== 'portal-access' &&
-                        t.key !== 'report-branding' &&
-                        t.key !== 'candidate-form'),
+                  : t.key === 'governance'
+                    ? canReviewRetention
+                    : t.key === 'client-portal'
+                      ? user?.role.isCompanyAdmin === true
+                      : canManageAccess ||
+                        (t.key !== 'portal-access' &&
+                          t.key !== 'report-branding' &&
+                          t.key !== 'candidate-form'),
             ).map((t) => (
               <button
                 key={t.key}
@@ -2937,6 +3188,179 @@ export default function ClientDetailPage() {
         </section>
       )}
 
+      {tab === 'governance' && (
+        <section className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+          <div className="max-w-3xl">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--primary)]">
+              Data governance
+            </p>
+            <h2 className="mt-1 text-[18px] font-semibold">Retention and service levels</h2>
+            <p className="mt-1 text-[12px] leading-5 text-[var(--muted)]">
+              Policies are opt-in per client. Retention expiry creates a review item; it never
+              deletes candidate data automatically. Approved anonymization preserves consent,
+              case, report, and audit records while removing candidate identifiers and uploaded
+              documents.
+            </p>
+          </div>
+          <div className="grid gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-4 sm:grid-cols-2">
+            <label className="text-[11px] font-medium text-[var(--muted)]">
+              Retain candidate data for (days)
+              <input
+                type="number"
+                min={0}
+                max={36500}
+                step={1}
+                value={retentionDays}
+                disabled={!canManageAccess || governanceSaving}
+                onChange={(event) => setRetentionDays(event.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              />
+              <span className="mt-1 block font-normal">
+                Set to 0 to leave retention unconfigured and create no expiry reviews.
+              </span>
+            </label>
+            <label className="text-[11px] font-medium text-[var(--muted)]">
+              Start retention from
+              <select
+                value={retentionStartEvent}
+                disabled={!canManageAccess || governanceSaving}
+                onChange={(event) =>
+                  setRetentionStartEvent(
+                    event.target.value as 'candidate_created' | 'case_created' | 'case_completed',
+                  )
+                }
+                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)]"
+              >
+                <option value="case_completed">BGV case completion</option>
+                <option value="case_created">BGV case creation</option>
+                <option value="candidate_created">Candidate record creation</option>
+              </select>
+              <span className="mt-1 block font-normal">
+                Cases not yet completed do not enter review when completion is selected.
+              </span>
+            </label>
+            <label className="text-[11px] font-medium text-[var(--muted)] sm:col-span-2">
+              Target completion time (business days)
+              <input
+                type="number"
+                min={0}
+                max={365}
+                step={1}
+                value={slaBusinessDays}
+                disabled={!canManageAccess || governanceSaving}
+                onChange={(event) => setSlaBusinessDays(event.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[13px] text-[var(--foreground)] sm:max-w-xs"
+              />
+              <span className="mt-1 block font-normal">
+                The clock starts when a case is initiated, counts Monday–Friday (holidays are not
+                excluded), and pauses while the case is awaiting candidate consent or on hold.
+                Set to 0 for no SLA.
+              </span>
+            </label>
+          </div>
+          {governanceError && (
+            <p role="alert" className="text-[12px] text-[#FF6B6B]">
+              {governanceError}
+            </p>
+          )}
+          {governanceSaved && (
+            <p role="status" className="text-[12px] text-emerald-700">
+              Governance policy saved.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => void saveGovernanceSettings()}
+            disabled={!canManageAccess || governanceSaving}
+            className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+          >
+            {governanceSaving ? 'Saving…' : 'Save policy'}
+          </button>
+          <div className="border-t border-[var(--border)] pt-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[14px] font-semibold">Expired data review</h3>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  Eligible records are listed for review. Place a legal hold to block
+                  anonymization; approved anonymization is irreversible.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadRetentionReview()}
+                disabled={retentionReviewLoading}
+                className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50"
+              >
+                Refresh
+              </button>
+            </div>
+            {retentionReviewError && (
+              <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
+                {retentionReviewError}
+              </p>
+            )}
+            {retentionReviewLoading ? (
+              <p className="py-8 text-center text-[12px] text-[var(--muted)]">
+                Loading expired records…
+              </p>
+            ) : retentionReview && !retentionReview.configured ? (
+              <p className="mt-4 rounded-xl bg-[var(--surface-muted)] p-4 text-[12px] text-[var(--muted)]">
+                Configure a retention period above to start producing review items. No records are
+                automatically deleted.
+              </p>
+            ) : retentionReview?.items.length ? (
+              <div className="mt-4 divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
+                {retentionReview.items.map((item) => (
+                  <article
+                    key={item.id}
+                    className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[12px] font-semibold">{item.fullName}</p>
+                      <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                        {item.candidateCode} · eligible {new Date(item.reviewAt).toLocaleDateString()}
+                        {item.caseCount ? ` · ${item.caseCount} case(s)` : ''}
+                      </p>
+                      {item.legalHold && (
+                        <p className="mt-1 text-[10px] font-semibold text-amber-700">
+                          Legal hold: {item.legalHoldReason}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void toggleRetentionHold(item.id, item.legalHold)}
+                        disabled={retentionActionId === item.id}
+                        className="rounded-lg border border-[var(--border)] px-3 py-2 text-[10px] font-semibold disabled:opacity-50"
+                      >
+                        {item.legalHold ? 'Release hold' : 'Place legal hold'}
+                      </button>
+                      {canApproveRetention && (
+                        <button
+                          type="button"
+                          onClick={() => void approveRetentionAnonymization(item.id, item.fullName)}
+                          disabled={item.legalHold || retentionActionId === item.id}
+                          className="rounded-lg bg-rose-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40"
+                        >
+                          {retentionActionId === item.id ? 'Processing…' : 'Approve anonymization'}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              retentionReview && (
+                <p className="mt-4 rounded-xl bg-[var(--surface-muted)] p-4 text-[12px] text-[var(--muted)]">
+                  No expired candidate data currently needs review.
+                </p>
+              )
+            )}
+          </div>
+        </section>
+      )}
+
       {tab === 'report-branding' && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
           <div className="max-w-3xl">
@@ -3069,6 +3493,29 @@ export default function ClientDetailPage() {
               reports.
             </p>
           )}
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--border)] p-4">
+            <label className="flex items-center gap-3 text-[12px] font-semibold">
+              Client portal accent color
+              <input
+                type="color"
+                value={clientBrandColor}
+                disabled={!canManageAccess || clientBrandColorSaving}
+                onChange={(event) => setClientBrandColor(event.target.value)}
+                className="h-9 w-14 cursor-pointer rounded border border-[var(--border)] bg-transparent p-1 disabled:cursor-not-allowed"
+              />
+            </label>
+            <span className="text-[11px] text-[var(--muted)]">
+              This color styles the client portal and takes precedence over company branding.
+            </span>
+            <button
+              type="button"
+              onClick={() => void saveClientBrandColor()}
+              disabled={!canManageAccess || clientBrandColorSaving}
+              className="rounded-lg border border-[var(--border)] px-3 py-2 text-[11px] font-semibold disabled:opacity-50"
+            >
+              {clientBrandColorSaving ? 'Saving…' : 'Save color'}
+            </button>
+          </div>
           {reportBrandingError && (
             <p role="alert" className="mt-3 text-[12px] text-[#FF6B6B]">
               {reportBrandingError}
@@ -5705,6 +6152,53 @@ export default function ClientDetailPage() {
       {tab === 'portal-access' && (
         <div className="space-y-5">
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[14px] font-semibold">Reusable client portal roles</h2>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  Save permission sets once and assign them to multiple users. Updating a role
+                  updates permissions for users assigned to it.
+                </p>
+              </div>
+              <span className="rounded-full bg-[var(--primary)]/10 px-2.5 py-1 text-[10px] font-semibold text-[var(--primary)]">
+                {portalRoles.length} role{portalRoles.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            {portalRoles.length > 0 && (
+              <div className="mt-3 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)]">
+                {portalRoles.map((role) => (
+                  <div
+                    key={role.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-semibold">{role.name}</p>
+                      <p className="mt-0.5 text-[10px] text-[var(--muted)]">
+                        {role.permissions.length} permission(s)
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => editPortalRolePreset(role)}
+                        className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-[10px] font-semibold"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removePortalRolePreset(role)}
+                        className="rounded-lg border border-rose-500/30 px-3 py-1.5 text-[10px] font-semibold text-rose-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
             <div className="flex items-start gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
                 <UserPlus size={18} />
@@ -5809,6 +6303,26 @@ export default function ClientDetailPage() {
                   />
                 </label>
               </div>
+              <label className="block max-w-md text-[11px] font-medium text-[var(--muted)]">
+                Access role
+                <select
+                  value={portalInviteRoleId}
+                  onChange={(event) => setPortalInviteRoleId(event.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-[12px] text-[var(--foreground)]"
+                >
+                  <option value="">Choose permissions manually</option>
+                  {portalRoles.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
+                {portalInviteRoleId && (
+                  <span className="mt-1 block font-normal">
+                    Permissions are inherited from the selected role preset.
+                  </span>
+                )}
+              </label>
               {portalAccountMethod === 'PASSWORD' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-[11px] font-medium text-[var(--muted)]">
@@ -5846,7 +6360,7 @@ export default function ClientDetailPage() {
                 </div>
               )}
 
-              <fieldset>
+              {!portalInviteRoleId && <fieldset>
                 <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                   Portal permissions
                 </legend>
@@ -5873,7 +6387,43 @@ export default function ClientDetailPage() {
                     </label>
                   ))}
                 </div>
-              </fieldset>
+                <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-[var(--border)] pt-3">
+                  <label className="min-w-48 flex-1 text-[10px] font-medium text-[var(--muted)]">
+                    {portalRoleEditingId ? 'Edit role name' : 'Save these permissions as a role'}
+                    <input
+                      value={portalRoleName}
+                      onChange={(event) => setPortalRoleName(event.target.value)}
+                      maxLength={100}
+                      placeholder="e.g. Hiring manager"
+                      className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] text-[var(--foreground)]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void savePortalRolePreset()}
+                    disabled={
+                      !portalRoleName.trim() ||
+                      portalRoleSaving ||
+                      portalInvitePermissions.length === 0
+                    }
+                    className="rounded-lg border border-[var(--primary)] px-3 py-2 text-[10px] font-semibold text-[var(--primary)] disabled:opacity-40"
+                  >
+                    {portalRoleSaving ? 'Saving role…' : portalRoleEditingId ? 'Update role' : 'Save role'}
+                  </button>
+                  {portalRoleEditingId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortalRoleEditingId(null);
+                        setPortalRoleName('');
+                      }}
+                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-[10px] font-semibold"
+                    >
+                      Cancel edit
+                    </button>
+                  )}
+                </div>
+              </fieldset>}
               {portalInviteError && (
                 <p role="alert" className="text-[12px] text-[#FF6B6B]">
                   {portalInviteError}
@@ -5888,7 +6438,7 @@ export default function ClientDetailPage() {
                 type="submit"
                 disabled={
                   portalInviteSubmitting ||
-                  portalInvitePermissions.length === 0 ||
+                  (!portalInviteRoleId && portalInvitePermissions.length === 0) ||
                   (portalAccountMethod === 'PASSWORD' && portalPassword !== portalPasswordConfirm)
                 }
                 className="inline-flex items-center gap-2 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-[12px] font-semibold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
@@ -5933,6 +6483,10 @@ export default function ClientDetailPage() {
                 {portalUsers.map((user) => {
                   const draft = portalUserPermissionDrafts[user.id] ?? user.permissions;
                   const dirty = portalUserPermissionDrafts[user.id] !== undefined;
+                  const selectedRoleId = portalUserRoleDrafts[user.id] ?? user.roleId ?? '';
+                  const roleDirty =
+                    portalUserRoleDrafts[user.id] !== undefined &&
+                    portalUserRoleDrafts[user.id] !== (user.roleId ?? '');
                   return (
                     <article key={user.id} className="px-5 py-4">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -6106,6 +6660,37 @@ export default function ClientDetailPage() {
                           </div>
                         </form>
                       )}
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <label className="min-w-56 text-[10px] font-medium text-[var(--muted)]">
+                          Permission role
+                          <select
+                            value={selectedRoleId}
+                            onChange={(event) =>
+                              setPortalUserRoleDrafts((current) => ({
+                                ...current,
+                                [user.id]: event.target.value,
+                              }))
+                            }
+                            className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[11px] text-[var(--foreground)]"
+                          >
+                            <option value="">Individual permissions</option>
+                            {portalRoles.map((role) => (
+                              <option key={role.id} value={role.id}>
+                                {role.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {roleDirty && (
+                          <button
+                            type="button"
+                            onClick={() => void savePortalUserRole(user)}
+                            className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[10px] font-semibold text-[var(--primary-foreground)]"
+                          >
+                            Save role
+                          </button>
+                        )}
+                      </div>
                       <details className="mt-3">
                         <summary className="cursor-pointer text-[11px] font-medium text-[var(--primary)]">
                           Edit permissions ({user.permissions.length})

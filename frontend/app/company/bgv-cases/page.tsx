@@ -776,6 +776,20 @@ export default function BGVCaseListPage() {
                         item.initiatedAt ?? item.createdAt,
                         item.completedAt ?? (item.status === 'CANCELLED' ? item.updatedAt : null),
                       ).replace(' business days', ' days')}
+                      {item.slaDueAt && (
+                        <span
+                          className={`mt-1 block text-[9px] font-semibold ${item.slaPausedAt ? 'text-amber-600' : new Date(item.slaDueAt) < new Date() && !item.completedAt ? 'text-rose-600' : 'text-[var(--muted)]'}`}
+                          title={`SLA target: ${item.slaTargetBusinessDays} business days`}
+                        >
+                          {item.slaPausedAt
+                            ? 'SLA paused'
+                            : item.completedAt
+                              ? 'SLA tracked'
+                              : new Date(item.slaDueAt) < new Date()
+                                ? 'SLA overdue'
+                                : `Due ${new Date(item.slaDueAt).toLocaleDateString()}`}
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5">
                       <VerificationCheckIcons checks={item.verificationChecks ?? []} />

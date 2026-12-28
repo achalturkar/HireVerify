@@ -5,6 +5,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 export type ClientPortalBrand = {
   name: string;
   logoUrl: string | null;
+  primaryColor?: string | null;
   clientCode?: string | null;
   industry?: string | null;
   supportEmail?: string | null;

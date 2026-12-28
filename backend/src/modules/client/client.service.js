@@ -31,9 +31,14 @@ const toDto = (client) => ({
   clientCode: client.clientCode,
   name: client.name,
   logoUrl: client.logoUrl,
+  primaryColor: client.primaryColor,
   reportShowCompanyBranding: client.reportShowCompanyBranding,
   reportShowClientBranding: client.reportShowClientBranding,
   reportAttachmentsPerPage: client.reportAttachmentsPerPage,
+  portalRolePresets: Array.isArray(client.portalRolePresets) ? client.portalRolePresets : [],
+  retentionPeriodDays: client.retentionPeriodDays,
+  retentionStartEvent: client.retentionStartEvent || 'case_completed',
+  slaBusinessDays: client.slaBusinessDays,
   dailyStatusDigestEnabled: client.dailyStatusDigestEnabled,
   dailyStatusDigestTime: client.dailyStatusDigestTime,
   dailyStatusDigestTimezone: client.dailyStatusDigestTimezone,
@@ -77,6 +82,7 @@ const create = async ({ payload, currentUser, req }) => {
     clientCode,
     name,
     logoUrl,
+    primaryColor,
     website,
     industry,
     contactName,
@@ -155,6 +161,7 @@ const create = async ({ payload, currentUser, req }) => {
     clientCode,
     name,
     logoUrl: resolvedLogoUrl,
+    primaryColor: primaryColor || null,
     website,
     industry,
     contactName,
@@ -481,9 +488,13 @@ const update = async ({ id, companyId, payload, currentUser, req }) => {
     'clientCode',
     'name',
     'logoUrl',
+    'primaryColor',
     'reportShowCompanyBranding',
     'reportShowClientBranding',
     'reportAttachmentsPerPage',
+    'retentionPeriodDays',
+    'retentionStartEvent',
+    'slaBusinessDays',
     'dailyStatusDigestEnabled',
     'dailyStatusDigestTime',
     'dailyStatusDigestTimezone',
@@ -505,7 +516,10 @@ const update = async ({ id, companyId, payload, currentUser, req }) => {
     'status',
   ].forEach((field) => {
     if (payload[field] !== undefined) {
-      data[field] = payload[field];
+      data[field] =
+        ['retentionPeriodDays', 'slaBusinessDays'].includes(field) && payload[field] === 0
+          ? null
+          : payload[field];
     }
   });
   if (payload.candidateFormConfig !== undefined) {

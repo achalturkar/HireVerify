@@ -2090,6 +2090,19 @@ export default function ClientPortalPage() {
                                 item.completedAt ??
                                   (item.status === 'CANCELLED' ? item.updatedAt : null),
                               )}
+                              {item.slaDueAt && (
+                                <span
+                                  className={`mt-1 block text-[10px] font-semibold ${item.slaPausedAt ? 'text-amber-600' : new Date(item.slaDueAt) < new Date() && !item.completedAt ? 'text-rose-600' : 'text-[var(--muted)]'}`}
+                                >
+                                  {item.slaPausedAt
+                                    ? 'SLA paused'
+                                    : item.completedAt
+                                      ? 'SLA tracked'
+                                      : new Date(item.slaDueAt) < new Date()
+                                        ? 'SLA overdue'
+                                        : `SLA due ${dateText(item.slaDueAt)}`}
+                                </span>
+                              )}
                             </td>
                             <td className="px-5 py-3.5">
                               <Status value={item.status} label={bgvCaseStatusLabel(item.status)} />

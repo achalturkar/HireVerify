@@ -4,7 +4,7 @@ const { prisma } = require('../../common/prisma');
 const asyncHandler = require('../../utils/asyncHandler');
 const { success, created } = require('../../utils/response');
 const { parsePagination, buildMeta } = require('../../utils/pagination');
-const { NotFoundError, BadRequestError, ConflictError } = require('../../utils/errors');
+const { NotFoundError, BadRequestError, ConflictError, ForbiddenError } = require('../../utils/errors');
 const candidateService = require('../candidate/candidate.services');
 const clientService = require('../client/client.service');
 const caseService = require('../bgv-case/bgv-case.service');
@@ -54,6 +54,86 @@ const listSubclients = asyncHandler(async (req, res) => {
     message: 'Client subclients',
     data: items.map(subclientDto),
   });
+});
+
+const listPortalUsers = asyncHandler(async (req, res) => {
+  const data = await clientAccessService.list({
+    clientId: req.user.clientId,
+    companyId: req.user.companyId,
+  });
+  return success(res, { message: 'Client portal users', data });
+});
+
+const listPortalUserRoles = asyncHandler(async (req, res) => {
+  const roles = await clientAccessService.listRoles({
+    clientId: req.user.clientId,
+    companyId: req.user.companyId,
+  });
+  const data = roles.filter((role) =>
+    role.permissions.every((permission) => req.permissions.has(permission)),
+  );
+  return success(res, { message: 'Available client portal roles', data });
+});
+
+const invitePortalUser = asyncHandler(async (req, res) => {
+  let payload = req.body;
+  if (req.body.roleId) {
+    const roles = await clientAccessService.listRoles({
+      clientId: req.user.clientId,
+      companyId: req.user.companyId,
+    });
+    const role = roles.find((item) => item.id === req.body.roleId);
+    if (!role) throw new BadRequestError('Choose a valid client portal role.');
+    clientAccessService.validateDelegatedPermissions(role.permissions, req.permissions);
+  } else {
+    payload = {
+      ...req.body,
+      permissions: clientAccessService.validateDelegatedPermissions(
+        req.body.permissions,
+        req.permissions,
+      ),
+    };
+  }
+  const data = await clientAccessService.invite({
+    clientId: req.user.clientId,
+    companyId: req.user.companyId,
+    payload,
+  });
+  return created(res, { message: 'Client portal user invited.', data });
+});
+
+const assertCanManageTeamMember = (req) => {
+  if (req.user.id === req.params.userId) {
+    throw new ForbiddenError('You cannot change or delete your own portal account here.');
+  }
+};
+
+const updatePortalUser = asyncHandler(async (req, res) => {
+  assertCanManageTeamMember(req);
+  const payload = { ...req.body };
+  if (payload.permissions !== undefined) {
+    payload.permissions = clientAccessService.validateDelegatedPermissions(
+      payload.permissions,
+      req.permissions,
+    );
+  }
+  const data = await clientAccessService.update({
+    clientId: req.user.clientId,
+    companyId: req.user.companyId,
+    userId: req.params.userId,
+    payload,
+  });
+  return success(res, { message: 'Client portal user updated.', data });
+});
+
+const removePortalUser = asyncHandler(async (req, res) => {
+  assertCanManageTeamMember(req);
+  await clientAccessService.remove({
+    clientId: req.user.clientId,
+    companyId: req.user.companyId,
+    userId: req.params.userId,
+  });
+  return success(res, { message: 'Client portal user deleted.' });
 });
 
 const createSubclient = asyncHandler(async (req, res) => {
@@ -1253,6 +1333,9 @@ const listCases = asyncHandler(async (req, res) => {
         overallResult: true,
         initiatedAt: true,
         completedAt: true,
+        slaTargetBusinessDays: true,
+        slaDueAt: true,
+        slaPausedAt: true,
         createdAt: true,
         updatedAt: true,
         checks: {
@@ -1419,6 +1502,9 @@ const getCase = asyncHandler(async (req, res) => {
     remarks: item.remarks,
     initiatedAt: item.initiatedAt,
     completedAt: item.completedAt,
+    slaTargetBusinessDays: item.slaTargetBusinessDays,
+    slaDueAt: item.slaDueAt,
+    slaPausedAt: item.slaPausedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
     statusEvents: (item.events || [])
@@ -1679,6 +1765,11 @@ module.exports = {
   getCandidateFormConfig,
   getNotifications,
   listSubclients,
+  listPortalUsers,
+  listPortalUserRoles,
+  invitePortalUser,
+  updatePortalUser,
+  removePortalUser,
   createSubclient,
   updateSubclient,
   listSubclientUsers,
