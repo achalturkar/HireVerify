@@ -17,7 +17,7 @@ const list = asyncHandler(async (req, res) =>
 const create = asyncHandler(async (req, res) =>
   created(res, {
     message: 'Verifier created.',
-    data: await service.create({ companyId: req.user.companyId, name: req.body.name }),
+    data: await service.create({ ...req.body, companyId: req.user.companyId }),
   }),
 );
 

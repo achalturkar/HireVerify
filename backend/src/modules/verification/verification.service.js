@@ -302,6 +302,31 @@ const update = async ({ id, companyId, payload }) => {
   if (!current) throw new NotFoundError('Verification check not found');
   assertCaseEditable(current);
   if (current.isLocked) throw new BadRequestError('This verification is locked');
+  if (current.type === 'EMPLOYMENT' && payload.resultData !== undefined) {
+    const resultData =
+      payload.resultData &&
+      typeof payload.resultData === 'object' &&
+      !Array.isArray(payload.resultData)
+        ? payload.resultData
+        : {};
+    const entries = Array.isArray(resultData.entries) ? resultData.entries : [];
+    const retainedEntryIds = new Set(
+      entries
+        .filter((entry) => entry && typeof entry === 'object')
+        .map((entry) => entry.id)
+        .filter((entryId) => typeof entryId === 'string'),
+    );
+    if (
+      (current.documents || []).some(
+        (document) =>
+          document.employmentEntryId && !retainedEntryIds.has(document.employmentEntryId),
+      )
+    ) {
+      throw new BadRequestError(
+        'Delete the employment record’s uploaded documents before removing that record.',
+      );
+    }
+  }
   const data = {
     status: payload.status || current.status,
     ...(payload.result !== undefined ? { result: payload.result } : {}),
@@ -348,6 +373,7 @@ const lock = async ({ id, companyId, locked, userId }) => {
 const addDocument = async ({
   id,
   companyId,
+  employmentEntryId,
   documentType,
   fileName,
   fileUrl,
@@ -358,9 +384,27 @@ const addDocument = async ({
   if (!current) throw new NotFoundError('Verification check not found');
   assertCaseEditable(current);
   if (current.isLocked) throw new BadRequestError('This verification is locked');
+  if (employmentEntryId) {
+    if (current.type !== 'EMPLOYMENT') {
+      throw new BadRequestError('Employment record documents can only be attached to employment checks.');
+    }
+    const resultData =
+      current.resultData && typeof current.resultData === 'object' && !Array.isArray(current.resultData)
+        ? current.resultData
+        : {};
+    const entries = Array.isArray(resultData.entries) ? resultData.entries : [resultData];
+    if (
+      !entries.some(
+        (entry) => entry && typeof entry === 'object' && entry.id === employmentEntryId,
+      )
+    ) {
+      throw new BadRequestError('Save the employment record before uploading its documents.');
+    }
+  }
   await repo.addDocument({
     candidateId: current.case.candidateId,
     verificationId: id,
+    employmentEntryId: employmentEntryId || null,
     documentType,
     fileName,
     fileUrl,

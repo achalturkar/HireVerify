@@ -1148,12 +1148,15 @@ const defaultRemarks: Record<VerificationType, string> = {
   POLICE_RECORD: 'Police record verification completed successfully.',
 };
 
-const initialData = (check: VerificationCheck) => {
+const initialData = (check: VerificationCheck): Record<string, unknown> => {
   const value =
     check.resultData && typeof check.resultData === 'object' ? (check.resultData as Record<string, unknown>) : {};
-  return {
+  const data: Record<string, unknown> = {
     ...value,
-    verifierName: String(value.verifierName || value.verifiedBy || ''),
+    verifiedBy: String(
+      value.verifiedBy || (check.type === 'EMPLOYMENT' ? '' : value.verifierName) || '',
+    ),
+    verifierName: String(value.verifierName || ''),
     remarks: String(
       value.remarks ||
         check.remarks ||
@@ -1163,6 +1166,20 @@ const initialData = (check: VerificationCheck) => {
     briefDetails: String(value.briefDetails ?? 'Verified'),
     outcome: String(value.outcome || value.status || (check.result === 'VERIFIED' ? 'CLEAR' : '')),
   };
+  if (check.type === 'EMPLOYMENT') {
+    const rawEntries =
+      Array.isArray(value.entries) && value.entries.length
+        ? (value.entries as Record<string, unknown>[])
+        : [value];
+    data.entries = rawEntries.map((entry, index) => ({
+      ...entry,
+      id:
+        typeof entry.id === 'string' && entry.id.trim()
+          ? entry.id
+          : `employment-${check.id}-${index + 1}`,
+    }));
+  }
+  return data;
 };
 
 function CaseInsufficiencyTab({
@@ -1434,7 +1451,35 @@ function VerificationEditor({
 }) {
   const initialFormData = initialData(check);
   const [data, setData] = useState<Record<string, unknown>>(initialFormData);
-  const [savedData, setSavedData] = useState<Record<string, unknown>>(initialFormData);
+  const [employmentEntryIdsPersisted, setEmploymentEntryIdsPersisted] = useState(() => {
+    if (check.type !== 'EMPLOYMENT') return true;
+    const value =
+      check.resultData && typeof check.resultData === 'object'
+        ? (check.resultData as Record<string, unknown>)
+        : {};
+    const entries =
+      Array.isArray(value.entries) && value.entries.length
+        ? value.entries
+        : [value];
+    return entries.every(
+      (entry) =>
+        entry &&
+        typeof entry === 'object' &&
+        typeof (entry as Record<string, unknown>).id === 'string' &&
+        Boolean(((entry as Record<string, unknown>).id as string).trim()),
+    );
+  });
+  const [savedData, setSavedData] = useState<Record<string, unknown>>(() => {
+    if (check.type !== 'EMPLOYMENT') return initialFormData;
+    const value =
+      check.resultData && typeof check.resultData === 'object'
+        ? (check.resultData as Record<string, unknown>)
+        : {};
+    const saved = { ...initialFormData };
+    if (Array.isArray(value.entries) && value.entries.length) saved.entries = value.entries;
+    else delete saved.entries;
+    return saved;
+  });
   const [status, setStatus] = useState(check.status);
   const [savedStatus, setSavedStatus] = useState(check.status);
   const [saving, setSaving] = useState(false);
@@ -1442,12 +1487,15 @@ function VerificationEditor({
   const [error, setError] = useState<string | null>(null);
   const set = (key: string, value: string) => setData((current) => ({ ...current, [key]: value }));
   const text = (key: string) => String(data[key] || '');
-  const hasUnsavedChanges = status !== savedStatus || JSON.stringify(data) !== JSON.stringify(savedData);
+  const hasUnsavedChanges =
+    status !== savedStatus ||
+    !employmentEntryIdsPersisted ||
+    JSON.stringify(data) !== JSON.stringify(savedData);
   const save = async () => {
     const mapUrl = text('googleMapsUrl').trim();
     if (['ADDRESS', 'ADDRESS_PHYSICAL'].includes(check.type) && mapUrl && !googleMapsHref(mapUrl)) {
       setError('Enter a valid Google Maps URL.');
-      return;
+      return false;
     }
     setSaving(true);
     setError(null);
@@ -1474,13 +1522,17 @@ function VerificationEditor({
       );
       setSavedData(data);
       setSavedStatus(status);
+      setEmploymentEntryIdsPersisted(true);
       onSaved(updated);
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save verification.');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+  const saveBeforeUpload = async () => (hasUnsavedChanges ? save() : true);
   const toggleLock = async () => {
     if (readOnly) return;
     setLocking(true);
@@ -1493,14 +1545,17 @@ function VerificationEditor({
     }
   };
   const locked = readOnly || !!check.isLocked;
+  const hasSingleEmploymentEntry =
+    check.type === 'EMPLOYMENT' &&
+    (!Array.isArray(data.entries) || data.entries.length <= 1);
   const currentMode = text('modeOfVerification');
   const modeOptions = verificationModes.filter((mode) => mode.isActive || mode.name === currentMode);
   const common = (
     <>
       <Field
         label="Verified by"
-        value={text('verifierName')}
-        onChange={(value) => set('verifierName', value)}
+        value={text('verifiedBy')}
+        onChange={(value) => set('verifiedBy', value)}
         disabled={locked}
         verifiers={verifiers}
       />
@@ -1698,7 +1753,17 @@ function VerificationEditor({
           </>
         )}
         {check.type === 'EMPLOYMENT' && (
-          <RepeatableEntries data={data} setData={setData} disabled={locked} kind="Employment" />
+          <RepeatableEntries
+            data={data}
+            setData={setData}
+            disabled={locked}
+            kind="Employment"
+            check={check}
+            candidateId={candidateId}
+            token={token}
+            onSaved={onSaved}
+            onBeforeUpload={saveBeforeUpload}
+          />
         )}
         {check.type === 'EDUCATION' && (
           <RepeatableEntries
@@ -1721,14 +1786,30 @@ function VerificationEditor({
           />
         </div>
       </div>
-      <FileUploadField
-        check={check}
-        candidateId={candidateId}
-        token={token}
-        onSaved={onSaved}
-        readOnly={readOnly}
-        attachmentsCollapsedByDefault
-      />
+      {check.type === 'EMPLOYMENT' ? (
+        !hasSingleEmploymentEntry &&
+        check.documents?.some((document) => !document.employmentEntryId) && (
+          <FileUploadField
+            check={check}
+            candidateId={candidateId}
+            token={token}
+            onSaved={onSaved}
+            readOnly={readOnly}
+            uploadDisabled
+            sectionTitle="Documents"
+            attachmentsCollapsedByDefault
+          />
+        )
+      ) : (
+        <FileUploadField
+          check={check}
+          candidateId={candidateId}
+          token={token}
+          onSaved={onSaved}
+          readOnly={readOnly}
+          attachmentsCollapsedByDefault
+        />
+      )}
       <div className="mt-4 flex gap-2">
         <button
           onClick={toggleLock}
@@ -1812,12 +1893,22 @@ function RepeatableEntries({
   disabled,
   kind,
   candidateName = '',
+  check,
+  candidateId,
+  token,
+  onSaved,
+  onBeforeUpload,
 }: {
   data: Record<string, unknown>;
   setData: (value: Record<string, unknown>) => void;
   disabled: boolean;
   kind: 'Employment' | 'Education';
   candidateName?: string;
+  check?: VerificationCheck;
+  candidateId?: string;
+  token?: string | null;
+  onSaved?: (value: VerificationCheck) => void;
+  onBeforeUpload?: () => Promise<boolean>;
 }) {
   const rawEntries =
     Array.isArray(data.entries) && data.entries.length
@@ -1838,58 +1929,26 @@ function RepeatableEntries({
           dateOfJoining: entry.dateOfJoining || entry.periodFrom || '',
           lastWorkingDate: entry.lastWorkingDate || entry.periodTo || '',
           compensation: entry.compensation || entry.remuneration || '',
-          rmName: entry.rmName || entry.reportingManager || '',
+          rmName:
+            entry.rmName || entry.reportingManagerFullName || entry.reportingManager || '',
           rmEmail: entry.rmEmail || entry.reportingManagerEmail || '',
           rmPhone: entry.rmPhone || entry.reportingManagerPhone || '',
           recommendToHire: entry.recommendToHire || entry.recommendedToHire || '',
         }));
-  const fields =
-    kind === 'Employment'
-      ? [
-          { key: 'companyName', label: 'Company name' },
-          { key: 'companyCountry', label: 'Company country' },
-          { key: 'companyLocation', label: 'Company location' },
-          { key: 'employeeName', label: 'Employee name' },
-          { key: 'employeeId', label: 'Employee ID' },
-          { key: 'designation', label: 'Designation' },
-          { key: 'department', label: 'Department' },
-          { key: 'dateOfJoining', label: 'Date of joining', type: 'date' },
-          { key: 'lastWorkingDate', label: 'Last working date', type: 'date' },
-          { key: 'compensation', label: 'Compensation' },
-          { key: 'rmName', label: 'RM name' },
-          { key: 'rmEmail', label: 'RM email' },
-          { key: 'rmPhone', label: 'RM phone' },
-          { key: 'reasonForLeaving', label: 'Reason for leaving' },
-          { key: 'recommendToHire', label: 'Recommend to hire' },
-          { key: 'documentType', label: 'Document type' },
-          { key: 'verifierDesignation', label: 'Verifier designation' },
-          { key: 'verifierEmail', label: 'Verifier email' },
-          { key: 'source', label: 'Source' },
-          { key: 'jobDescription', label: 'Job description' },
-          { key: 'integrityIssues', label: 'Integrity issues' },
-          {
-            key: 'exitFormalitiesCompleted',
-            label: 'Exit formalities completed',
-          },
-          { key: 'registeredInMCA', label: 'Registered in MCA' },
-          { key: 'listedOnline', label: 'Listed online' },
-          { key: 'domainName', label: 'Domain name' },
-          { key: 'familyOwnedBusiness', label: 'Family-owned business' },
-        ]
-      : [
-          { key: 'courseType', label: 'Course type' },
-          { key: 'courseName', label: 'Course name' },
-          { key: 'institute', label: 'Institute' },
-          { key: 'specialization', label: 'Specialization' },
-          { key: 'attendanceType', label: 'Attendance type' },
-          { key: 'boardOrUniversity', label: 'University' },
-          { key: 'candidateName', label: 'Full name' },
-          { key: 'registrationNumber', label: 'Registration number' },
-          { key: 'finalScore', label: 'Final score' },
-          { key: 'courseStartDate', label: 'Course start date', type: 'month' },
-          { key: 'courseEndDate', label: 'Course end date', type: 'month' },
-          { key: 'yearOfPassing', label: 'Year of passing' },
-        ];
+  const fields = [
+    { key: 'courseType', label: 'Course type' },
+    { key: 'courseName', label: 'Course name' },
+    { key: 'institute', label: 'Institute' },
+    { key: 'specialization', label: 'Specialization' },
+    { key: 'attendanceType', label: 'Attendance type' },
+    { key: 'boardOrUniversity', label: 'University' },
+    { key: 'candidateName', label: 'Full name' },
+    { key: 'registrationNumber', label: 'Registration number' },
+    { key: 'finalScore', label: 'Final score' },
+    { key: 'courseStartDate', label: 'Course start date', type: 'month' },
+    { key: 'courseEndDate', label: 'Course end date', type: 'month' },
+    { key: 'yearOfPassing', label: 'Year of passing' },
+  ];
   const update = (index: number, key: string, value: string) =>
     setData({
       ...data,
@@ -1902,14 +1961,22 @@ function RepeatableEntries({
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setData({ ...data, entries: [...entries, {}] })}
+          onClick={() =>
+            setData({
+              ...data,
+              entries: [...entries, kind === 'Employment' ? { id: crypto.randomUUID() } : {}],
+            })
+          }
           className="rounded-lg bg-[var(--primary)] px-3 py-2 text-[12px] font-semibold text-[var(--primary-foreground)]"
         >
           Add {kind}
         </button>
       </div>
       {entries.map((entry, index) => (
-        <div key={index} className="rounded-xl border border-[var(--border)] p-4">
+        <div
+          key={kind === 'Employment' ? entry.id || index : index}
+          className="rounded-xl border border-[var(--border)] p-4"
+        >
           <div className="mb-3 flex items-center justify-between">
             <h4 className="text-[13px] font-semibold">
               {kind} #{index + 1}
@@ -1917,7 +1984,21 @@ function RepeatableEntries({
             {entries.length > 1 && (
               <button
                 type="button"
-                disabled={disabled}
+                disabled={
+                  disabled ||
+                  (kind === 'Employment' &&
+                    !!entry.id &&
+                    !!check?.documents?.some(
+                      (document) => document.employmentEntryId === entry.id,
+                    ))
+                }
+                title={
+                  kind === 'Employment' &&
+                  !!entry.id &&
+                  !!check?.documents?.some((document) => document.employmentEntryId === entry.id)
+                    ? 'Delete this employment record’s documents before removing it.'
+                    : undefined
+                }
                 onClick={() =>
                   setData({
                     ...data,
@@ -1930,20 +2011,209 @@ function RepeatableEntries({
               </button>
             )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {fields.map((field) => (
-              <Field
-                key={field.key}
-                label={field.label}
-                value={entry[field.key] || ''}
-                onChange={(value) => update(index, field.key, value)}
-                disabled={disabled}
-                type={field.type || 'text'}
-              />
-            ))}
-          </div>
+          {kind === 'Employment' && (
+            <EmploymentRecordFields
+              entry={entry}
+              disabled={disabled}
+              onChange={(key, value) => update(index, key, value)}
+            />
+          )}
+          {kind === 'Education' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {fields.map((field) => (
+                <Field
+                  key={field.key}
+                  label={field.label}
+                  value={entry[field.key] || ''}
+                  onChange={(value) => update(index, field.key, value)}
+                  disabled={disabled}
+                  type={field.type || 'text'}
+                />
+              ))}
+            </div>
+          )}
+          {kind === 'Employment' && check && candidateId && onSaved && (
+            <FileUploadField
+              check={check}
+              candidateId={candidateId}
+              token={token || null}
+              onSaved={onSaved}
+              onBeforeUpload={onBeforeUpload}
+              employmentEntryId={entry.id}
+              includeLegacyUnassigned={entries.length === 1}
+              sectionTitle={
+                entries.length > 1 ? `Employment ${index + 1} documents` : 'Employment documents'
+              }
+              readOnly={disabled}
+              attachmentsCollapsedByDefault
+            />
+          )}
         </div>
       ))}
+    </div>
+  );
+}
+
+function EmploymentHrContactFields({
+  entry,
+  disabled,
+  onChange,
+}: {
+  entry: Record<string, string>;
+  disabled: boolean;
+  onChange: (key: string, value: string) => void;
+}) {
+  const fields = [
+    { key: 'employerHrName', label: 'HR name' },
+    { key: 'employerHrDesignation', label: 'HR designation' },
+    { key: 'employerHrEmail', label: 'HR email ID', type: 'email' },
+    { key: 'employerHrPhone', label: 'HR contact number', type: 'tel' },
+    { key: 'additionalHrComments', label: 'Additional HR comments' },
+  ];
+
+  return (
+    <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+      <h5 className="mb-3 text-[12px] font-semibold">Employer HR contact</h5>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {fields.map((field) => (
+          <Field
+            key={field.key}
+            label={field.label}
+            value={entry[field.key] || ''}
+            onChange={(value) => onChange(field.key, value)}
+            disabled={disabled}
+            type={field.type || 'text'}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function EmploymentRecordFields({
+  entry,
+  disabled,
+  onChange,
+}: {
+  entry: Record<string, string>;
+  disabled: boolean;
+  onChange: (key: string, value: string) => void;
+}) {
+  const groups = [
+    {
+      title: 'Employment details',
+      fields: [
+        { key: 'companyName', label: 'Name of company' },
+        { key: 'deputedCompany', label: 'Deputed company' },
+        { key: 'employeeName', label: 'Employee name' },
+        { key: 'employeeId', label: 'Employee ID' },
+        {
+          key: 'employmentType',
+          label: 'Employment type',
+          options: ['Full Time', 'Contractual', 'Part Time'],
+        },
+        { key: 'dateOfJoining', label: 'Period of employment - start date', type: 'date' },
+        { key: 'lastWorkingDate', label: 'Period of employment - end date', type: 'date' },
+        { key: 'designation', label: 'Designation' },
+        { key: 'department', label: 'Department' },
+        { key: 'compensation', label: 'Remuneration' },
+        { key: 'totalExperience', label: 'Total experience' },
+        { key: 'companyAddress', label: 'Company address' },
+        { key: 'companyLocation', label: 'Company location' },
+        { key: 'companyCountry', label: 'Company country' },
+      ],
+    },
+    {
+      title: 'Reporting manager',
+      fields: [
+        { key: 'rmName', label: "Reporting manager's name" },
+        { key: 'rmDesignation', label: "Reporting manager's designation" },
+        { key: 'rmPhone', label: "Reporting manager's contact number", type: 'tel' },
+        { key: 'rmEmail', label: "Reporting manager's email ID", type: 'email' },
+        { key: 'rmEmployeeId', label: "Reporting manager's employee ID" },
+      ],
+    },
+    {
+      title: 'Exit and eligibility',
+      fields: [
+        { key: 'reasonForLeaving', label: 'Reason for leaving' },
+        {
+          key: 'exitFormalitiesCompleted',
+          label: 'Exit formalities completed?',
+          options: ['Yes', 'No'],
+        },
+        {
+          key: 'exitFormalitiesPendingFrom',
+          label: 'If not completed, pending from',
+          options: ['Company', 'Candidate'],
+        },
+        { key: 'integrityIssues', label: 'Integrity or disciplinary issues' },
+        { key: 'recommendToHire', label: 'Eligible for rehire?', options: ['Yes', 'No'] },
+        { key: 'rehireIneligibleReason', label: 'Reason if not eligible for rehire' },
+      ],
+    },
+    {
+      title: 'Verification details',
+      fields: [
+        { key: 'verifierName', label: "Verifier's name" },
+        { key: 'verifierDesignation', label: "Verifier's designation" },
+        { key: 'verifierEmail', label: "Verifier's email ID", type: 'email' },
+        { key: 'verifierPhone', label: "Verifier's contact number", type: 'tel' },
+        { key: 'source', label: 'Source' },
+        { key: 'documentType', label: 'Document type' },
+        { key: 'currentlyWorking', label: 'Currently working' },
+        { key: 'jobDescription', label: 'Job description' },
+        { key: 'registeredInMCA', label: 'Registered in MCA' },
+        { key: 'listedOnline', label: 'Listed online' },
+        { key: 'domainName', label: 'Domain name' },
+        { key: 'familyOwnedBusiness', label: 'Family-owned business' },
+        { key: 'remarks', label: 'Remarks' },
+      ],
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      {groups.map((group) => (
+        <section
+          key={group.title}
+          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3"
+        >
+          <h5 className="mb-3 text-[12px] font-semibold">{group.title}</h5>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {group.fields.map((field) =>
+              field.options ? (
+                <label key={field.key}>
+                  <span className="mb-1.5 block text-[12.5px] font-medium">{field.label}</span>
+                  <select
+                    value={entry[field.key] || ''}
+                    disabled={disabled}
+                    onChange={(event) => onChange(field.key, event.target.value)}
+                    className={inputClass}
+                  >
+                    <option value="">Select {field.label.toLowerCase()}</option>
+                    {field.options.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <Field
+                  key={field.key}
+                  label={field.label}
+                  value={entry[field.key] || ''}
+                  onChange={(value) => onChange(field.key, value)}
+                  disabled={disabled}
+                  type={field.type || 'text'}
+                />
+              ),
+            )}
+          </div>
+        </section>
+      ))}
+      <EmploymentHrContactFields entry={entry} disabled={disabled} onChange={onChange} />
     </div>
   );
 }

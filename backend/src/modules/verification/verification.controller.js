@@ -177,6 +177,7 @@ const uploadDocument = asyncHandler(async (req, res) => {
   const data = await service.addDocument({
     id: req.params.id,
     companyId: req.user.companyId,
+    employmentEntryId: req.body.employmentEntryId,
     documentType: req.body.documentType || 'OTHER',
     fileName: req.file.originalname,
     fileUrl: `/uploads/candidate-documents/${req.params.id}/${req.file.filename}`,

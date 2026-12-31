@@ -17,6 +17,11 @@ export default function FileUploadField({
   candidateId,
   token,
   onSaved,
+  onBeforeUpload,
+  employmentEntryId,
+  includeLegacyUnassigned = false,
+  sectionTitle = 'Verification documents',
+  uploadDisabled = false,
   readOnly = false,
   attachmentsCollapsedByDefault = false,
 }: {
@@ -24,6 +29,11 @@ export default function FileUploadField({
   candidateId: string;
   token: string | null;
   onSaved: (check: VerificationCheck) => void;
+  onBeforeUpload?: () => Promise<boolean>;
+  employmentEntryId?: string;
+  includeLegacyUnassigned?: boolean;
+  sectionTitle?: string;
+  uploadDisabled?: boolean;
   readOnly?: boolean;
   attachmentsCollapsedByDefault?: boolean;
 }) {
@@ -35,6 +45,12 @@ export default function FileUploadField({
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
   const pendingPreviewUrlRef = useRef<string | null>(null);
+  const documents = (check.documents || []).filter((document) =>
+    employmentEntryId
+      ? document.employmentEntryId === employmentEntryId ||
+        (includeLegacyUnassigned && !document.employmentEntryId)
+      : !document.employmentEntryId,
+  );
 
   useEffect(() => {
     return () => {
@@ -53,9 +69,21 @@ export default function FileUploadField({
     setBusy(true);
     setError(null);
     try {
-      const updated = await uploadVerificationDocument(check.id, candidateId, file, 'OTHER', token);
+      if (onBeforeUpload && !(await onBeforeUpload())) return;
+      const updated = await uploadVerificationDocument(
+        check.id,
+        candidateId,
+        file,
+        'OTHER',
+        token,
+        employmentEntryId,
+      );
       const savedFile = updated.documents?.find(
-        (document) => !check.documents?.some((existing) => existing.id === document.id),
+        (document) =>
+          (employmentEntryId
+            ? document.employmentEntryId === employmentEntryId
+            : !document.employmentEntryId) &&
+          !check.documents?.some((existing) => existing.id === document.id),
       );
       onSaved(updated);
       if (savedFile) setPreview(savedFile);
@@ -83,13 +111,17 @@ export default function FileUploadField({
       <div className="mt-5 border-t border-[var(--border)] pt-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[12.5px] font-semibold">Verification documents</p>
+            <p className="text-[12.5px] font-semibold">{sectionTitle}</p>
             <p className="text-[10.5px] text-[var(--muted)]">
-              Candidate-submitted documents are managed separately in the candidate profile.
+              {employmentEntryId
+                ? 'Files uploaded here are included with this employment record in the report.'
+                : uploadDisabled
+                  ? 'These files were attached to the verification and are not assigned to an employment record.'
+                  : 'Candidate-submitted documents are managed separately in the candidate profile.'}
             </p>
             <p className="text-[11.5px] italic text-[var(--muted)]">
-              {check.documents?.length
-                ? `${check.documents.length} verification file(s) attached`
+              {documents.length
+                ? `${documents.length} verification file(s) attached`
                 : 'No file attached.'}
             </p>
           </div>
@@ -118,15 +150,17 @@ export default function FileUploadField({
               event.target.value = '';
             }}
           />
-          <button
-            type="button"
-            disabled={readOnly || busy || !!check.isLocked || !!pendingFile}
-            onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#087BB8] px-3.5 py-2 text-[12.5px] font-semibold text-white disabled:opacity-50"
-          >
-            <FileUp size={14} />
-            Upload document
-          </button>
+          {!uploadDisabled && (
+            <button
+              type="button"
+              disabled={readOnly || busy || !!check.isLocked || !!pendingFile}
+              onClick={() => inputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#087BB8] px-3.5 py-2 text-[12.5px] font-semibold text-white disabled:opacity-50"
+            >
+              <FileUp size={14} />
+              Upload document
+            </button>
+          )}
         </div>
         {pendingFile && pendingPreviewUrl && (
           <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-[#3FDCC0]/40 bg-[#3FDCC0]/10 px-3 py-2 text-[12px]">
@@ -159,7 +193,7 @@ export default function FileUploadField({
             </div>
           </div>
         )}
-        {!!check.documents?.length && (
+        {!!documents.length && (
           <>
             <button
               type="button"
@@ -171,7 +205,7 @@ export default function FileUploadField({
               {attachmentsVisible ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             </button>
             {attachmentsVisible &&
-              check.documents.map((file) => (
+              documents.map((file) => (
                 <div
                   key={file.id}
                   className="mt-2 flex items-center justify-between gap-2 rounded-md bg-[var(--surface-muted)] px-3 py-2 text-[12px]"

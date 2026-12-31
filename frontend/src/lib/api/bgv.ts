@@ -32,6 +32,9 @@ export interface CompanyVerifier {
   id: string;
   companyId: string;
   name: string;
+  hrName: string | null;
+  contactEmail: string | null;
+  designation: string | null;
   isActive: boolean;
 }
 export interface CompanyVerificationMode {
@@ -306,18 +309,24 @@ export async function listCompanyVerifiers(
   return response.data;
 }
 export async function createCompanyVerifier(
-  name: string,
+  payload: { name: string; hrName?: string; contactEmail?: string; designation?: string },
   token: string | null,
 ): Promise<CompanyVerifier> {
   const response = await request<{ data: CompanyVerifier }>('/bgv/verifiers', token, {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(payload),
   });
   return response.data;
 }
 export async function updateCompanyVerifier(
   id: string,
-  payload: { name?: string; isActive?: boolean },
+  payload: {
+    name?: string;
+    hrName?: string | null;
+    contactEmail?: string | null;
+    designation?: string | null;
+    isActive?: boolean;
+  },
   token: string | null,
 ): Promise<CompanyVerifier> {
   const response = await request<{ data: CompanyVerifier }>(`/bgv/verifiers/${id}`, token, {
@@ -460,11 +469,13 @@ export async function uploadVerificationDocument(
   file: File,
   documentType: string,
   token: string | null,
+  employmentEntryId?: string,
 ): Promise<VerificationCheck> {
   const form = new FormData();
   form.append('file', file);
   form.append('candidateId', candidateId);
   form.append('documentType', documentType);
+  if (employmentEntryId) form.append('employmentEntryId', employmentEntryId);
   const response = await fetch(`${API_BASE}/bgv/verifications/${id}/documents`, {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},

@@ -654,17 +654,29 @@ export default function BGVCaseListPage() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-        <div className="w-full">
-          <table className="w-full table-fixed text-left text-[12px]">
+        <p className="px-3 pt-2 text-[10px] text-[var(--muted)] md:hidden">
+          Swipe horizontally to see all case details.
+        </p>
+        <div
+          className="w-full overflow-x-auto overscroll-x-contain"
+          role="region"
+          aria-label="BGV cases table"
+          tabIndex={0}
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <table
+            className="w-full text-left text-[12px]"
+            style={{ minWidth: '1120px', tableLayout: 'fixed' }}
+          >
             <colgroup>
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '22%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '120px' }} />
+              <col style={{ width: '160px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '90px' }} />
+              <col style={{ width: '145px' }} />
+              <col style={{ width: '145px' }} />
+              <col style={{ width: '130px' }} />
+              <col style={{ width: '180px' }} />
             </colgroup>
             <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[10px] uppercase tracking-wider text-[var(--muted)]">
               <tr>
@@ -814,7 +826,7 @@ export default function BGVCaseListPage() {
                         {bgvCaseStatusLabel(item.status)}
                       </span>
                     </td>
-                    <td className="px-2 py-2.5 text-left">
+                    <td className="whitespace-nowrap px-2 py-2.5 text-left">
                       <div className="flex flex-nowrap items-center justify-start gap-1">
                         {item.status === 'DRAFT' && (
                           <button

@@ -152,6 +152,7 @@ export interface VerificationCheck {
     documentType: string;
     mimeType?: string | null;
     uploadedAt: string;
+    employmentEntryId?: string | null;
   }[];
   insufficiencies?: VerificationInsufficiency[];
   case?: {

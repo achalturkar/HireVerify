@@ -585,12 +585,12 @@ export default function ClientsPage() {
                         {c.logoUrl ? (
                           <img
                             src={c.logoUrl}
-                            alt=""
-                            className="w-8 h-8 rounded-full object-cover shrink-0 bg-[var(--surface-muted)]"
+                            alt={`${c.name} logo`}
+                            className="h-12 w-[72px] shrink-0 rounded-lg border border-[var(--border)] bg-white p-1 object-contain"
                           />
                         ) : (
                           <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${
+                            className={`flex h-12 w-[72px] shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold ${
                               i % 2 === 0
                                 ? 'bg-[var(--primary)]/15 text-[var(--primary)]'
                                 : 'bg-[#F2AE55]/15 text-[#F2AE55]'

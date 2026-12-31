@@ -281,16 +281,7 @@ const drawRow = (
   const colors = colorsFor(doc);
   const valueWidth = PAGE_WIDTH - labelWidth;
   const y = doc.y;
-
-  // Measure BOTH the label and the value — the old version only measured
-  // the value's wrapped height, so a long label (e.g. "DATE OF
-  // COMPLETION") that wrapped to two lines got a row sized for one line
-  // and its second line spilled past the cell border.
-  doc.font('Helvetica-Bold').fontSize(9.5);
-  const labelHeight = doc.heightOfString(String(label), { width: labelWidth - 16 }) + 12;
-  doc.font('Helvetica').fontSize(9.5);
-  const valueHeight = doc.heightOfString(String(value ?? '-'), { width: valueWidth - 18 }) + 12;
-  const height = Math.max(24, labelHeight, valueHeight);
+  const height = measureRowHeight(doc, label, value, labelWidth);
 
   doc.fillColor(colors.labelBg).rect(PAGE_LEFT, y, labelWidth, height).fill();
   const valueBg = status ? statusColor(status) : colors.valueBg;
@@ -458,6 +449,15 @@ const drawPageChrome = (doc, logo) => {
   doc.y = CONTENT_TOP; // tighter top gap; logo (35 + up to 60 tall) still clears this comfortably
 };
 
+const measureRowHeight = (doc, label, value, labelWidth = 245) => {
+  const valueWidth = PAGE_WIDTH - labelWidth;
+  doc.font('Helvetica-Bold').fontSize(9.5);
+  const labelHeight = doc.heightOfString(String(label), { width: labelWidth - 16 }) + 12;
+  doc.font('Helvetica').fontSize(9.5);
+  const valueHeight = doc.heightOfString(String(value ?? '-'), { width: valueWidth - 18 }) + 12;
+  return Math.max(24, labelHeight, valueHeight);
+};
+
 /** Breaks to a fresh page (with logo + footer handled) only if `requiredHeight` won't fit before the footer. */
 const ensureSpace = (doc, requiredHeight, companyName, logo) => {
   if (doc.y + requiredHeight <= CONTENT_BOTTOM) return;
@@ -472,6 +472,15 @@ const ensureSpace = (doc, requiredHeight, companyName, logo) => {
 
 const resultData = (check) =>
   check.resultData && typeof check.resultData === 'object' ? check.resultData : {};
+
+const structuredEntriesFor = (check) => {
+  const data = resultData(check);
+  return Array.isArray(data.entries) && data.entries.length
+    ? data.entries
+    : check.type === 'EMPLOYMENT'
+      ? [data]
+      : [];
+};
 
 const orderedChecks = (checks) =>
   checks
@@ -509,14 +518,14 @@ const checkStatus = (check, source = resultData(check)) =>
   );
 
 const commonRows = (source, check, { includeStatus = true } = {}) => {
-  const rows = [
-    [
-      check.type === 'EMPLOYMENT' ? 'Verifier Name' : 'Verified By',
-      fieldValue(source, 'verifiedBy', fieldValue(source, 'verifierName')),
-    ],
+  const rows =
+    check.type === 'EMPLOYMENT'
+      ? [['Verified By', fieldValue(source, 'verifiedBy')]]
+      : [['Verified By', fieldValue(source, 'verifiedBy', fieldValue(source, 'verifierName'))]];
+  rows.push(
     ['Mode of Verification', fieldValue(source, 'modeOfVerification')],
     ['Remarks', fieldValue(source, 'remarks', fieldValue(check, 'remarks'))],
-  ];
+  );
   if (includeStatus) rows.push(['Status', reportStatus(checkStatus(check, source))]);
   return rows;
 };
@@ -689,22 +698,26 @@ const resultRows = (check, candidateFullName) => {
   return rows;
 };
 
-const drawStructuredEntries = (doc, check, companyName, logo, candidateFullName) => {
+const drawStructuredEntries = async (
+  doc,
+  check,
+  companyName,
+  logo,
+  candidateFullName,
+  attachmentsPerPage,
+) => {
   const data = resultData(check);
-  const entries =
-    Array.isArray(data.entries) && data.entries.length
-      ? data.entries
-      : check.type === 'EMPLOYMENT'
-        ? [data]
-        : [];
+  const entries = structuredEntriesFor(check);
   if (!entries.length) return false;
 
-  entries.forEach((entry, index) => {
+  for (const [index, entry] of entries.entries()) {
     const fields =
       check.type === 'EMPLOYMENT'
         ? [
-            { key: 'companyName', label: 'Company Name' },
+            { key: 'companyName', label: 'Name of Company' },
+            { key: 'deputedCompany', label: 'Deputed Company' },
             { key: 'companyCountry', label: 'Company Country' },
+            { key: 'companyAddress', label: 'Company Address' },
             { key: 'companyLocation', label: 'Company Location' },
             {
               key: 'employeeName',
@@ -712,28 +725,40 @@ const drawStructuredEntries = (doc, check, companyName, logo, candidateFullName)
               label: 'Employee Name',
             },
             { key: 'employeeId', label: 'Employee ID' },
+            { key: 'employmentType', label: 'Employment Type' },
             { key: 'designation', label: 'Designation' },
             { key: 'department', label: 'Department' },
+            { key: 'totalExperience', label: 'Total Experience' },
             {
               key: 'dateOfJoining',
               aliases: ['periodFrom', 'startDate'],
-              label: 'Date Of Joining',
+              label: 'Period of Employment - Start Date',
             },
             {
               key: 'lastWorkingDate',
               aliases: ['periodTo', 'endDate'],
-              label: 'Last Working Date',
+              label: 'Period of Employment - End Date',
             },
             { key: 'currentlyWorking', label: 'Currently Working' },
-            { key: 'compensation', aliases: ['remuneration', 'salary'], label: 'Compensation' },
+            { key: 'compensation', aliases: ['remuneration', 'salary'], label: 'Remuneration' },
             { key: 'jobDescription', label: 'Job Description' },
             {
               key: 'rmName',
-              aliases: ['reportingManager', 'reportingManagerName'],
-              label: 'RM Name',
+              aliases: ['reportingManager', 'reportingManagerName', 'reportingManagerFullName'],
+              label: "Reporting Manager's Name",
             },
-            { key: 'rmEmail', aliases: ['reportingManagerEmail'], label: 'RM Email' },
-            { key: 'rmPhone', aliases: ['reportingManagerPhone'], label: 'RM Phone' },
+            { key: 'rmDesignation', label: "Reporting Manager's Designation" },
+            {
+              key: 'rmPhone',
+              aliases: ['reportingManagerPhone'],
+              label: "Reporting Manager's Contact Number",
+            },
+            {
+              key: 'rmEmail',
+              aliases: ['reportingManagerEmail'],
+              label: "Reporting Manager's Email ID",
+            },
+            { key: 'rmEmployeeId', label: "Reporting Manager's Employee ID" },
             { key: 'reasonForLeaving', label: 'Reason For Leaving' },
             {
               key: 'recommendToHire',
@@ -742,13 +767,22 @@ const drawStructuredEntries = (doc, check, companyName, logo, candidateFullName)
             },
             { key: 'integrityIssues', label: 'Integrity Issues' },
             { key: 'exitFormalitiesCompleted', label: 'Exit Formalities Completed' },
+            { key: 'exitFormalitiesPendingFrom', label: 'Exit Formalities Pending From' },
+            { key: 'rehireIneligibleReason', label: 'Reason Ineligible for Rehire' },
+            { key: 'employerHrName', label: 'HR Name' },
+            { key: 'employerHrDesignation', label: 'HR Designation' },
+            { key: 'employerHrEmail', label: 'HR Email ID' },
+            { key: 'employerHrPhone', label: 'HR Contact Number' },
+            { key: 'additionalHrComments', label: 'Additional HR Comments' },
             { key: 'registeredInMCA', label: 'Registered In MCA' },
             { key: 'listedOnline', label: 'Listed Online' },
             { key: 'domainName', label: 'Domain Name' },
             { key: 'familyOwnedBusiness', label: 'Family Owned Business' },
             { key: 'documentType', label: 'Document Type' },
             { key: 'verifierDesignation', label: 'Verifier Designation' },
+            { key: 'verifierName', label: 'Verifier Name' },
             { key: 'verifierEmail', aliases: ['verifiedByEmail'], label: 'Verifier Email' },
+            { key: 'verifierPhone', label: 'Verifier Contact Number' },
             { key: 'source', label: 'Source' },
             { key: 'requestedDate', label: 'Requested Date' },
             { key: 'completedDate', label: 'Completed Date' },
@@ -803,18 +837,82 @@ const drawStructuredEntries = (doc, check, companyName, logo, candidateFullName)
         check.completedDate ??
         reportDate(check.completedAt),
     };
-    const rows = [...rowsForFields(reportEntry, fields), ...commonRows(reportEntry, check)];
+    const entryDocuments =
+      check.type === 'EMPLOYMENT'
+        ? (check.documents || []).filter(
+            (document) =>
+              (Boolean(entry.id) && document.employmentEntryId === entry.id) ||
+              (!document.employmentEntryId && entries.length === 1),
+          )
+        : [];
+    const entryRows = rowsForFields(reportEntry, fields);
+    if (check.type === 'EMPLOYMENT') {
+      entryRows.push([
+        'Uploaded Documents',
+        entryDocuments.length ? `${entryDocuments.length} attached` : 'None uploaded',
+      ]);
+    }
+    const verificationRows = commonRows(reportEntry, check);
+    const rows = [...entryRows, ...verificationRows];
 
-    ensureSpace(doc, Math.min(330, 40 + rows.length * 27), companyName, logo);
-    drawHeaderRow(doc, ['DETAILS', 'FINDINGS'], [245, 254]);
-    rows.forEach(([label, value]) =>
-      drawRow(doc, label, value, {
-        labelWidth: 245,
-        ...(label === 'Status' ? { status: value } : {}),
-      }),
+    const entryTypeLabel = check.type === 'EMPLOYMENT' ? 'Employment' : 'Education';
+    const sectionTitle =
+      entries.length > 1 ? `${entryTypeLabel} ${index + 1}` : `${entryTypeLabel} Verification`;
+    const showEntryNumber = entries.length > 1;
+    const drawEntryHeader = (continued = false) => {
+      if (showEntryNumber || continued) {
+        doc
+          .fillColor(colorsFor(doc).navy)
+          .font('Helvetica-Bold')
+          .fontSize(11)
+          .text(`${sectionTitle}${continued ? ' (continued)' : ''}`, PAGE_LEFT, doc.y);
+        doc.y += 16;
+      }
+      drawHeaderRow(doc, ['DETAILS', 'FINDINGS'], [245, 254]);
+    };
+    const headerHeight = (showEntryNumber ? 16 : 0) + 24;
+    const firstRow = rows[0];
+    const firstRowHeight = measureRowHeight(doc, firstRow[0], firstRow[1]);
+    ensureSpace(doc, headerHeight + firstRowHeight, companyName, logo);
+    drawEntryHeader();
+
+    const startContinuationPage = () => {
+      drawFooter(doc, companyName);
+      doc.addPage();
+      drawPageChrome(doc, logo);
+      drawEntryHeader(true);
+    };
+    const drawRows = (rowsToDraw) => {
+      rowsToDraw.forEach(([label, value]) => {
+        const rowHeight = measureRowHeight(doc, label, value);
+        if (doc.y + rowHeight > CONTENT_BOTTOM) startContinuationPage();
+        drawRow(doc, label, value, {
+          labelWidth: 245,
+          ...(label === 'Status' ? { status: value } : {}),
+        });
+      });
+    };
+    drawRows(entryRows);
+    const verificationHeight = verificationRows.reduce(
+      (height, [label, value]) => height + measureRowHeight(doc, label, value),
+      0,
     );
+    if (doc.y + verificationHeight > CONTENT_BOTTOM) startContinuationPage();
+    drawRows(verificationRows);
     doc.y += 12;
-  });
+    if (check.type === 'EMPLOYMENT' && entryDocuments.length) {
+      const documentsTitle =
+        entries.length > 1 ? `Employment ${index + 1} documents` : 'Employment documents';
+      await drawAttachmentsInline(
+        doc,
+        { ...check, documents: entryDocuments },
+        companyName,
+        logo,
+        attachmentsPerPage,
+        documentsTitle,
+      );
+    }
+  }
   return true;
 };
 
@@ -831,9 +929,11 @@ const attachmentTitle = (attachment, index, check) => {
       ? 'Address'
       : summaryCheckLabel(check).replace(/\s+Verification(?:\s+\([^)]*\))?$/i, '');
   const rawType =
-    documentType.toLowerCase() === 'other'
-      ? checkLabel || check.type
-      : documentType || String(attachment.fileName || 'Attachment').replace(/\.[^.]+$/, '');
+    check.type === 'EMPLOYMENT' && (!documentType || documentType.toLowerCase() === 'other')
+      ? 'Employment'
+      : documentType.toLowerCase() === 'other'
+        ? checkLabel || check.type
+        : documentType || String(attachment.fileName || 'Attachment').replace(/\.[^.]+$/, '');
   const typeLabel = String(rawType)
     .replace(/[_-]+/g, ' ')
     .trim()
@@ -843,7 +943,14 @@ const attachmentTitle = (attachment, index, check) => {
   return `Document ${index + 1} - ${typeLabel || 'Attachment'}`;
 };
 
-const drawAttachmentsInline = async (doc, check, companyName, logo, attachmentsPerPage) => {
+const drawAttachmentsInline = async (
+  doc,
+  check,
+  companyName,
+  logo,
+  attachmentsPerPage,
+  sectionTitle = 'Documents',
+) => {
   const documents = check.documents || [];
   const contentHeight = CONTENT_BOTTOM - CONTENT_TOP;
   const contentAboveAttachments = doc.y - CONTENT_TOP;
@@ -902,7 +1009,7 @@ const drawAttachmentsInline = async (doc, check, companyName, logo, attachmentsP
       .fillColor(colorsFor(doc).navy)
       .font('Helvetica-Bold')
       .fontSize(10)
-      .text('Documents', PAGE_LEFT + 8, y, { width: PAGE_WIDTH - 8 });
+      .text(sectionTitle, PAGE_LEFT + 8, y, { width: PAGE_WIDTH - 8 });
     doc.y = y + 20;
     documentsHeadingPage = doc.page;
   };
@@ -912,7 +1019,8 @@ const drawAttachmentsInline = async (doc, check, companyName, logo, attachmentsP
     drawDocumentsHeading();
     doc.fillColor(colorsFor(doc).muted).font('Helvetica').fontSize(9);
     nonImageDocuments.forEach(({ title, fileName }) => {
-      const fileLabel = fileName ? ` (${fileName})` : '';
+      const fileLabel =
+        check.type === 'EMPLOYMENT' || !fileName ? '' : ` (${fileName})`;
       doc.text(`${title}${fileLabel} (available from the case workspace)`, PAGE_LEFT, doc.y);
       doc.y += 13;
     });
@@ -1198,7 +1306,14 @@ async function buildReport(item) {
 
     const renderedStructured =
       check.type === 'EMPLOYMENT' || check.type === 'EDUCATION'
-        ? drawStructuredEntries(doc, check, reportBrandName, logo, candidateFullName)
+        ? await drawStructuredEntries(
+            doc,
+            check,
+            reportBrandName,
+            logo,
+            candidateFullName,
+            attachmentsPerPage,
+          )
         : false;
     if (!renderedStructured) {
       const rows = resultRows(check, candidateFullName);
@@ -1212,7 +1327,24 @@ async function buildReport(item) {
         }),
       );
     }
-    await drawAttachmentsInline(doc, check, reportBrandName, logo, attachmentsPerPage);
+    const hasSingleEmploymentEntry =
+      check.type === 'EMPLOYMENT' &&
+      renderedStructured &&
+      structuredEntriesFor(check).length === 1;
+    const unassignedDocuments =
+      check.type === 'EMPLOYMENT' && renderedStructured
+        ? (check.documents || []).filter(
+            (document) => !document.employmentEntryId && !hasSingleEmploymentEntry,
+          )
+        : check.documents || [];
+    await drawAttachmentsInline(
+      doc,
+      { ...check, documents: unassignedDocuments },
+      reportBrandName,
+      logo,
+      attachmentsPerPage,
+      'Documents',
+    );
     drawFooter(doc, reportBrandName);
   }
 

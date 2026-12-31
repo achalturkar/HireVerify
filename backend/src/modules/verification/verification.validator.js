@@ -91,6 +91,7 @@ const documentValidator = {
   params: Joi.object({ id: Joi.string().uuid().required() }),
   body: Joi.object({
     candidateId: Joi.string().uuid().required(),
+    employmentEntryId: Joi.string().trim().min(1).max(100),
     documentType: Joi.string()
       .valid(
         'PAN',

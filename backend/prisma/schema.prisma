@@ -763,12 +763,15 @@ model VerificationFormVersion {
 }
 
 model Verifier {
-  id        String   @id @default(uuid()) @db.Uuid
-  companyId String   @map("company_id") @db.Uuid
-  name      String   @db.VarChar(100)
-  isActive  Boolean  @default(true) @map("is_active")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  name          String   @db.VarChar(100)
+  hrName        String?  @map("hr_name") @db.VarChar(150)
+  contactEmail  String?  @map("contact_email") @db.VarChar(255)
+  designation   String?  @db.VarChar(150)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
@@ -856,9 +859,10 @@ model VerificationEvent {
 model CandidateDocument {
   id String @id @default(uuid()) @db.Uuid
 
-  candidateId    String  @map("candidate_id") @db.Uuid
-  verificationId String? @map("verification_id") @db.Uuid
-  caseId         String? @map("case_id") @db.Uuid
+  candidateId       String  @map("candidate_id") @db.Uuid
+  verificationId    String? @map("verification_id") @db.Uuid
+  caseId            String? @map("case_id") @db.Uuid
+  employmentEntryId String? @map("employment_entry_id") @db.VarChar(100)
 
   documentRequirementCode String? @map("document_requirement_code") @db.VarChar(300)
 
@@ -890,6 +894,7 @@ model CandidateDocument {
 
   @@index([candidateId])
   @@index([verificationId])
+  @@index([verificationId, employmentEntryId])
   @@index([caseId, documentRequirementCode])
   @@index([documentType])
   @@index([verificationStatus])

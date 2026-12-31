@@ -2740,11 +2740,11 @@ export default function ClientDetailPage() {
             {client.logoUrl ? (
               <img
                 src={client.logoUrl}
-                alt=""
-                className="h-14 w-14 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] object-cover"
+                alt={`${client.name} logo`}
+                className="h-20 w-28 shrink-0 rounded-xl border border-[var(--border)] bg-white p-2 object-contain"
               />
             ) : (
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[15px] font-semibold text-[var(--primary)]">
+              <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)]/15 text-[15px] font-semibold text-[var(--primary)]">
                 {initials(client.name)}
               </div>
             )}

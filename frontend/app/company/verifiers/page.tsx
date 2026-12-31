@@ -39,6 +39,9 @@ export default function VerifiersPage() {
   const [verifiers, setVerifiers] = useState<CompanyVerifier[]>([]);
   const [modes, setModes] = useState<CompanyVerificationMode[]>([]);
   const [name, setName] = useState('');
+  const [hrName, setHrName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [designation, setDesignation] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [modeName, setModeName] = useState('');
   const [editingMode, setEditingMode] = useState<string | null>(null);
@@ -75,6 +78,9 @@ export default function VerifiersPage() {
   const resetForm = () => {
     setEditing(null);
     setName('');
+    setHrName('');
+    setContactEmail('');
+    setDesignation('');
   };
   const resetModeForm = () => {
     setEditingMode(null);
@@ -89,8 +95,14 @@ export default function VerifiersPage() {
     setError(null);
     setNotice(null);
     try {
-      if (editing) await updateCompanyVerifier(editing, { name: normalized }, accessToken);
-      else await createCompanyVerifier(normalized, accessToken);
+      const payload = {
+        name: normalized,
+        hrName: hrName.trim(),
+        contactEmail: contactEmail.trim(),
+        designation: designation.trim(),
+      };
+      if (editing) await updateCompanyVerifier(editing, payload, accessToken);
+      else await createCompanyVerifier(payload, accessToken);
       resetForm();
       setNotice(editing ? 'Verifier updated.' : 'Verifier added.');
       await load();
@@ -218,9 +230,9 @@ export default function VerifiersPage() {
         <>
           <form
             onSubmit={save}
-            className="flex flex-col gap-3 border-y border-[var(--border)] py-5 sm:flex-row sm:items-end"
+            className="grid gap-3 border-y border-[var(--border)] py-5 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <label className="flex-1">
+            <label>
               <span className="mb-1.5 block text-[12px] font-medium">Verifier name</span>
               <input
                 value={name}
@@ -231,7 +243,38 @@ export default function VerifiersPage() {
                 placeholder="Enter a verifier name"
               />
             </label>
-            <div className="flex gap-2">
+            <label>
+              <span className="mb-1.5 block text-[12px] font-medium">HR name</span>
+              <input
+                value={hrName}
+                onChange={(event) => setHrName(event.target.value)}
+                maxLength={150}
+                className={inputClass}
+                placeholder="Enter HR contact name"
+              />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-[12px] font-medium">Contact email</span>
+              <input
+                type="email"
+                value={contactEmail}
+                onChange={(event) => setContactEmail(event.target.value)}
+                maxLength={255}
+                className={inputClass}
+                placeholder="name@company.com"
+              />
+            </label>
+            <label>
+              <span className="mb-1.5 block text-[12px] font-medium">Designation</span>
+              <input
+                value={designation}
+                onChange={(event) => setDesignation(event.target.value)}
+                maxLength={150}
+                className={inputClass}
+                placeholder="HR designation"
+              />
+            </label>
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
               {editing && (
                 <button
                   type="button"
@@ -293,7 +336,14 @@ export default function VerifiersPage() {
                       <div className="min-w-0">
                         <p className="truncate text-[13px] font-medium">{verifier.name}</p>
                         <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                          {verifier.isActive ? 'Available for assignment' : 'Archived'}
+                          {[
+                            verifier.hrName,
+                            verifier.designation,
+                            verifier.contactEmail,
+                            verifier.isActive ? 'Available for assignment' : 'Archived',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
                     </div>
@@ -304,6 +354,9 @@ export default function VerifiersPage() {
                           onClick={() => {
                             setEditing(verifier.id);
                             setName(verifier.name);
+                            setHrName(verifier.hrName || '');
+                            setContactEmail(verifier.contactEmail || '');
+                            setDesignation(verifier.designation || '');
                             setError(null);
                             setNotice(null);
                           }}
