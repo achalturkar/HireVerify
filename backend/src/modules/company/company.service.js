@@ -356,38 +356,128 @@ const getStats = async ({ id }) => {
   };
 };
 
-const getAnalytics = async ({ id, period = 'monthly', year }) => {
+const getClientCaseSummary = async ({ id, addedFrom, addedTo }) => {
+  if (addedFrom && addedTo && addedFrom > addedTo) {
+    throw new BadRequestError('Candidate added-from date must be on or before added-to date.');
+  }
+
+  const company = await repo.findById(id);
+  if (!company) throw new NotFoundError('Company not found');
+
+  const candidateCreatedAt = {};
+  if (addedFrom) candidateCreatedAt.gte = new Date(`${addedFrom}T00:00:00.000Z`);
+  if (addedTo) {
+    const dayAfterAddedTo = new Date(`${addedTo}T00:00:00.000Z`);
+    dayAfterAddedTo.setUTCDate(dayAfterAddedTo.getUTCDate() + 1);
+    candidateCreatedAt.lt = dayAfterAddedTo;
+  }
+
+  const clients = await prisma.client.findMany({
+    where: { companyId: id, parentClientId: null, isDeleted: false },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      clientCode: true,
+      candidates: {
+        where: {
+          isDeleted: false,
+          ...(Object.keys(candidateCreatedAt).length ? { createdAt: candidateCreatedAt } : {}),
+        },
+        orderBy: { fullName: 'asc' },
+        select: {
+          bgvCases: {
+            where: { companyId: id },
+            select: {
+              status: true,
+              checks: { select: { status: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const clientSummaries = clients.map((client) => {
+    const candidates = client.candidates.map((candidate) => {
+      const cases = candidate.bgvCases;
+      const checks = cases.flatMap((bgvCase) => bgvCase.checks);
+      return {
+        casesProceeded: cases.filter((bgvCase) => !['DRAFT', 'CANCELLED'].includes(bgvCase.status))
+          .length,
+        casesInProgress: cases.filter((bgvCase) =>
+          ['IN_PROGRESS', 'UNDER_REVIEW', 'ON_HOLD'].includes(bgvCase.status),
+        ).length,
+        casesCompleted: cases.filter((bgvCase) => bgvCase.status === 'COMPLETED').length,
+        checksTotal: checks.length,
+        checksCompleted: checks.filter((check) => check.status === 'COMPLETED').length,
+      };
+    });
+
+    const summary = candidates.reduce(
+      (totals, candidate) => ({
+        candidates: totals.candidates + 1,
+        casesProceeded: totals.casesProceeded + candidate.casesProceeded,
+        casesInProgress: totals.casesInProgress + candidate.casesInProgress,
+        casesCompleted: totals.casesCompleted + candidate.casesCompleted,
+        checksTotal: totals.checksTotal + candidate.checksTotal,
+        checksCompleted: totals.checksCompleted + candidate.checksCompleted,
+      }),
+      {
+        candidates: 0,
+        casesProceeded: 0,
+        casesInProgress: 0,
+        casesCompleted: 0,
+        checksTotal: 0,
+        checksCompleted: 0,
+      },
+    );
+
+    return {
+      clientId: client.id,
+      clientName: client.name,
+      clientCode: client.clientCode,
+      ...summary,
+    };
+  });
+
+  const totals = clientSummaries.reduce(
+    (summary, client) => ({
+      candidates: summary.candidates + client.candidates,
+      casesProceeded: summary.casesProceeded + client.casesProceeded,
+      casesInProgress: summary.casesInProgress + client.casesInProgress,
+      casesCompleted: summary.casesCompleted + client.casesCompleted,
+      checksTotal: summary.checksTotal + client.checksTotal,
+      checksCompleted: summary.checksCompleted + client.checksCompleted,
+    }),
+    {
+      candidates: 0,
+      casesProceeded: 0,
+      casesInProgress: 0,
+      casesCompleted: 0,
+      checksTotal: 0,
+      checksCompleted: 0,
+    },
+  );
+
+  return { clients: clientSummaries, totals, addedFrom: addedFrom || null, addedTo: addedTo || null };
+};
+
+const getAnalytics = async ({ id, period = 'monthly', year, allYears = false }) => {
   const company = await repo.findById(id);
   if (!company) throw new NotFoundError('Company not found');
 
   const yearly = period === 'yearly';
-  const bucketCount = yearly ? 5 : 12;
   const now = new Date();
+  const currentYear = now.getUTCFullYear();
   const selectedYear = Number.isInteger(Number(year))
-    ? Math.min(Number(year), now.getUTCFullYear())
-    : now.getUTCFullYear();
-  const start = yearly
-    ? new Date(Date.UTC(now.getUTCFullYear() - bucketCount + 1, 0, 1))
+    ? Math.min(Number(year), currentYear)
+    : currentYear;
+  const includeAllYears = yearly && allYears;
+  const requestedStart = yearly
+    ? new Date(Date.UTC(currentYear - 4, 0, 1))
     : new Date(Date.UTC(selectedYear, 0, 1));
-  const buckets = Array.from({ length: bucketCount }, (_, index) => {
-    const date = new Date(start);
-    if (yearly) date.setUTCFullYear(start.getUTCFullYear() + index);
-    else date.setUTCMonth(start.getUTCMonth() + index);
-    return {
-      key: yearly
-        ? String(date.getUTCFullYear())
-        : `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`,
-      label: yearly
-        ? String(date.getUTCFullYear())
-        : date.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
-    };
-  }).filter(
-    (bucket) =>
-      yearly ||
-      Number(bucket.key.slice(0, 4)) < now.getUTCFullYear() ||
-      (Number(bucket.key.slice(0, 4)) === now.getUTCFullYear() &&
-        Number(bucket.key.slice(5)) <= now.getUTCMonth() + 1),
-  );
+  const auditEventDateFilter = includeAllYears ? {} : { createdAt: { gte: requestedStart } };
   const bucketKey = (date) => {
     const value = new Date(date);
     return yearly
@@ -429,7 +519,7 @@ const getAnalytics = async ({ id, period = 'monthly', year }) => {
       select: { type: true, status: true, result: true, createdAt: true, completedAt: true },
     }),
     prisma.auditLog.findMany({
-      where: { companyId: id, createdAt: { gte: start } },
+      where: { companyId: id, ...auditEventDateFilter },
       select: { createdAt: true },
     }),
     prisma.client.findMany({
@@ -441,6 +531,47 @@ const getAnalytics = async ({ id, period = 'monthly', year }) => {
       select: { id: true, createdAt: true },
     }),
   ]);
+  const activityDates = [
+    ...cases.flatMap((item) => [item.createdAt, item.completedAt]),
+    ...candidates.map((item) => item.createdAt),
+    ...checks.flatMap((item) => [item.createdAt, item.completedAt]),
+    ...auditEvents.map((item) => item.createdAt),
+    ...clients.map((item) => item.createdAt),
+    ...users.map((item) => item.createdAt),
+  ].filter(Boolean);
+  const earliestYear = includeAllYears
+    ? activityDates.reduce(
+        (yearValue, date) => Math.min(yearValue, new Date(date).getUTCFullYear()),
+        currentYear,
+      )
+    : currentYear;
+  const start = includeAllYears
+    ? new Date(Date.UTC(earliestYear, 0, 1))
+    : requestedStart;
+  const bucketCount = includeAllYears
+    ? currentYear - start.getUTCFullYear() + 1
+    : yearly
+      ? 5
+      : 12;
+  const buckets = Array.from({ length: bucketCount }, (_, index) => {
+    const date = new Date(start);
+    if (yearly) date.setUTCFullYear(start.getUTCFullYear() + index);
+    else date.setUTCMonth(start.getUTCMonth() + index);
+    return {
+      key: yearly
+        ? String(date.getUTCFullYear())
+        : `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`,
+      label: yearly
+        ? String(date.getUTCFullYear())
+        : date.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+    };
+  }).filter(
+    (bucket) =>
+      yearly ||
+      Number(bucket.key.slice(0, 4)) < currentYear ||
+      (Number(bucket.key.slice(0, 4)) === currentYear &&
+        Number(bucket.key.slice(5)) <= now.getUTCMonth() + 1),
+  );
   const caseTrend = trend();
   const clientTrend = trend();
   const candidateTrend = trend();
@@ -613,6 +744,7 @@ module.exports = {
   suspend,
   activate,
   getStats,
+  getClientCaseSummary,
   getAnalytics,
   getDetails,
 };

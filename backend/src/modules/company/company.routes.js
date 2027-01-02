@@ -238,6 +238,20 @@ router.get(
   validate(v.idParamValidator),
   controller.getCompanyStats,
 );
+router.get(
+  '/:id/client-case-summary',
+  requireCompanyScope,
+  authorize('company.view'),
+  validate(v.clientCaseSummaryValidator),
+  controller.getClientCaseSummary,
+);
+router.get(
+  '/:id/client-case-summary/export',
+  requireCompanyScope,
+  authorize('company.view'),
+  validate(v.clientCaseSummaryValidator),
+  controller.exportClientCaseSummary,
+);
 
 /**
  * @openapi

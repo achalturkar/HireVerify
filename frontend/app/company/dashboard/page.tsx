@@ -8,6 +8,7 @@ import {
   Contact,
   FileCheck2,
   CheckCircle2,
+  Download,
   Percent,
   ArrowRight,
   Settings as SettingsIcon,
@@ -41,7 +42,12 @@ import {
   PolarAngleAxis,
 } from 'recharts';
 import { useAuth } from '@/src/auth/AuthProvider';
-import { getCompanyStats } from '@/src/lib/api/companies';
+import {
+  exportCompanyClientCaseSummary,
+  getCompanyClientCaseSummary,
+  getCompanyStats,
+  type CompanyClientCaseSummary,
+} from '@/src/lib/api/companies';
 import { listBGVCases, listVerifications } from '@/src/lib/api/bgv';
 import { listInvoices } from '@/src/lib/api/invoices';
 
@@ -316,6 +322,16 @@ export default function CompanyDashboardPage() {
   const { user, accessToken } = useAuth();
   const [stats, setStats] = useState<CompanyStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [clientCaseSummary, setClientCaseSummary] = useState<CompanyClientCaseSummary | null>(null);
+  const [clientCaseSummaryLoading, setClientCaseSummaryLoading] = useState(true);
+  const [clientCaseSummaryError, setClientCaseSummaryError] = useState<string | null>(null);
+  const [exportingClientSummary, setExportingClientSummary] = useState(false);
+  const [candidateAddedFrom, setCandidateAddedFrom] = useState('');
+  const [candidateAddedTo, setCandidateAddedTo] = useState('');
+  const [appliedCandidateDateRange, setAppliedCandidateDateRange] = useState<{
+    addedFrom?: string;
+    addedTo?: string;
+  }>({});
   const [actionCounts, setActionCounts] = useState<ActionCounts | null>(null);
   const [actionCountsLoading, setActionCountsLoading] = useState(true);
   const [actionCountsError, setActionCountsError] = useState<string | null>(null);
@@ -342,6 +358,38 @@ export default function CompanyDashboardPage() {
       mounted = false;
     };
   }, [user?.company?.id, accessToken]);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadClientCaseSummary = async () => {
+      if (!user?.company?.id || !accessToken) {
+        setClientCaseSummaryLoading(false);
+        return;
+      }
+      setClientCaseSummaryLoading(true);
+      setClientCaseSummaryError(null);
+      try {
+        const summary = await getCompanyClientCaseSummary(
+          user.company.id,
+          accessToken,
+          appliedCandidateDateRange,
+        );
+        if (mounted) setClientCaseSummary(summary);
+      } catch (error) {
+        if (mounted) {
+          setClientCaseSummaryError(
+            error instanceof Error ? error.message : 'Could not load client case summary.',
+          );
+        }
+      } finally {
+        if (mounted) setClientCaseSummaryLoading(false);
+      }
+    };
+    void loadClientCaseSummary();
+    return () => {
+      mounted = false;
+    };
+  }, [user?.company?.id, accessToken, appliedCandidateDateRange]);
 
   useEffect(() => {
     let mounted = true;
@@ -509,6 +557,48 @@ export default function CompanyDashboardPage() {
     return out.slice(0, 3);
   }, [stats, completionRate]);
 
+  const downloadClientCaseSummary = async () => {
+    if (!user?.company?.id) return;
+    setExportingClientSummary(true);
+    setClientCaseSummaryError(null);
+    try {
+      const blob = await exportCompanyClientCaseSummary(
+        user.company.id,
+        accessToken,
+        appliedCandidateDateRange,
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'client-wise-case-summary.xlsx';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setClientCaseSummaryError(
+        error instanceof Error ? error.message : 'Could not download client summary.',
+      );
+    } finally {
+      setExportingClientSummary(false);
+    }
+  };
+  const applyCandidateDateFilter = () => {
+    if (candidateAddedFrom && candidateAddedTo && candidateAddedFrom > candidateAddedTo) {
+      setClientCaseSummaryError('The candidate added-from date must be on or before the added-to date.');
+      return;
+    }
+    setClientCaseSummaryError(null);
+    setAppliedCandidateDateRange({
+      addedFrom: candidateAddedFrom || undefined,
+      addedTo: candidateAddedTo || undefined,
+    });
+  };
+  const clearCandidateDateFilter = () => {
+    setCandidateAddedFrom('');
+    setCandidateAddedTo('');
+    setClientCaseSummaryError(null);
+    setAppliedCandidateDateRange({});
+  };
+
   return (
     <div className="max-w-6xl mx-auto space-y-7">
       <HeroGreeting
@@ -517,8 +607,11 @@ export default function CompanyDashboardPage() {
         quote={quote}
         dateLabel={dateLabel}
         timeLabel={timeLabel}
-        firstName={user?.firstName}
-        lastName={user?.lastName}
+        displayName={
+          user?.role?.isCompanyAdmin && user.company?.name
+            ? user.company.name
+            : `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim()
+        }
         role={user?.role?.name}
         isDark={isDark}
         t={t}
@@ -612,6 +705,195 @@ export default function CompanyDashboardPage() {
           t={t}
         />
       </div>
+
+      <section className="overflow-hidden rounded-2xl border" style={cardStyle(t)}>
+        <div
+          className="flex flex-col gap-4 border-b px-5 py-4 xl:flex-row xl:items-center xl:justify-between"
+          style={{ borderColor: t.cardBorder }}
+        >
+          <div>
+            <h2 className="text-[15px] font-semibold" style={{ color: t.textPrimary }}>
+              Client-wise verification summary
+            </h2>
+            <p className="mt-1 text-[12px]" style={{ color: t.textMuted }}>
+              Candidate and verification totals grouped by client.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <label className="flex flex-col gap-1 text-[10px] font-medium" style={{ color: t.textMuted }}>
+              Candidates added from
+              <input
+                type="date"
+                value={candidateAddedFrom}
+                max={candidateAddedTo || undefined}
+                onChange={(event) => setCandidateAddedFrom(event.target.value)}
+                className="min-h-10 rounded-lg border bg-transparent px-2.5 text-xs"
+                style={{ borderColor: t.cardBorder, color: t.textPrimary }}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[10px] font-medium" style={{ color: t.textMuted }}>
+              Candidates added to
+              <input
+                type="date"
+                value={candidateAddedTo}
+                min={candidateAddedFrom || undefined}
+                onChange={(event) => setCandidateAddedTo(event.target.value)}
+                className="min-h-10 rounded-lg border bg-transparent px-2.5 text-xs"
+                style={{ borderColor: t.cardBorder, color: t.textPrimary }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={applyCandidateDateFilter}
+              disabled={clientCaseSummaryLoading}
+              className="min-h-10 rounded-lg bg-[var(--primary)] px-3 py-2 text-xs font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              onClick={clearCandidateDateFilter}
+              disabled={clientCaseSummaryLoading && !candidateAddedFrom && !candidateAddedTo}
+              className="min-h-10 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              style={{ borderColor: t.cardBorder, color: t.textPrimary }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadClientCaseSummary()}
+              disabled={exportingClientSummary || clientCaseSummaryLoading}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              style={{ borderColor: t.cardBorder, color: t.textPrimary }}
+            >
+              <Download size={14} />
+              {exportingClientSummary ? 'Preparing Excel…' : 'Download Excel'}
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-px border-b sm:grid-cols-4" style={{ borderColor: t.cardBorder, background: t.cardBorder }}>
+          {[
+            { label: 'Candidates', value: clientCaseSummary?.totals.candidates ?? 0, accent: ACCENTS.sky },
+            { label: 'Cases proceeded', value: clientCaseSummary?.totals.casesProceeded ?? 0, accent: ACCENTS.violet },
+            { label: 'Cases completed', value: clientCaseSummary?.totals.casesCompleted ?? 0, accent: ACCENTS.teal },
+            { label: 'Checks completed', value: `${clientCaseSummary?.totals.checksCompleted ?? 0} / ${clientCaseSummary?.totals.checksTotal ?? 0}`, accent: ACCENTS.amber },
+          ].map((metric) => (
+            <div key={metric.label} className="px-4 py-3" style={{ background: t.cardBg }}>
+              <p className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: t.textMuted }}>
+                {metric.label}
+              </p>
+              <p className="mt-1 text-lg font-bold tabular-nums" style={{ color: metric.accent }}>
+                {clientCaseSummaryLoading ? '—' : metric.value}
+              </p>
+            </div>
+          ))}
+        </div>
+        {clientCaseSummaryError && (
+          <p role="alert" className="px-5 py-3 text-xs text-rose-600">
+            {clientCaseSummaryError}
+          </p>
+        )}
+        <div className="max-w-full overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[1000px] text-left text-xs">
+            <thead className="text-[10px] uppercase tracking-wider" style={{ background: t.divide, color: t.textMuted }}>
+              <tr>
+                {[
+                  'Client',
+                  'Candidates',
+                  'Cases proceeded',
+                  'In progress',
+                  'Completed',
+                  'Case completion',
+                  'Checks done / total',
+                  'Check completion',
+                ].map((heading) => (
+                  <th key={heading} className="whitespace-nowrap px-4 py-3 font-semibold">
+                    {heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {clientCaseSummaryLoading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center" style={{ color: t.textMuted }}>
+                    Loading client case summary…
+                  </td>
+                </tr>
+              ) : clientCaseSummary?.clients.length ? (
+                clientCaseSummary.clients.map((client) => (
+                  <tr
+                    key={client.clientId}
+                    className="border-t"
+                    style={{ borderColor: t.cardBorder, color: t.textPrimary }}
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 font-semibold">{client.clientName}</td>
+                    <td className="px-4 py-3 text-center font-bold tabular-nums" style={{ color: ACCENTS.sky }}>
+                      {client.candidates}
+                    </td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums">{client.casesProceeded}</td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums" style={{ color: ACCENTS.amber }}>
+                      {client.casesInProgress}
+                    </td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums" style={{ color: ACCENTS.teal }}>
+                      {client.casesCompleted}
+                    </td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums">
+                      {client.casesProceeded
+                        ? `${Math.round((client.casesCompleted / client.casesProceeded) * 100)}%`
+                        : '0%'}
+                    </td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums">
+                      <span style={{ color: ACCENTS.teal }}>{client.checksCompleted}</span>
+                      <span style={{ color: t.textMuted }}> / {client.checksTotal}</span>
+                    </td>
+                    <td className="px-4 py-3 text-center font-semibold tabular-nums">
+                      {client.checksTotal
+                        ? `${Math.round((client.checksCompleted / client.checksTotal) * 100)}%`
+                        : '0%'}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center" style={{ color: t.textMuted }}>
+                    No client or candidate records found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            {clientCaseSummary && !clientCaseSummaryLoading && (
+              <tfoot>
+                <tr className="border-t-2 font-bold" style={{ borderColor: t.cardBorder, background: t.divide, color: t.textPrimary }}>
+                  <td className="whitespace-nowrap px-4 py-3">All clients</td>
+                  <td className="px-4 py-3 text-center tabular-nums">{clientCaseSummary.totals.candidates}</td>
+                  <td className="px-4 py-3 text-center tabular-nums">{clientCaseSummary.totals.casesProceeded}</td>
+                  <td className="px-4 py-3 text-center tabular-nums">{clientCaseSummary.totals.casesInProgress}</td>
+                  <td className="px-4 py-3 text-center tabular-nums">{clientCaseSummary.totals.casesCompleted}</td>
+                  <td className="px-4 py-3 text-center tabular-nums">
+                    {clientCaseSummary.totals.casesProceeded
+                      ? `${Math.round((clientCaseSummary.totals.casesCompleted / clientCaseSummary.totals.casesProceeded) * 100)}%`
+                      : '0%'}
+                  </td>
+                  <td className="px-4 py-3 text-center tabular-nums">
+                    {clientCaseSummary.totals.checksCompleted} / {clientCaseSummary.totals.checksTotal}
+                  </td>
+                  <td className="px-4 py-3 text-center tabular-nums">
+                    {clientCaseSummary.totals.checksTotal
+                      ? `${Math.round((clientCaseSummary.totals.checksCompleted / clientCaseSummary.totals.checksTotal) * 100)}%`
+                      : '0%'}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+        {clientCaseSummary && clientCaseSummary.clients.length > 0 && (
+          <p className="border-t px-4 py-2 text-[10px] sm:px-5" style={{ borderColor: t.cardBorder, color: t.textFaint }}>
+            Candidate totals follow the selected added-date range. Cases proceeded excludes drafts and cancelled cases. Scroll horizontally to see all columns.
+          </p>
+        )}
+      </section>
 
       <section aria-labelledby="action-queue-title" className="space-y-3">
         <div>
@@ -893,8 +1175,7 @@ function HeroGreeting({
   quote,
   dateLabel,
   timeLabel,
-  firstName,
-  lastName,
+  displayName,
   role,
   isDark,
   t,
@@ -904,8 +1185,7 @@ function HeroGreeting({
   quote: string;
   dateLabel: string;
   timeLabel: string;
-  firstName?: string;
-  lastName?: string;
+  displayName: string;
   role?: string;
   isDark: boolean;
   t: Tokens;
@@ -980,7 +1260,7 @@ function HeroGreeting({
             className="text-[26px] font-semibold tracking-tight"
             style={{ fontFamily: 'var(--font-display)', color: t.textPrimary }}
           >
-            {theme.greeting}, {firstName} {lastName}
+            {theme.greeting}, {displayName}
           </h1>
           <p className="text-[13.5px] mt-1" style={{ color: t.textMuted }}>
             {quote}

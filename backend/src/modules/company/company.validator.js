@@ -75,6 +75,11 @@ const updateValidator = [
 ];
 
 const idParamValidator = [param('id').isUUID()];
+const clientCaseSummaryValidator = [
+  ...idParamValidator,
+  query('addedFrom').optional().isISO8601({ strict: true, strictSeparator: true }),
+  query('addedTo').optional().isISO8601({ strict: true, strictSeparator: true }),
+];
 
 const listValidator = [
   query('page').optional().isInt({ min: 1 }),
@@ -86,4 +91,10 @@ const listValidator = [
   query('sortOrder').optional().isIn(['asc', 'desc']),
 ];
 
-module.exports = { createValidator, updateValidator, idParamValidator, listValidator };
+module.exports = {
+  createValidator,
+  updateValidator,
+  idParamValidator,
+  clientCaseSummaryValidator,
+  listValidator,
+};

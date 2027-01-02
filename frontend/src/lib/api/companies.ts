@@ -185,6 +185,76 @@ export async function getCompanyStats(
   return body?.data && body.data.data ? body.data.data : body.data;
 }
 
+export interface CompanyClientCaseSummary {
+  clients: {
+    clientId: string;
+    clientName: string;
+    clientCode: string;
+    candidates: number;
+    casesProceeded: number;
+    casesInProgress: number;
+    casesCompleted: number;
+    checksTotal: number;
+    checksCompleted: number;
+  }[];
+  totals: {
+    candidates: number;
+    casesProceeded: number;
+    casesInProgress: number;
+    casesCompleted: number;
+    checksTotal: number;
+    checksCompleted: number;
+  };
+  addedFrom: string | null;
+  addedTo: string | null;
+}
+
+const clientSummaryQuery = (dateRange: { addedFrom?: string; addedTo?: string }) => {
+  const params = new URLSearchParams();
+  if (dateRange.addedFrom) params.set('addedFrom', dateRange.addedFrom);
+  if (dateRange.addedTo) params.set('addedTo', dateRange.addedTo);
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+
+export async function getCompanyClientCaseSummary(
+  companyId: string,
+  accessToken: string | null,
+  dateRange: { addedFrom?: string; addedTo?: string } = {},
+): Promise<CompanyClientCaseSummary> {
+  if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
+  const res = await fetch(
+    `${API_BASE}/companies/${companyId}/client-case-summary${clientSummaryQuery(dateRange)}`,
+    {
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  const body = await res.json().catch(() => null);
+  if (!res.ok || body?.success === false) {
+    throw new ApiError(body?.message || `Request failed (${res.status})`, res.status);
+  }
+  return body?.data && body.data.data ? body.data.data : body.data;
+}
+
+export async function exportCompanyClientCaseSummary(
+  companyId: string,
+  accessToken: string | null,
+  dateRange: { addedFrom?: string; addedTo?: string } = {},
+): Promise<Blob> {
+  if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
+  const res = await fetch(
+    `${API_BASE}/companies/${companyId}/client-case-summary/export${clientSummaryQuery(dateRange)}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(body?.message || `Request failed (${res.status})`, res.status);
+  }
+  return res.blob();
+}
+
 export interface CompanyAnalytics {
   period: 'monthly' | 'yearly';
   year: number | null;
@@ -222,10 +292,13 @@ export async function getCompanyAnalytics(
   period: 'monthly' | 'yearly',
   accessToken: string | null,
   year?: number,
+  allYears = false,
 ): Promise<CompanyAnalytics> {
   if (!accessToken) throw new ApiError('You must be signed in to do this.', 401);
-  const yearQuery = year ? `&year=${year}` : '';
-  const res = await fetch(`${API_BASE}/companies/analytics?period=${period}${yearQuery}`, {
+  const params = new URLSearchParams({ period });
+  if (year) params.set('year', String(year));
+  if (allYears) params.set('allYears', 'true');
+  const res = await fetch(`${API_BASE}/companies/analytics?${params.toString()}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   const body = await res.json().catch(() => null);
@@ -234,6 +307,11 @@ export async function getCompanyAnalytics(
   return body?.data && body.data.data ? body.data.data : body.data;
 }
 
-const companyApi = { getCompanyStats, getCompanyDetails };
+const companyApi = {
+  getCompanyStats,
+  getCompanyDetails,
+  getCompanyClientCaseSummary,
+  exportCompanyClientCaseSummary,
+};
 
 export default companyApi;

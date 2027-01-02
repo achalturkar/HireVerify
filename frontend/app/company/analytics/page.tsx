@@ -120,6 +120,7 @@ export default function CompanyAnalyticsPage() {
   const { accessToken, user } = useAuth();
   const [period, setPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [allYears, setAllYears] = useState(false);
   const [selectedBucket, setSelectedBucket] = useState('');
   const [data, setData] = useState<CompanyAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,7 +138,8 @@ export default function CompanyAnalyticsPage() {
           await getCompanyAnalytics(
             period,
             accessToken,
-            period === 'monthly' ? selectedYear : undefined,
+            period === 'monthly' && !allYears ? selectedYear : undefined,
+            allYears,
           ),
         );
       } catch (err) {
@@ -147,7 +149,7 @@ export default function CompanyAnalyticsPage() {
         else setLoading(false);
       }
     },
-    [accessToken, period, selectedYear],
+    [accessToken, period, selectedYear, allYears],
   );
 
   useEffect(() => {
@@ -220,7 +222,11 @@ export default function CompanyAnalyticsPage() {
     data.summary.cases > 0 ? Math.round((active / data.summary.cases) * 100) : 0;
   const topClient = data.clients[0];
   const reportTitle =
-    period === 'monthly' ? `Monthly analytics report - ${selectedYear}` : 'Yearly analytics report';
+    allYears
+      ? 'All years analytics report'
+      : period === 'monthly'
+        ? `Monthly analytics report - ${selectedYear}`
+        : 'Yearly analytics report';
   const companyName = user?.company?.name || 'Company workspace';
   const companyLogo = resolveLogoUrl(user?.company?.logoUrl);
   const reportRows = displayTrend.map((item) => [
@@ -249,7 +255,7 @@ export default function CompanyAnalyticsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${period}-analytics-${period === 'monthly' ? selectedYear : 'history'}.csv`;
+    link.download = `${allYears ? 'all-years' : period}-analytics-${period === 'monthly' ? selectedYear : 'history'}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -321,28 +327,43 @@ export default function CompanyAnalyticsPage() {
           <div className="flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1">
             <button
               type="button"
-              onClick={() => setPeriod('monthly')}
+              onClick={() => {
+                setPeriod('monthly');
+                setAllYears(false);
+              }}
               className={`rounded-md px-3 py-1.5 text-[12px] font-semibold ${period === 'monthly' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted)]'}`}
             >
               Monthly
             </button>
             <button
               type="button"
-              onClick={() => setPeriod('yearly')}
+              onClick={() => {
+                setPeriod('yearly');
+                setAllYears(false);
+              }}
               className={`rounded-md px-3 py-1.5 text-[12px] font-semibold ${period === 'yearly' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted)]'}`}
             >
               Yearly
             </button>
           </div>
-          {period === 'monthly' && (
+          {(period === 'monthly' || allYears) && (
             <select
-              value={selectedYear}
+              value={allYears ? 'all' : selectedYear}
               onChange={(event) => {
+                if (event.target.value === 'all') {
+                  setPeriod('yearly');
+                  setAllYears(true);
+                  setSelectedBucket('');
+                  return;
+                }
                 setSelectedYear(Number(event.target.value));
+                setPeriod('monthly');
+                setAllYears(false);
                 setSelectedBucket('');
               }}
               className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[12px] font-semibold"
             >
+              <option value="all">All years</option>
               {Array.from({ length: 6 }, (_, index) => new Date().getFullYear() - index).map(
                 (year) => (
                   <option key={year} value={year}>
@@ -370,7 +391,9 @@ export default function CompanyAnalyticsPage() {
             <p className="text-[13px] font-semibold">
               {period === 'monthly'
                 ? `Historical months in ${selectedYear}`
-                : 'Historical year-by-year view'}
+                : allYears
+                  ? 'All historical years'
+                  : 'Historical year-by-year view'}
             </p>
             <p className="mt-1 text-[11px] text-[var(--muted)]">
               Actual recorded activity only, with the latest available period first.
